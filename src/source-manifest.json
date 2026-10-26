@@ -67,10 +67,10 @@
       "commitSha": "30fd8ba86a7e63b62b0c0893a96684ef51c2814d"
     },
     {
-      "barId": 337466,
+      "barId": 338320,
       "path": "razor",
       "remoteUri": "https://github.com/dotnet/razor",
-      "commitSha": "c8c63dcf094785d5e146655f7d08ec17ff4c28a9"
+      "commitSha": "0a5da3ef47d959ac074ea9a0f44b4a2bff131881"
     },
     {
       "barId": 337709,
@@ -79,10 +79,10 @@
       "commitSha": "3427133a801b40236048da73686c1ae6b3dda34b"
     },
     {
-      "barId": 337346,
+      "barId": 337713,
       "path": "runtime",
       "remoteUri": "https://github.com/dotnet/runtime",
-      "commitSha": "a3788b71495457354b64ca8040b6ded5ff6ca4f9"
+      "commitSha": "77c59d2e59f1b00856be2c560e64757dd3aee78e"
     },
     {
       "barId": 337023,
