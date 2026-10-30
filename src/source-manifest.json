@@ -1,10 +1,10 @@
 {
   "repositories": [
     {
-      "barId": 338345,
+      "barId": 338793,
       "path": "arcade",
       "remoteUri": "https://github.com/dotnet/arcade",
-      "commitSha": "f070024acbe04d13a392160cfdf1f838a7ea6e27"
+      "commitSha": "8e2b32008e4016ac8d333a42d1bc27c5dd29525f"
     },
     {
       "barId": 288647,
@@ -25,10 +25,10 @@
       "commitSha": "7664dbc52ce33f96c899680fd1bcac85ba059eda"
     },
     {
-      "barId": 338215,
+      "barId": 338609,
       "path": "nuget-client",
       "remoteUri": "https://github.com/nuget/nuget.client",
-      "commitSha": "8d282f7071ac4b4df26ee4fd7090fac484f78bb3"
+      "commitSha": "7b530bbaea507486950990901fbeb721d6357530"
     },
     {
       "barId": 309789,
@@ -49,10 +49,10 @@
       "commitSha": "e4fee26e96b91d018fe2be50bbd0adad528c0d67"
     },
     {
-      "barId": 337255,
+      "barId": 338368,
       "path": "sdk",
       "remoteUri": "https://github.com/dotnet/sdk",
-      "commitSha": "cf8b42ed5c0b5ad9c517aacea0aed983c10d91f7"
+      "commitSha": "c3958137afeb5265ef1928aea2137afffa73114a"
     },
     {
       "barId": 338362,
