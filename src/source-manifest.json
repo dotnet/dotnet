@@ -1,10 +1,10 @@
 {
   "repositories": [
     {
-      "barId": 338345,
+      "barId": 338793,
       "path": "arcade",
       "remoteUri": "https://github.com/dotnet/arcade",
-      "commitSha": "f070024acbe04d13a392160cfdf1f838a7ea6e27"
+      "commitSha": "8e2b32008e4016ac8d333a42d1bc27c5dd29525f"
     },
     {
       "barId": 337590,
@@ -37,10 +37,10 @@
       "commitSha": "73f1fdca8d9fb191297a7e687790b804f4e78ef5"
     },
     {
-      "barId": 338170,
+      "barId": 338953,
       "path": "efcore",
       "remoteUri": "https://github.com/dotnet/efcore",
-      "commitSha": "a1a4d6fca3d2adcc886ecb949d1bb60c483673a9"
+      "commitSha": "05741184bec0d2b397454fff7e7cc173d9e5a17f"
     },
     {
       "barId": 337002,
@@ -91,10 +91,10 @@
       "commitSha": "485455b0b4ebb284a4a55e5ea8f6db254f2635bd"
     },
     {
-      "barId": 338177,
+      "barId": 338422,
       "path": "sdk",
       "remoteUri": "https://github.com/dotnet/sdk",
-      "commitSha": "b6090c5c80f3a11a408d6561b675a30c1443981d"
+      "commitSha": "8e9cfebffc6c9c227b1470563351f682de0b159f"
     },
     {
       "barId": 338362,
@@ -103,10 +103,10 @@
       "commitSha": "e78a9a3936a1f4e268a3797368da72396b7ea0c5"
     },
     {
-      "barId": 327074,
+      "barId": 338511,
       "path": "sourcelink",
       "remoteUri": "https://github.com/dotnet/sourcelink",
-      "commitSha": "d4265c93db4605a0498a277023a81ac09c64316e"
+      "commitSha": "dfbfabe660fce4a1f7d31059a5bc45602ccd07ea"
     },
     {
       "barId": 337101,
@@ -127,22 +127,22 @@
       "commitSha": "8b1481b80fb5010e3c80a43f05fbb8826ae07e6a"
     },
     {
-      "barId": 338313,
+      "barId": 338995,
       "path": "windowsdesktop",
       "remoteUri": "https://github.com/dotnet/windowsdesktop",
-      "commitSha": "dab91ce07464d0c79354245bb0f82c95f9776f92"
+      "commitSha": "72d95667891bb9290aee827e0c19e61fc96a48dc"
     },
     {
-      "barId": 336566,
+      "barId": 338984,
       "path": "winforms",
       "remoteUri": "https://github.com/dotnet/winforms",
-      "commitSha": "f3adc279ed152f9b88ec678218011168e90b0bdb"
+      "commitSha": "a2152ed93730119a8bad2773f87e0c4f0821c826"
     },
     {
-      "barId": 338066,
+      "barId": 339023,
       "path": "wpf",
       "remoteUri": "https://github.com/dotnet/wpf",
-      "commitSha": "f4561ac7dea7746d26b70ec58856cffda74fda22"
+      "commitSha": "40b27dea8759be96e75f16709e2b64945fc71e3c"
     },
     {
       "barId": 337098,
