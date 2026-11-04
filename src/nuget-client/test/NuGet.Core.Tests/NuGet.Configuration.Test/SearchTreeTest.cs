@@ -78,6 +78,42 @@ namespace NuGet.Configuration.Test
         }
 
         [Theory]
+        [UseCulture("tr-TR")]
+        [InlineData("private,Internal.Package|public,*", "internal.package", "private")]
+        [InlineData("private,internal.package|public,*", "Internal.Package", "private")]
+        [InlineData("private,Internal.*|public,*", "internal.package", "private")]
+        [InlineData("private,internal.*|public,*", "Internal.Package", "private")]
+        [InlineData("private,Internal.Package", "internal.package", "private")]
+        [InlineData("private,internal.package", "Internal.Package", "private")]
+        [InlineData("private,Internal.*", "internal.package", "private")]
+        [InlineData("private,internal.*", "Internal.Package", "private")]
+        [InlineData("private,Internal.Package|public,*", "internal.other", "public")]
+        [InlineData("private,Internal.*|public,*", "other.package", "public")]
+        public void GetConfiguredPackageSources_TurkishCulture_ReturnsMostSpecificSource(
+            string packagePatterns, string term, string expectedSource)
+        {
+            var configuration = PackageSourceMappingUtility.GetPackageSourceMapping(packagePatterns);
+
+            IReadOnlyList<string> configuredSources = configuration.GetConfiguredPackageSources(term);
+
+            Assert.Equal(expectedSource, Assert.Single(configuredSources));
+        }
+
+        [Theory]
+        [UseCulture("tr-TR")]
+        [InlineData("private,Internal.Package", "internal.other")]
+        [InlineData("private,Internal.*", "other.package")]
+        public void GetConfiguredPackageSources_TurkishCulture_NoMatch_ReturnsNoSources(
+            string packagePatterns, string term)
+        {
+            var configuration = PackageSourceMappingUtility.GetPackageSourceMapping(packagePatterns);
+
+            IReadOnlyList<string> configuredSources = configuration.GetConfiguredPackageSources(term);
+
+            Assert.Empty(configuredSources);
+        }
+
+        [Theory]
         [InlineData(" Encyclopaedia , encyclopaedia* | encyclopædia , encyclopædia* ", " encyclopaedia ")]
         [InlineData(" encyclopaedia , Encyclopaedia* | encyclopædia , encyclopædia* ", " encyclopædia. ")]
         [InlineData(" encyclopaedia , encyclopaedia* | encyclopedia , encyclopedia* ", "ENCYCLOPEDIA.")]
@@ -264,6 +300,22 @@ namespace NuGet.Configuration.Test
             // Assert
             configuration.IsEnabled.Should().BeTrue();
             Assert.Equal(expectedPatternMatch, foundPattern);
+        }
+
+        [Theory]
+        [UseCulture("tr-TR")]
+        [InlineData("private,Internal.Package", "internal.package", "internal.package")]
+        [InlineData("private,internal.package", "Internal.Package", "internal.package")]
+        [InlineData("private,Internal.*", "internal.package", "internal.*")]
+        [InlineData("private,internal.*", "Internal.Package", "internal.*")]
+        public void SearchForPattern_TurkishCulture_MatchesCaseInsensitively(
+            string packagePatterns, string term, string expectedPattern)
+        {
+            var configuration = PackageSourceMappingUtility.GetPackageSourceMapping(packagePatterns);
+
+            string? foundPattern = configuration.SearchForPattern(term);
+
+            Assert.Equal(expectedPattern, foundPattern);
         }
 
         private SearchTree GetSearchTree(string packagePatterns)
