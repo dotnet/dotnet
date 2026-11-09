@@ -1,10 +1,10 @@
 {
   "repositories": [
     {
-      "barId": 338793,
+      "barId": 339617,
       "path": "arcade",
       "remoteUri": "https://github.com/dotnet/arcade",
-      "commitSha": "8e2b32008e4016ac8d333a42d1bc27c5dd29525f"
+      "commitSha": "8f6ae2f6b8dc50ecb3cbe1523351801a40a0ddac"
     },
     {
       "barId": 288647,
@@ -25,10 +25,10 @@
       "commitSha": "7664dbc52ce33f96c899680fd1bcac85ba059eda"
     },
     {
-      "barId": 338609,
+      "barId": 339135,
       "path": "nuget-client",
       "remoteUri": "https://github.com/nuget/nuget.client",
-      "commitSha": "7b530bbaea507486950990901fbeb721d6357530"
+      "commitSha": "5a3033d6bc6f6f94b32a35a941460beda71893a6"
     },
     {
       "barId": 309789,
@@ -43,16 +43,16 @@
       "commitSha": "76d53a5c01a61230c53535ae84f77ab98c4a5e42"
     },
     {
-      "barId": 330768,
+      "barId": 339340,
       "path": "scenario-tests",
       "remoteUri": "https://github.com/dotnet/scenario-tests",
-      "commitSha": "e4fee26e96b91d018fe2be50bbd0adad528c0d67"
+      "commitSha": "93cdc7261dd774affd7832aaeffb22998c87d372"
     },
     {
-      "barId": 338368,
+      "barId": 339694,
       "path": "sdk",
       "remoteUri": "https://github.com/dotnet/sdk",
-      "commitSha": "c3958137afeb5265ef1928aea2137afffa73114a"
+      "commitSha": "41ef6d693eee08ff072109dc2bb909bea1a9bab4"
     },
     {
       "barId": 339073,
@@ -67,10 +67,10 @@
       "commitSha": "b377628a84d389a0c3ca52fa166b3fb9389bd45b"
     },
     {
-      "barId": 334597,
+      "barId": 339156,
       "path": "templating",
       "remoteUri": "https://github.com/dotnet/templating",
-      "commitSha": "7c7488df2129e64c7bcb8cc3d1c1b13c57e7afb4"
+      "commitSha": "68c0d00889efba2a13eb87baf0cc4492fd3837c7"
     },
     {
       "barId": 338811,
