@@ -19,16 +19,16 @@
       "commitSha": "4c88e1089dbd15bda273d713940cf8401b2293b5"
     },
     {
-      "barId": 330796,
+      "barId": 340497,
       "path": "msbuild",
       "remoteUri": "https://github.com/dotnet/msbuild",
-      "commitSha": "7664dbc52ce33f96c899680fd1bcac85ba059eda"
+      "commitSha": "eba706b893a899960a3bcbbdb51cb368bdce3ed4"
     },
     {
-      "barId": 339135,
+      "barId": 340552,
       "path": "nuget-client",
       "remoteUri": "https://github.com/nuget/nuget.client",
-      "commitSha": "5a3033d6bc6f6f94b32a35a941460beda71893a6"
+      "commitSha": "db992fc002bfce49fc6da642cdb0246d9edbc2c6"
     },
     {
       "barId": 309789,
