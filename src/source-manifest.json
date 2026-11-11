@@ -7,10 +7,10 @@
       "commitSha": "3a7e973fea0af37791335b0a88d0256e68ade794"
     },
     {
-      "barId": 340771,
+      "barId": 340794,
       "path": "aspnetcore",
       "remoteUri": "https://github.com/dotnet/aspnetcore",
-      "commitSha": "4722f21a366770e7eccdcca07be749702331e80d"
+      "commitSha": "f9495d42ef6c29269739fdd1eb38ba8b3754ba17"
     },
     {
       "barId": 339336,
@@ -55,10 +55,10 @@
       "commitSha": "b06e2132b6e7b9a764f3589b27ba3865aa87144d"
     },
     {
-      "barId": 340523,
+      "barId": 340804,
       "path": "msbuild",
       "remoteUri": "https://github.com/dotnet/msbuild",
-      "commitSha": "8df097b6fde5c4f0c66326c9a68d450cfa1810c6"
+      "commitSha": "7389b594151ac82eda911fcacbea1c8fcb52a84e"
     },
     {
       "barId": 339312,
@@ -73,10 +73,10 @@
       "commitSha": "a8dd230136b9707f97901fe1ace580a8f8e5eaa5"
     },
     {
-      "barId": 340457,
+      "barId": 340784,
       "path": "runtime",
       "remoteUri": "https://github.com/dotnet/runtime",
-      "commitSha": "e7a2f1e952c79ae1b8e478ee640de657456b73ac"
+      "commitSha": "ba608b4c54f3ea25afdf7d8f5dc6b7d124de09fb"
     },
     {
       "barId": 339342,
