@@ -7,10 +7,10 @@
       "commitSha": "5e64e00dace05ac187c53ad185957b4f393058b7"
     },
     {
-      "barId": 341204,
+      "barId": 341732,
       "path": "aspnetcore",
       "remoteUri": "https://github.com/dotnet/aspnetcore",
-      "commitSha": "5d3f090fddf40048816db21708a5764279996624"
+      "commitSha": "da0018c2d2c9d66ceb4a1e4427b1e786c1554d1b"
     },
     {
       "barId": 339352,
@@ -37,16 +37,16 @@
       "commitSha": "73f1fdca8d9fb191297a7e687790b804f4e78ef5"
     },
     {
-      "barId": 341159,
+      "barId": 341741,
       "path": "efcore",
       "remoteUri": "https://github.com/dotnet/efcore",
-      "commitSha": "b85a5d89b083118a048faa667c21d04e7490ade9"
+      "commitSha": "39e202b6b11e054eb77cb36e1a78a07aa51eded3"
     },
     {
-      "barId": 341262,
+      "barId": 341691,
       "path": "emsdk",
       "remoteUri": "https://github.com/dotnet/emsdk",
-      "commitSha": "bf34f08a2d70173161e1225881fc928e168a2309"
+      "commitSha": "40c3ad6b36a9215c56892123353c6c37a9cdc9a2"
     },
     {
       "barId": 315177,
@@ -79,16 +79,16 @@
       "commitSha": "3210e18c8b340f9b45ad2788b2c4609df10e1bdd"
     },
     {
-      "barId": 341580,
+      "barId": 341725,
       "path": "runtime",
       "remoteUri": "https://github.com/dotnet/runtime",
-      "commitSha": "d110e16896abc15e1b14d3943ac60750c7b8cab3"
+      "commitSha": "e90aefe1c96f1632dd6892fb72fc179ef60d64a6"
     },
     {
-      "barId": 339340,
+      "barId": 341694,
       "path": "scenario-tests",
       "remoteUri": "https://github.com/dotnet/scenario-tests",
-      "commitSha": "93cdc7261dd774affd7832aaeffb22998c87d372"
+      "commitSha": "cc52d6f7405e18a90ce0cce0048882d76bd1efb7"
     },
     {
       "barId": 341371,
@@ -133,10 +133,10 @@
       "commitSha": "2117cd52c5ddf265954a07f05787576b45dba3b2"
     },
     {
-      "barId": 341307,
+      "barId": 341685,
       "path": "winforms",
       "remoteUri": "https://github.com/dotnet/winforms",
-      "commitSha": "a501342c1d246f58f1100b9b595fed1891496a2d"
+      "commitSha": "cd6dfa6fab2a68a693d03da5b717a277a56568a5"
     },
     {
       "barId": 341217,
