@@ -74,6 +74,7 @@ parameters:
     demands: $(poolDemand_AcesMac)
     os: macOS
 
+# Used by Apple short-stack jobs in unsigned and dry-run builds. Really signed builds use pool_Mac (ACES).
 - name: pool_Mac_ShortStack
   type: object
   default:
@@ -229,7 +230,10 @@ stages:
             isCodeqlActive: ${{ parameters.isCodeqlActive }}
             sign: ${{ variables.signEnabled }}
             signType: ${{ variables.signType }}
-            pool: ${{ parameters.pool_Mac_ShortStack }}
+            ${{ if in(variables.signType, 'real', 'test') }}:
+              pool: ${{ parameters.pool_Mac }}
+            ${{ else }}:
+              pool: ${{ parameters.pool_Mac_ShortStack }}
             targetOS: iossimulator
             targetArchitecture: arm64
             brandingType: ${{ variables.brandingType }}
@@ -321,7 +325,10 @@ stages:
             isCodeqlActive: ${{ parameters.isCodeqlActive }}
             sign: ${{ variables.signEnabled }}
             signType: ${{ variables.signType }}
-            pool: ${{ parameters.pool_Mac_ShortStack }}
+            ${{ if in(variables.signType, 'real', 'test') }}:
+              pool: ${{ parameters.pool_Mac }}
+            ${{ else }}:
+              pool: ${{ parameters.pool_Mac_ShortStack }}
             targetOS: ios
             targetArchitecture: arm64
             brandingType: ${{ variables.brandingType }}
@@ -333,7 +340,10 @@ stages:
             isCodeqlActive: ${{ parameters.isCodeqlActive }}
             sign: ${{ variables.signEnabled }}
             signType: ${{ variables.signType }}
-            pool: ${{ parameters.pool_Mac_ShortStack }}
+            ${{ if in(variables.signType, 'real', 'test') }}:
+              pool: ${{ parameters.pool_Mac }}
+            ${{ else }}:
+              pool: ${{ parameters.pool_Mac_ShortStack }}
             targetOS: maccatalyst
             targetArchitecture: arm64
             brandingType: ${{ variables.brandingType }}
@@ -345,7 +355,10 @@ stages:
             isCodeqlActive: ${{ parameters.isCodeqlActive }}
             sign: ${{ variables.signEnabled }}
             signType: ${{ variables.signType }}
-            pool: ${{ parameters.pool_Mac_ShortStack }}
+            ${{ if in(variables.signType, 'real', 'test') }}:
+              pool: ${{ parameters.pool_Mac }}
+            ${{ else }}:
+              pool: ${{ parameters.pool_Mac_ShortStack }}
             targetOS: maccatalyst
             targetArchitecture: x64
             brandingType: ${{ variables.brandingType }}
@@ -357,7 +370,10 @@ stages:
             isCodeqlActive: ${{ parameters.isCodeqlActive }}
             sign: ${{ variables.signEnabled }}
             signType: ${{ variables.signType }}
-            pool: ${{ parameters.pool_Mac_ShortStack }}
+            ${{ if in(variables.signType, 'real', 'test') }}:
+              pool: ${{ parameters.pool_Mac }}
+            ${{ else }}:
+              pool: ${{ parameters.pool_Mac_ShortStack }}
             targetOS: tvos
             targetArchitecture: arm64
             brandingType: ${{ variables.brandingType }}
@@ -369,7 +385,10 @@ stages:
             isCodeqlActive: ${{ parameters.isCodeqlActive }}
             sign: ${{ variables.signEnabled }}
             signType: ${{ variables.signType }}
-            pool: ${{ parameters.pool_Mac_ShortStack }}
+            ${{ if in(variables.signType, 'real', 'test') }}:
+              pool: ${{ parameters.pool_Mac }}
+            ${{ else }}:
+              pool: ${{ parameters.pool_Mac_ShortStack }}
             targetOS: tvossimulator
             targetArchitecture: arm64
             brandingType: ${{ variables.brandingType }}
