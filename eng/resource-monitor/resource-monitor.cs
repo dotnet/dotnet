@@ -9,15 +9,10 @@
 // and stops when the stop file appears, the parent build process exits or a termination signal arrives.
 // The monitor must never fail or slow down the build: all errors are swallowed and it always exits with 0.
 //
-// Only the BCL is used so that the app builds offline and in source-only builds without any package.
+// Only the BCL is used, so that building the app doesn't restore any packages.
 
+// File-based apps default to PublishAot=true, which would restore the Native AOT compiler and runtime packs.
 #:property PublishAot=false
-#:property PackAsTool=false
-#:property NuGetAudit=false
-#:property UseSharedCompilation=false
-#:property InvariantGlobalization=true
-#:property TreatWarningsAsErrors=false
-#:property Nullable=enable
 
 using System.Diagnostics;
 using System.Globalization;
