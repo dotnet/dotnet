@@ -1,0 +1,1883 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+// Samples machine-wide and per-repository resource usage while the VMR builds, so that build time regressions
+// can be split into "a repository did more work" and "a repository was slowed down by contention with the
+// repositories that built in parallel on the same machine".
+//
+// Started in the background by build.sh / eng/build.ps1 via `dotnet run --file`. Writes one JSON object per line
+// and stops when the stop file appears, the parent build process exits or a termination signal arrives.
+// The monitor must never fail or slow down the build: all errors are swallowed and it always exits with 0.
+//
+// Only the BCL is used so that the app builds offline and in source-only builds without any package.
+
+#:property PublishAot=false
+#:property PackAsTool=false
+#:property NuGetAudit=false
+#:property UseSharedCompilation=false
+#:property InvariantGlobalization=true
+#:property TreatWarningsAsErrors=false
+#:property Nullable=enable
+
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Win32.SafeHandles;
+
+Options? options = Options.Parse(args);
+if (options is null)
+{
+    Console.Error.WriteLine(Options.Usage);
+    return 0;
+}
+
+try
+{
+    new ResourceMonitor(options).Run();
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine($"Resource monitor failed: {ex}");
+}
+
+return 0;
+
+sealed class Options
+{
+    public const string Usage =
+        "Usage: resource-monitor --output <file.jsonl> [--summary <file.txt>] [--stop-file <file>] [--pid-file <file>]" + "\n" +
+        "                        [--parent-pid <pid>] [--repo-root <dir>] [--interval <seconds>] [--label <text>]" + "\n" +
+        "                        [--max-duration-hours <hours>]";
+
+    public string Output = "";
+    public string? Summary;
+    public string? StopFile;
+    public string? PidFile;
+    public int ParentPid;
+    public string? RepoRoot;
+    public double IntervalSeconds = 15;
+    public double MaxDurationHours = 48;
+    public string? Label;
+
+    public static Options? Parse(string[] args)
+    {
+        var o = new Options();
+        for (int i = 0; i + 1 < args.Length; i += 2)
+        {
+            string value = args[i + 1];
+            switch (args[i].ToLowerInvariant())
+            {
+                case "--output": o.Output = value; break;
+                case "--summary": o.Summary = value; break;
+                case "--stop-file": o.StopFile = value; break;
+                case "--pid-file": o.PidFile = value; break;
+                case "--parent-pid": int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out o.ParentPid); break;
+                case "--repo-root": o.RepoRoot = value; break;
+                case "--interval": if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double s) && s >= 1) { o.IntervalSeconds = s; } break;
+                case "--max-duration-hours": if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double h) && h > 0) { o.MaxDurationHours = h; } break;
+                case "--label": o.Label = value; break;
+                default: return null;
+            }
+        }
+
+        return string.IsNullOrEmpty(o.Output) ? null : o;
+    }
+}
+
+sealed class ResourceMonitor
+{
+    const string VmrGroup = "_vmr";
+    const string CompilerServerGroup = "_compiler-server";
+    const string OtherGroup = "_other";
+
+    readonly Options _options;
+    readonly Platform _platform;
+    readonly Attributor _attributor;
+    readonly Summary _summary;
+    readonly int _selfPid = Environment.ProcessId;
+    readonly int _launcherPid;
+    readonly Stopwatch _clock = Stopwatch.StartNew();
+    readonly string? _diskFreePath;
+    volatile bool _signaled;
+    Process? _parent;
+    long _parentStartKey = -1;
+    Dictionary<(int Pid, long Start), ProcState>? _previousProcesses;
+
+    public ResourceMonitor(Options options)
+    {
+        _options = options;
+        _diskFreePath = Safe(() => Path.GetDirectoryName(Path.GetFullPath(options.Output)), null);
+        _platform = Platform.Create(_diskFreePath ?? Environment.CurrentDirectory);
+        _attributor = new Attributor(options.RepoRoot, _platform);
+        _summary = new Summary(_platform.CpuCount);
+        _launcherPid = Safe(() => _platform.GetParentPid(_selfPid), 0);
+    }
+
+    public void Run()
+    {
+        TryWriteFile(_options.PidFile, _selfPid.ToString(CultureInfo.InvariantCulture));
+        var registrations = new List<IDisposable>();
+        try
+        {
+            RegisterSignals(registrations);
+            OpenParent();
+
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_options.Output))!);
+            using var output = new FileStream(_options.Output, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+
+            WriteRecord(output, WriteStartRecord);
+
+            // Prime the cumulative counters so that the first sample reports rates over a full interval.
+            TakeSample(0, null);
+
+            double interval = _options.IntervalSeconds;
+            double maxDuration = _options.MaxDurationHours * 3600;
+            double last = 0;
+            double next = interval;
+            while (true)
+            {
+                bool stop = ShouldStop();
+                double now = _clock.Elapsed.TotalSeconds;
+                if (stop || now >= maxDuration || now >= next)
+                {
+                    if (now - last >= 0.5)
+                    {
+                        double elapsed = now - last;
+                        WriteRecord(output, w => TakeSample(elapsed, w));
+                        last = now;
+                    }
+
+                    if (stop || now >= maxDuration)
+                    {
+                        break;
+                    }
+
+                    next += interval;
+                    if (next <= now)
+                    {
+                        next = now + interval;
+                    }
+
+                    continue;
+                }
+
+                Thread.Sleep(TimeSpan.FromSeconds(Math.Clamp(next - now, 0.05, 1.0)));
+            }
+
+            WriteRecord(output, WriteSummaryRecord);
+            if (_options.Summary is not null)
+            {
+                TryWriteFile(_options.Summary, _summary.ToText(_options));
+            }
+        }
+        finally
+        {
+            foreach (IDisposable registration in registrations)
+            {
+                registration.Dispose();
+            }
+
+            if (_options.PidFile is not null)
+            {
+                try { File.Delete(_options.PidFile); } catch { }
+            }
+        }
+    }
+
+    void RegisterSignals(List<IDisposable> registrations)
+    {
+        try
+        {
+            Console.CancelKeyPress += (_, e) =>
+            {
+                e.Cancel = true;
+                _signaled = true;
+            };
+        }
+        catch { }
+
+        foreach (PosixSignal signal in new[] { PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGHUP, PosixSignal.SIGQUIT })
+        {
+            try
+            {
+                registrations.Add(PosixSignalRegistration.Create(signal, context =>
+                {
+                    context.Cancel = true;
+                    _signaled = true;
+                }));
+            }
+            catch { }
+        }
+    }
+
+    void OpenParent()
+    {
+        if (_options.ParentPid <= 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _parent = Process.GetProcessById(_options.ParentPid);
+            _parentStartKey = _platform.GetStartKey(_options.ParentPid);
+        }
+        catch
+        {
+            _signaled = true;
+        }
+    }
+
+    bool ShouldStop()
+    {
+        if (_signaled)
+        {
+            return true;
+        }
+
+        if (_options.StopFile is not null && File.Exists(_options.StopFile))
+        {
+            return true;
+        }
+
+        if (_parent is not null)
+        {
+            try
+            {
+                if (_parent.HasExited)
+                {
+                    return true;
+                }
+
+                // Process.HasExited doesn't detect zombies or PID reuse of non-child processes on all platforms.
+                if (_parentStartKey >= 0 && _platform.GetStartKey(_options.ParentPid) != _parentStartKey)
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    void WriteStartRecord(Utf8JsonWriter w)
+    {
+        w.WriteString("type", "start");
+        w.WriteNumber("version", 1);
+        w.WriteString("ts", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+        if (_options.Label is not null)
+        {
+            w.WriteString("label", _options.Label);
+        }
+
+        w.WriteString("os", RuntimeInformation.OSDescription);
+        w.WriteString("arch", RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant());
+        w.WriteString("machine", Safe(() => Environment.MachineName, ""));
+        w.WriteNumber("cpu_count", _platform.CpuCount);
+        w.WriteNumber("interval_s", _options.IntervalSeconds);
+        if (_options.RepoRoot is not null)
+        {
+            w.WriteString("repo_root", _options.RepoRoot);
+        }
+
+        w.WriteNumber("pid", _selfPid);
+        w.WriteNumber("parent_pid", _options.ParentPid);
+    }
+
+    void WriteSummaryRecord(Utf8JsonWriter w)
+    {
+        w.WriteString("type", "summary");
+        w.WriteString("ts", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+        _summary.Write(w, SelfCpuSeconds());
+    }
+
+    double SelfCpuSeconds() => Safe(() => Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds, 0);
+
+    // Takes one sample. A null writer primes the cumulative counters without producing output.
+    void TakeSample(double interval, Utf8JsonWriter? w)
+    {
+        var machine = new Metrics();
+        var disks = new SortedDictionary<string, Metrics>(StringComparer.Ordinal);
+        Dictionary<string, GroupSample>? groups = null;
+        List<(string Name, int Pid, double Cores)>? topOther = null;
+
+        try { groups = SampleProcesses(interval, machine, out topOther); } catch { }
+        try { _platform.ReadMachine(machine, disks, interval); } catch { }
+
+        if (w is null)
+        {
+            return;
+        }
+
+        double? diskFree = _diskFreePath is null ? null : Safe<double?>(() => new DriveInfo(_diskFreePath).AvailableFreeSpace, null);
+        machine.Add("disk_free_bytes", diskFree);
+
+        double attributedCores = groups?.Values.Sum(g => g.CpuSeconds) / interval ?? 0;
+        if (groups is not null && machine.Get("cpu_busy_pct") is double busy)
+        {
+            machine.Add("unaccounted_cpu_cores", Math.Max(0, busy / 100 * _platform.CpuCount - attributedCores));
+        }
+
+        _summary.Add(interval, machine, disks, groups);
+
+        w.WriteString("type", "sample");
+        w.WriteString("ts", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+        WriteNumber(w, "t_s", _clock.Elapsed.TotalSeconds);
+        WriteNumber(w, "interval_s", interval);
+        foreach ((string name, double value) in machine.Values)
+        {
+            WriteNumber(w, name, value);
+        }
+
+        if (disks.Count > 0)
+        {
+            w.WriteStartObject("disks");
+            foreach ((string name, Metrics metrics) in disks)
+            {
+                w.WriteStartObject(name);
+                foreach ((string metric, double value) in metrics.Values)
+                {
+                    WriteNumber(w, metric, value);
+                }
+
+                w.WriteEndObject();
+            }
+
+            w.WriteEndObject();
+        }
+
+        if (groups is not null)
+        {
+            w.WriteStartObject("groups");
+            foreach ((string name, GroupSample g) in groups.OrderByDescending(g => g.Value.CpuSeconds).ThenBy(g => g.Key, StringComparer.Ordinal))
+            {
+                w.WriteStartObject(name);
+                WriteNumber(w, "cpu_cores", g.CpuSeconds / interval);
+                w.WriteNumber("rss_bytes", g.RssBytes);
+                w.WriteNumber("procs", g.Processes);
+                if (g.HasIo)
+                {
+                    WriteNumber(w, "io_read_bytes_per_s", g.IoReadBytes / interval);
+                    WriteNumber(w, "io_write_bytes_per_s", g.IoWriteBytes / interval);
+                }
+
+                w.WriteEndObject();
+            }
+
+            w.WriteEndObject();
+        }
+
+        if (topOther is { Count: > 0 })
+        {
+            w.WriteStartArray("top_other");
+            foreach ((string name, int pid, double cores) in topOther)
+            {
+                w.WriteStartObject();
+                w.WriteString("name", name);
+                w.WriteNumber("pid", pid);
+                WriteNumber(w, "cpu_cores", cores);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        }
+    }
+
+    Dictionary<string, GroupSample>? SampleProcesses(double interval, Metrics machine, out List<(string Name, int Pid, double Cores)>? topOther)
+    {
+        topOther = null;
+        List<ProcInfo>? processes = _platform.ReadProcesses(machine, interval);
+        if (processes is null)
+        {
+            return null;
+        }
+
+        var byPid = new Dictionary<int, ProcInfo>(processes.Count);
+        foreach (ProcInfo p in processes)
+        {
+            byPid[p.Pid] = p;
+        }
+
+        // CPU time of processes that exited since the last sample is accounted to their parent's cumulative
+        // children time when they are reaped (Linux). Subtract what was already counted while they were alive.
+        // When a whole chain of processes exits, the time rolls up to the nearest ancestor that is still alive.
+        Dictionary<int, double>? countedChildCpu = null;
+        if (_platform.HasChildCpu && _previousProcesses is not null)
+        {
+            countedChildCpu = new Dictionary<int, double>();
+            var previousByPid = new Dictionary<int, (long Start, ProcState State)>(_previousProcesses.Count);
+            foreach (((int pid, long start), ProcState state) in _previousProcesses)
+            {
+                previousByPid[pid] = (start, state);
+            }
+
+            bool IsAlive(int pid, long start) => byPid.TryGetValue(pid, out ProcInfo? current) && current.StartKey == start;
+
+            foreach (((int pid, long start), ProcState state) in _previousProcesses)
+            {
+                if (IsAlive(pid, start))
+                {
+                    continue;
+                }
+
+                int ancestor = state.ParentPid;
+                for (int hops = 0; hops < 64 && previousByPid.TryGetValue(ancestor, out var parent) && !IsAlive(ancestor, parent.Start); hops++)
+                {
+                    ancestor = parent.State.ParentPid;
+                }
+
+                countedChildCpu[ancestor] = countedChildCpu.GetValueOrDefault(ancestor) + state.CpuSeconds + state.ChildCpuSeconds;
+            }
+        }
+
+        var groups = new Dictionary<string, GroupSample>(StringComparer.Ordinal);
+        var others = new List<(string Name, int Pid, double Cores)>();
+        var next = new Dictionary<(int Pid, long Start), ProcState>(processes.Count);
+        bool primed = _previousProcesses is not null;
+        _attributor.BeginSample(byPid);
+
+        foreach (ProcInfo p in processes)
+        {
+            var key = (p.Pid, p.StartKey);
+            ProcState? previous = null;
+            _previousProcesses?.TryGetValue(key, out previous);
+
+            string? group = p.Pid == _selfPid || p.Pid == _launcherPid ? null : _attributor.Classify(p, _options.ParentPid);
+            if (group is not null && group != OtherGroup)
+            {
+                _platform.ReadIo(p);
+            }
+
+            next[key] = new ProcState(p.PPid, p.CpuSeconds, p.ChildCpuSeconds, p.IoReadBytes, p.IoWriteBytes);
+            if (!primed || group is null)
+            {
+                continue;
+            }
+
+            double cpu = Math.Max(0, p.CpuSeconds - (previous?.CpuSeconds ?? 0));
+            if (_platform.HasChildCpu)
+            {
+                double children = p.ChildCpuSeconds - (previous?.ChildCpuSeconds ?? 0) - (countedChildCpu?.GetValueOrDefault(p.Pid) ?? 0);
+                cpu += Math.Max(0, children);
+            }
+
+            if (!groups.TryGetValue(group, out GroupSample? g))
+            {
+                groups[group] = g = new GroupSample();
+            }
+
+            g.CpuSeconds += cpu;
+            g.RssBytes += p.RssBytes;
+            g.Processes++;
+            if (p.IoReadBytes >= 0 && p.IoWriteBytes >= 0)
+            {
+                g.HasIo = true;
+                g.IoReadBytes += Math.Max(0, p.IoReadBytes - (previous is { IoReadBytes: >= 0 } ? previous.IoReadBytes : 0));
+                g.IoWriteBytes += Math.Max(0, p.IoWriteBytes - (previous is { IoWriteBytes: >= 0 } ? previous.IoWriteBytes : 0));
+            }
+
+            if (group == OtherGroup && interval > 0 && cpu / interval >= 0.05)
+            {
+                others.Add((p.Name, p.Pid, cpu / interval));
+            }
+        }
+
+        _previousProcesses = next;
+        _attributor.EndSample(next.Keys);
+        topOther = others.OrderByDescending(o => o.Cores).Take(5).ToList();
+        return primed ? groups : null;
+    }
+
+    static void WriteRecord(FileStream output, Action<Utf8JsonWriter> write)
+    {
+        try
+        {
+            using var buffer = new MemoryStream();
+            using (var w = new Utf8JsonWriter(buffer))
+            {
+                w.WriteStartObject();
+                write(w);
+                w.WriteEndObject();
+            }
+
+            buffer.WriteByte((byte)'\n');
+            output.Write(buffer.GetBuffer(), 0, (int)buffer.Length);
+            output.Flush();
+        }
+        catch { }
+    }
+
+    internal static void WriteNumber(Utf8JsonWriter w, string name, double value)
+    {
+        if (double.IsFinite(value))
+        {
+            w.WriteNumber(name, Math.Round(value, value is > -100 and < 100 ? 3 : 1));
+        }
+    }
+
+    static void TryWriteFile(string? path, string content)
+    {
+        if (path is null)
+        {
+            return;
+        }
+
+        try
+        {
+            File.WriteAllText(path, content);
+        }
+        catch { }
+    }
+
+    internal static T Safe<T>(Func<T> func, T fallback)
+    {
+        try
+        {
+            return func();
+        }
+        catch
+        {
+            return fallback;
+        }
+    }
+}
+
+sealed class ProcInfo
+{
+    public int Pid;
+    public int PPid;
+    public long StartKey;
+    public string Name = "";
+    public double CpuSeconds;
+    public double ChildCpuSeconds;
+    public long RssBytes;
+    public long IoReadBytes = -1;
+    public long IoWriteBytes = -1;
+}
+
+sealed record ProcState(int ParentPid, double CpuSeconds, double ChildCpuSeconds, long IoReadBytes, long IoWriteBytes);
+
+sealed class GroupSample
+{
+    public double CpuSeconds;
+    public long RssBytes;
+    public int Processes;
+    public bool HasIo;
+    public double IoReadBytes;
+    public double IoWriteBytes;
+}
+
+sealed class Metrics
+{
+    public readonly List<(string Name, double Value)> Values = new();
+
+    public void Add(string name, double? value)
+    {
+        if (value is double v && double.IsFinite(v))
+        {
+            Values.Add((name, v));
+        }
+    }
+
+    public double? Get(string name)
+    {
+        foreach ((string n, double v) in Values)
+        {
+            if (n == name)
+            {
+                return v;
+            }
+        }
+
+        return null;
+    }
+}
+
+// Maps processes to the VMR repository (src/<repo>) they build for, based on their command line, working directory
+// and ancestors. Processes started by the build that can't be mapped go to "_vmr", the rest of the machine to "_other".
+sealed class Attributor
+{
+    readonly Platform _platform;
+    readonly string? _root;
+    readonly Regex? _repoRegex;
+    readonly HashSet<string>? _repos;
+    readonly StringComparison _comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+    readonly Dictionary<(int Pid, long Start), Own> _own = new();
+    Dictionary<int, ProcInfo> _byPid = new();
+
+    readonly record struct Own(string? Group, bool TouchesRoot);
+
+    public Attributor(string? repoRoot, Platform platform)
+    {
+        _platform = platform;
+        var options = RegexOptions.CultureInvariant | (OperatingSystem.IsLinux() ? RegexOptions.None : RegexOptions.IgnoreCase);
+        string prefix = "";
+        try
+        {
+            if (!string.IsNullOrEmpty(repoRoot))
+            {
+                string root = Path.GetFullPath(repoRoot).TrimEnd('/', '\\');
+                _root = root.Replace('\\', '/');
+                prefix = string.Join("[/\\\\]+", _root.Split('/').Select(Regex.Escape));
+                string src = Path.Combine(root, "src");
+                if (Directory.Exists(src))
+                {
+                    _repos = new HashSet<string>(Directory.GetDirectories(src).Select(Path.GetFileName)!, OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+                }
+            }
+
+            _repoRegex = new Regex(prefix + "[/\\\\]+src[/\\\\]+([A-Za-z0-9._-]+)", options);
+        }
+        catch { }
+    }
+
+    public void BeginSample(Dictionary<int, ProcInfo> byPid) => _byPid = byPid;
+
+    public void EndSample(IEnumerable<(int Pid, long Start)> alive)
+    {
+        var aliveSet = new HashSet<(int, long)>(alive);
+        foreach (var key in _own.Keys.Where(k => !aliveSet.Contains(k)).ToList())
+        {
+            _own.Remove(key);
+        }
+    }
+
+    public string Classify(ProcInfo p, int buildPid)
+    {
+        bool vmr = false;
+        ProcInfo? current = p;
+        for (int depth = 0; current is not null && depth < 64; depth++)
+        {
+            if (buildPid > 0 && current.Pid == buildPid)
+            {
+                return "_vmr";
+            }
+
+            Own own = GetOwn(current);
+            if (own.Group is not null)
+            {
+                return own.Group;
+            }
+
+            vmr |= own.TouchesRoot;
+            if (current.PPid <= 0 || current.PPid == current.Pid || !_byPid.TryGetValue(current.PPid, out ProcInfo? parent))
+            {
+                break;
+            }
+
+            // The parent PID may have been reused by an unrelated, younger process.
+            if (_platform.StartKeyIsTime && parent.StartKey > current.StartKey)
+            {
+                break;
+            }
+
+            current = parent;
+        }
+
+        return vmr ? "_vmr" : "_other";
+    }
+
+    Own GetOwn(ProcInfo p)
+    {
+        var key = (p.Pid, p.StartKey);
+        if (_own.TryGetValue(key, out Own own))
+        {
+            return own;
+        }
+
+        string? group = null;
+        bool touchesRoot = false;
+        try
+        {
+            if (p.Name.StartsWith("VBCSCompiler", StringComparison.OrdinalIgnoreCase))
+            {
+                group = "_compiler-server";
+            }
+            else
+            {
+                (string? commandLine, string? cwd) = _platform.ReadDetails(p);
+                if (commandLine is not null && commandLine.Contains("VBCSCompiler.dll", StringComparison.OrdinalIgnoreCase))
+                {
+                    group = "_compiler-server";
+                }
+                else
+                {
+                    group = MatchRepo(commandLine) ?? MatchRepo(cwd is null ? null : cwd + "/");
+                    touchesRoot = _root is not null &&
+                        ((commandLine?.Replace('\\', '/').Contains(_root, _comparison) ?? false) ||
+                         (cwd?.Replace('\\', '/').Contains(_root, _comparison) ?? false));
+                }
+            }
+        }
+        catch { }
+
+        own = new Own(group, touchesRoot);
+        _own[key] = own;
+        return own;
+    }
+
+    string? MatchRepo(string? text)
+    {
+        if (text is null || _repoRegex is null)
+        {
+            return null;
+        }
+
+        foreach (Match match in _repoRegex.Matches(text))
+        {
+            string name = match.Groups[1].Value;
+            if (_repos is null || _repos.Contains(name))
+            {
+                return _repos?.TryGetValue(name, out string? actual) == true ? actual : name;
+            }
+        }
+
+        return null;
+    }
+}
+
+sealed class Summary
+{
+    readonly int _cpuCount;
+    int _samples;
+    double _seconds;
+    double _busySeconds;
+    double _busyWeighted;
+    double _saturatedSeconds;
+    double _oversubscribedSeconds;
+    double _runnableSeconds;
+    double _peakMemUsed = double.NaN;
+    double _minMemAvailable = double.NaN;
+    double _memTotal = double.NaN;
+    double _peakSwapUsed = double.NaN;
+    double _peakCommit = double.NaN;
+    double _commitLimit = double.NaN;
+    double _swapIn;
+    double _swapOut;
+    double _majorFaults;
+    double _diskRead;
+    double _diskWrite;
+    double _peakDiskBusy = double.NaN;
+    double _peakPsiMemFull = double.NaN;
+    double _peakPsiIoFull = double.NaN;
+    double _minDiskFree = double.NaN;
+    readonly Dictionary<string, GroupTotals> _groups = new(StringComparer.Ordinal);
+
+    sealed class GroupTotals
+    {
+        public double CpuSeconds;
+        public double PeakRssBytes;
+        public double ActiveSeconds;
+        public double IoReadBytes;
+        public double IoWriteBytes;
+    }
+
+    public Summary(int cpuCount) => _cpuCount = cpuCount;
+
+    public void Add(double interval, Metrics m, SortedDictionary<string, Metrics> disks, Dictionary<string, GroupSample>? groups)
+    {
+        _samples++;
+        _seconds += interval;
+        if (m.Get("cpu_busy_pct") is double busy)
+        {
+            _busySeconds += interval;
+            _busyWeighted += busy * interval;
+            if (busy >= 90)
+            {
+                _saturatedSeconds += interval;
+            }
+        }
+
+        if (m.Get("runnable") is double runnable)
+        {
+            _runnableSeconds += interval;
+            if (runnable > _cpuCount)
+            {
+                _oversubscribedSeconds += interval;
+            }
+        }
+
+        Max(ref _peakMemUsed, m.Get("mem_used_bytes"));
+        Min(ref _minMemAvailable, m.Get("mem_available_bytes"));
+        Max(ref _memTotal, m.Get("mem_total_bytes"));
+        Max(ref _peakSwapUsed, m.Get("swap_used_bytes"));
+        Max(ref _peakCommit, m.Get("commit_bytes"));
+        Max(ref _commitLimit, m.Get("commit_limit_bytes"));
+        Max(ref _peakDiskBusy, m.Get("disk_busy_pct"));
+        Max(ref _peakPsiMemFull, m.Get("psi_memory_full_pct"));
+        Max(ref _peakPsiIoFull, m.Get("psi_io_full_pct"));
+        Min(ref _minDiskFree, m.Get("disk_free_bytes"));
+        _swapIn += (m.Get("swap_in_bytes_per_s") ?? 0) * interval;
+        _swapOut += (m.Get("swap_out_bytes_per_s") ?? 0) * interval;
+        _majorFaults += (m.Get("major_faults_per_s") ?? m.Get("hard_faults_per_s") ?? 0) * interval;
+        _diskRead += (m.Get("disk_read_bytes_per_s") ?? 0) * interval;
+        _diskWrite += (m.Get("disk_write_bytes_per_s") ?? 0) * interval;
+
+        if (groups is null)
+        {
+            return;
+        }
+
+        foreach ((string name, GroupSample g) in groups)
+        {
+            if (!_groups.TryGetValue(name, out GroupTotals? t))
+            {
+                _groups[name] = t = new GroupTotals();
+            }
+
+            t.CpuSeconds += g.CpuSeconds;
+            t.PeakRssBytes = Math.Max(t.PeakRssBytes, g.RssBytes);
+            t.ActiveSeconds += interval;
+            t.IoReadBytes += g.IoReadBytes;
+            t.IoWriteBytes += g.IoWriteBytes;
+        }
+    }
+
+    public void Write(Utf8JsonWriter w, double samplerCpuSeconds)
+    {
+        ResourceMonitor.WriteNumber(w, "duration_s", _seconds);
+        w.WriteNumber("samples", _samples);
+        w.WriteNumber("cpu_count", _cpuCount);
+        ResourceMonitor.WriteNumber(w, "cpu_busy_avg_pct", _busySeconds > 0 ? _busyWeighted / _busySeconds : double.NaN);
+        ResourceMonitor.WriteNumber(w, "cpu_saturated_pct", _busySeconds > 0 ? 100 * _saturatedSeconds / _busySeconds : double.NaN);
+        ResourceMonitor.WriteNumber(w, "cpu_oversubscribed_pct", _runnableSeconds > 0 ? 100 * _oversubscribedSeconds / _runnableSeconds : double.NaN);
+        ResourceMonitor.WriteNumber(w, "mem_total_bytes", _memTotal);
+        ResourceMonitor.WriteNumber(w, "mem_used_peak_bytes", _peakMemUsed);
+        ResourceMonitor.WriteNumber(w, "mem_available_min_bytes", _minMemAvailable);
+        ResourceMonitor.WriteNumber(w, "swap_used_peak_bytes", _peakSwapUsed);
+        ResourceMonitor.WriteNumber(w, "commit_peak_bytes", _peakCommit);
+        ResourceMonitor.WriteNumber(w, "commit_limit_bytes", _commitLimit);
+        ResourceMonitor.WriteNumber(w, "swap_in_bytes", _swapIn);
+        ResourceMonitor.WriteNumber(w, "swap_out_bytes", _swapOut);
+        ResourceMonitor.WriteNumber(w, "major_faults", _majorFaults);
+        ResourceMonitor.WriteNumber(w, "disk_read_bytes", _diskRead);
+        ResourceMonitor.WriteNumber(w, "disk_write_bytes", _diskWrite);
+        ResourceMonitor.WriteNumber(w, "disk_busy_peak_pct", _peakDiskBusy);
+        ResourceMonitor.WriteNumber(w, "disk_free_min_bytes", _minDiskFree);
+        ResourceMonitor.WriteNumber(w, "psi_memory_full_peak_pct", _peakPsiMemFull);
+        ResourceMonitor.WriteNumber(w, "psi_io_full_peak_pct", _peakPsiIoFull);
+        ResourceMonitor.WriteNumber(w, "sampler_cpu_s", samplerCpuSeconds);
+        w.WriteStartObject("groups");
+        foreach ((string name, GroupTotals t) in _groups.OrderByDescending(g => g.Value.CpuSeconds))
+        {
+            w.WriteStartObject(name);
+            ResourceMonitor.WriteNumber(w, "cpu_s", t.CpuSeconds);
+            ResourceMonitor.WriteNumber(w, "rss_peak_bytes", t.PeakRssBytes);
+            ResourceMonitor.WriteNumber(w, "active_s", t.ActiveSeconds);
+            ResourceMonitor.WriteNumber(w, "io_read_bytes", t.IoReadBytes);
+            ResourceMonitor.WriteNumber(w, "io_write_bytes", t.IoWriteBytes);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndObject();
+    }
+
+    public string ToText(Options options)
+    {
+        var sb = new StringBuilder();
+        string label = options.Label is null ? "" : $" ({options.Label})";
+        sb.AppendLine($"Resource usage summary{label}: {Duration(_seconds)} sampled every {options.IntervalSeconds:0.#}s, details in {options.Output}");
+        if (_busySeconds > 0)
+        {
+            sb.Append($"  CPU:    {_cpuCount} cores, {_busyWeighted / _busySeconds:0}% busy on average, >= 90% busy {100 * _saturatedSeconds / _busySeconds:0}% of the time");
+            if (_runnableSeconds > 0)
+            {
+                sb.Append($", more runnable threads than cores {100 * _oversubscribedSeconds / _runnableSeconds:0}% of the time");
+            }
+
+            sb.AppendLine();
+        }
+
+        if (!double.IsNaN(_peakMemUsed))
+        {
+            sb.Append($"  Memory: {Bytes(_memTotal)} total, peak used {Bytes(_peakMemUsed)}, min available {Bytes(_minMemAvailable)}");
+            if (!double.IsNaN(_peakSwapUsed))
+            {
+                sb.Append($", peak swap used {Bytes(_peakSwapUsed)}, swapped in/out {Bytes(_swapIn)}/{Bytes(_swapOut)}");
+            }
+
+            if (!double.IsNaN(_peakCommit))
+            {
+                sb.Append($", peak commit {Bytes(_peakCommit)} of {Bytes(_commitLimit)}");
+            }
+
+            if (!double.IsNaN(_peakPsiMemFull))
+            {
+                sb.Append($", peak memory stall {_peakPsiMemFull:0.#}%");
+            }
+
+            sb.AppendLine();
+        }
+
+        if (!double.IsNaN(_peakDiskBusy) || _diskRead > 0 || _diskWrite > 0)
+        {
+            sb.Append($"  Disk:   read {Bytes(_diskRead)}, written {Bytes(_diskWrite)}");
+            if (!double.IsNaN(_peakDiskBusy))
+            {
+                sb.Append($", peak busy {_peakDiskBusy:0}%");
+            }
+
+            if (!double.IsNaN(_minDiskFree))
+            {
+                sb.Append($", min free space {Bytes(_minDiskFree)}");
+            }
+
+            sb.AppendLine();
+        }
+
+        var top = _groups.Where(g => g.Value.CpuSeconds > 0).OrderByDescending(g => g.Value.CpuSeconds).Take(15).ToList();
+        if (top.Count > 0)
+        {
+            sb.AppendLine("  CPU time by repository (peak RSS):");
+            foreach ((string name, GroupTotals t) in top)
+            {
+                sb.AppendLine($"    {name,-28} {Duration(t.CpuSeconds),10}  ({Bytes(t.PeakRssBytes)})");
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    static void Max(ref double field, double? value)
+    {
+        if (value is double v && (double.IsNaN(field) || v > field))
+        {
+            field = v;
+        }
+    }
+
+    static void Min(ref double field, double? value)
+    {
+        if (value is double v && (double.IsNaN(field) || v < field))
+        {
+            field = v;
+        }
+    }
+
+    static string Bytes(double bytes) =>
+        double.IsNaN(bytes) ? "n/a" :
+        bytes >= 1L << 30 ? $"{bytes / (1L << 30):0.0} GiB" :
+        bytes >= 1L << 20 ? $"{bytes / (1L << 20):0} MiB" :
+        $"{bytes / 1024:0} KiB";
+
+    static string Duration(double seconds)
+    {
+        var t = TimeSpan.FromSeconds(seconds);
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : t.TotalMinutes >= 1 ? $"{t.Minutes}m {t.Seconds:00}s" : $"{t.TotalSeconds:0}s";
+    }
+}
+
+abstract class Platform
+{
+    readonly Dictionary<string, double> _previous = new(StringComparer.Ordinal);
+
+    public static Platform Create(string outputDirectory) =>
+        OperatingSystem.IsWindows() ? new WindowsPlatform(outputDirectory) :
+        OperatingSystem.IsLinux() ? new LinuxPlatform() :
+        OperatingSystem.IsMacOS() ? new MacPlatform() :
+        new FallbackPlatform();
+
+    public virtual int CpuCount => Environment.ProcessorCount;
+
+    // Whether ProcInfo.ChildCpuSeconds contains the CPU time of exited (reaped) children.
+    public virtual bool HasChildCpu => false;
+
+    // Whether ProcInfo.StartKey is a start time that can be compared between processes.
+    public virtual bool StartKeyIsTime => true;
+
+    public abstract void ReadMachine(Metrics m, SortedDictionary<string, Metrics> disks, double interval);
+
+    public abstract List<ProcInfo>? ReadProcesses(Metrics m, double interval);
+
+    public virtual (string? CommandLine, string? Cwd) ReadDetails(ProcInfo p) => (null, null);
+
+    public virtual void ReadIo(ProcInfo p) { }
+
+    public virtual int GetParentPid(int pid) => 0;
+
+    public virtual long GetStartKey(int pid) => -1;
+
+    // Returns the increase of a cumulative counter since the previous call, or null on the first call.
+    protected double? Delta(string key, double current)
+    {
+        bool had = _previous.TryGetValue(key, out double old);
+        _previous[key] = current;
+        return had && current >= old ? current - old : null;
+    }
+
+    protected double? Rate(string key, double current, double interval) =>
+        Delta(key, current) is double d && interval > 0 ? d / interval : null;
+
+    protected static void Try(Action action)
+    {
+        try { action(); } catch { }
+    }
+
+    protected static long ParseLong(string s) => long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out long v) ? v : 0;
+
+    protected static string? RunTool(string fileName, string arguments)
+    {
+        try
+        {
+            using var process = new Process
+            {
+                StartInfo = new ProcessStartInfo(fileName, arguments)
+                {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    RedirectStandardInput = true,
+                    UseShellExecute = false,
+                },
+            };
+            process.Start();
+            process.StandardInput.Close();
+            process.ErrorDataReceived += (_, _) => { };
+            process.BeginErrorReadLine();
+            string output = process.StandardOutput.ReadToEnd();
+            if (!process.WaitForExit(10_000))
+            {
+                try { process.Kill(); } catch { }
+                return null;
+            }
+
+            return process.ExitCode == 0 ? output : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}
+
+sealed class FallbackPlatform : Platform
+{
+    public override void ReadMachine(Metrics m, SortedDictionary<string, Metrics> disks, double interval) { }
+
+    public override List<ProcInfo>? ReadProcesses(Metrics m, double interval) => null;
+}
+
+sealed class LinuxPlatform : Platform
+{
+    // USER_HZ, the unit of the times in /proc/<pid>/stat, is 100 on all architectures .NET supports.
+    const double ClockTicksPerSecond = 100;
+    const long SectorSize = 512;
+    static readonly string[] s_virtualDiskPrefixes = ["loop", "ram", "zram", "dm-", "md", "sr", "fd", "nbd"];
+    readonly long _pageSize = Environment.SystemPageSize;
+    int _cpuCount;
+
+    public override int CpuCount => _cpuCount > 0 ? _cpuCount : Environment.ProcessorCount;
+
+    public override bool HasChildCpu => true;
+
+    public LinuxPlatform()
+    {
+        Try(() => _cpuCount = File.ReadLines("/proc/stat").Count(l => l.StartsWith("cpu", StringComparison.Ordinal) && char.IsDigit(l, 3)));
+    }
+
+    public override void ReadMachine(Metrics m, SortedDictionary<string, Metrics> disks, double interval)
+    {
+        Try(() => ReadStat(m));
+        Try(() => ReadLoadAverage(m));
+        Try(() => ReadMemInfo(m));
+        Try(() => ReadVmStat(m, interval));
+        Try(() => ReadDiskStats(m, disks, interval));
+        Try(() => ReadPressure(m, interval));
+        Try(() => ReadCgroup(m, interval));
+    }
+
+    void ReadStat(Metrics m)
+    {
+        foreach (string line in File.ReadLines("/proc/stat"))
+        {
+            string[] f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (f.Length == 0)
+            {
+                continue;
+            }
+
+            if (f[0] == "cpu" && f.Length >= 9)
+            {
+                double user = ParseLong(f[1]), nice = ParseLong(f[2]), system = ParseLong(f[3]), idle = ParseLong(f[4]),
+                    iowait = ParseLong(f[5]), irq = ParseLong(f[6]), softirq = ParseLong(f[7]), steal = ParseLong(f[8]);
+                double? total = Delta("cpu.total", user + nice + system + idle + iowait + irq + softirq + steal);
+                double? idleDelta = Delta("cpu.idle", idle);
+                double? iowaitDelta = Delta("cpu.iowait", iowait);
+                double? stealDelta = Delta("cpu.steal", steal);
+                if (total is double t && t > 0 && idleDelta is double i && iowaitDelta is double w && stealDelta is double s)
+                {
+                    m.Add("cpu_busy_pct", 100 * (t - i - w) / t);
+                    m.Add("cpu_iowait_pct", 100 * w / t);
+                    m.Add("cpu_steal_pct", 100 * s / t);
+                }
+            }
+            else if (f[0] == "procs_running" && f.Length > 1)
+            {
+                m.Add("runnable", ParseLong(f[1]));
+            }
+            else if (f[0] == "procs_blocked" && f.Length > 1)
+            {
+                m.Add("blocked", ParseLong(f[1]));
+            }
+        }
+    }
+
+    static void ReadLoadAverage(Metrics m)
+    {
+        string[] f = File.ReadAllText("/proc/loadavg").Split(' ');
+        m.Add("load_1m", double.Parse(f[0], CultureInfo.InvariantCulture));
+        m.Add("load_5m", double.Parse(f[1], CultureInfo.InvariantCulture));
+        m.Add("load_15m", double.Parse(f[2], CultureInfo.InvariantCulture));
+    }
+
+    static void ReadMemInfo(Metrics m)
+    {
+        var values = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (string line in File.ReadLines("/proc/meminfo"))
+        {
+            int colon = line.IndexOf(':');
+            if (colon > 0)
+            {
+                string[] f = line[(colon + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (f.Length > 0)
+                {
+                    values[line[..colon]] = ParseLong(f[0]) * 1024;
+                }
+            }
+        }
+
+        if (values.TryGetValue("MemTotal", out long total) && values.TryGetValue("MemAvailable", out long available))
+        {
+            m.Add("mem_total_bytes", total);
+            m.Add("mem_available_bytes", available);
+            m.Add("mem_used_bytes", total - available);
+        }
+
+        if (values.TryGetValue("SwapTotal", out long swapTotal) && values.TryGetValue("SwapFree", out long swapFree))
+        {
+            m.Add("swap_total_bytes", swapTotal);
+            m.Add("swap_used_bytes", swapTotal - swapFree);
+        }
+
+        if (values.TryGetValue("Dirty", out long dirty))
+        {
+            m.Add("mem_dirty_bytes", dirty);
+        }
+    }
+
+    void ReadVmStat(Metrics m, double interval)
+    {
+        foreach (string line in File.ReadLines("/proc/vmstat"))
+        {
+            int space = line.IndexOf(' ');
+            if (space <= 0)
+            {
+                continue;
+            }
+
+            string name = line[..space];
+            long value = ParseLong(line[(space + 1)..]);
+            switch (name)
+            {
+                case "pswpin": m.Add("swap_in_bytes_per_s", Rate(name, value * _pageSize, interval)); break;
+                case "pswpout": m.Add("swap_out_bytes_per_s", Rate(name, value * _pageSize, interval)); break;
+                case "pgmajfault": m.Add("major_faults_per_s", Rate(name, value, interval)); break;
+            }
+        }
+    }
+
+    void ReadDiskStats(Metrics m, SortedDictionary<string, Metrics> disks, double interval)
+    {
+        double read = 0, write = 0, busy = double.NaN, queue = 0;
+        bool any = false;
+        bool haveSysBlock = Directory.Exists("/sys/block");
+        foreach (string line in File.ReadLines("/proc/diskstats"))
+        {
+            string[] f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (f.Length < 14)
+            {
+                continue;
+            }
+
+            string name = f[2];
+            bool isDisk = haveSysBlock ? Directory.Exists("/sys/block/" + name) : Regex.IsMatch(name, "^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|nvme[0-9]+n[0-9]+)$");
+            if (!isDisk || s_virtualDiskPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            double? readRate = Rate("disk.r." + name, ParseLong(f[5]) * SectorSize, interval);
+            double? writeRate = Rate("disk.w." + name, ParseLong(f[9]) * SectorSize, interval);
+            double? ioTicks = Delta("disk.t." + name, ParseLong(f[12]));
+            double? queueTicks = Delta("disk.q." + name, ParseLong(f[13]));
+            if (readRate is not double r || writeRate is not double w || ioTicks is not double t || queueTicks is not double q || interval <= 0)
+            {
+                continue;
+            }
+
+            double busyPct = Math.Min(100, 100 * t / (interval * 1000));
+            double avgQueue = q / (interval * 1000);
+            var disk = new Metrics();
+            disk.Add("read_bytes_per_s", r);
+            disk.Add("write_bytes_per_s", w);
+            disk.Add("busy_pct", busyPct);
+            disk.Add("avg_queue", avgQueue);
+            disks[name] = disk;
+
+            any = true;
+            read += r;
+            write += w;
+            queue += avgQueue;
+            busy = double.IsNaN(busy) ? busyPct : Math.Max(busy, busyPct);
+        }
+
+        if (any)
+        {
+            m.Add("disk_read_bytes_per_s", read);
+            m.Add("disk_write_bytes_per_s", write);
+            m.Add("disk_busy_pct", busy);
+            m.Add("disk_avg_queue", queue);
+        }
+    }
+
+    void ReadPressure(Metrics m, double interval)
+    {
+        foreach (string resource in new[] { "cpu", "memory", "io" })
+        {
+            string path = "/proc/pressure/" + resource;
+            if (!File.Exists(path))
+            {
+                return;
+            }
+
+            foreach (string line in File.ReadLines(path))
+            {
+                string[] f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                string? total = f.FirstOrDefault(x => x.StartsWith("total=", StringComparison.Ordinal));
+                if (f.Length == 0 || total is null || (resource == "cpu" && f[0] == "full"))
+                {
+                    continue;
+                }
+
+                string key = $"psi_{resource}_{f[0]}_pct";
+                if (Delta(key, ParseLong(total["total=".Length..])) is double stalledMicroseconds && interval > 0)
+                {
+                    m.Add(key, Math.Min(100, stalledMicroseconds / (interval * 10_000)));
+                }
+            }
+        }
+    }
+
+    void ReadCgroup(Metrics m, double interval)
+    {
+        const string root = "/sys/fs/cgroup/";
+        if (!File.Exists(root + "memory.current"))
+        {
+            return;
+        }
+
+        m.Add("cgroup_memory_bytes", ParseLong(File.ReadAllText(root + "memory.current").Trim()));
+        string max = File.Exists(root + "memory.max") ? File.ReadAllText(root + "memory.max").Trim() : "max";
+        if (max != "max")
+        {
+            m.Add("cgroup_memory_max_bytes", ParseLong(max));
+        }
+
+        if (File.Exists(root + "cpu.stat"))
+        {
+            foreach (string line in File.ReadLines(root + "cpu.stat"))
+            {
+                if (line.StartsWith("throttled_usec ", StringComparison.Ordinal) &&
+                    Delta("cgroup.throttled", ParseLong(line["throttled_usec ".Length..])) is double throttled && interval > 0)
+                {
+                    m.Add("cgroup_cpu_throttled_pct", Math.Min(100, throttled / (interval * 10_000)));
+                }
+            }
+        }
+    }
+
+    public override List<ProcInfo>? ReadProcesses(Metrics m, double interval)
+    {
+        var list = new List<ProcInfo>(512);
+        foreach (string dir in Directory.EnumerateDirectories("/proc"))
+        {
+            if (!int.TryParse(Path.GetFileName(dir), NumberStyles.None, CultureInfo.InvariantCulture, out int pid))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (ParseStat(pid, File.ReadAllText(dir + "/stat")) is ProcInfo p)
+                {
+                    list.Add(p);
+                }
+            }
+            catch { }
+        }
+
+        return list;
+    }
+
+    ProcInfo? ParseStat(int pid, string stat)
+    {
+        int open = stat.IndexOf('(');
+        int close = stat.LastIndexOf(')');
+        if (open < 0 || close < open)
+        {
+            return null;
+        }
+
+        // Fields after the command name, starting with field 3 (state). See proc_pid_stat(5).
+        string[] f = stat[(close + 2)..].Split(' ');
+        if (f.Length < 22)
+        {
+            return null;
+        }
+
+        return new ProcInfo
+        {
+            Pid = pid,
+            Name = stat[(open + 1)..close],
+            PPid = (int)ParseLong(f[1]),
+            CpuSeconds = (ParseLong(f[11]) + ParseLong(f[12])) / ClockTicksPerSecond,
+            ChildCpuSeconds = (ParseLong(f[13]) + ParseLong(f[14])) / ClockTicksPerSecond,
+            StartKey = f[0] == "Z" ? -2 : ParseLong(f[19]),
+            RssBytes = ParseLong(f[21]) * _pageSize,
+        };
+    }
+
+    public override (string? CommandLine, string? Cwd) ReadDetails(ProcInfo p)
+    {
+        string? commandLine = null, cwd = null;
+        Try(() => commandLine = File.ReadAllText($"/proc/{p.Pid}/cmdline").Replace('\0', ' ').TrimEnd());
+        Try(() => cwd = new DirectoryInfo($"/proc/{p.Pid}/cwd").LinkTarget);
+        return (commandLine, cwd);
+    }
+
+    public override void ReadIo(ProcInfo p)
+    {
+        Try(() =>
+        {
+            foreach (string line in File.ReadLines($"/proc/{p.Pid}/io"))
+            {
+                if (line.StartsWith("read_bytes: ", StringComparison.Ordinal))
+                {
+                    p.IoReadBytes = ParseLong(line["read_bytes: ".Length..]);
+                }
+                else if (line.StartsWith("write_bytes: ", StringComparison.Ordinal))
+                {
+                    p.IoWriteBytes = ParseLong(line["write_bytes: ".Length..]);
+                }
+            }
+        });
+    }
+
+    public override int GetParentPid(int pid) => ParseStat(pid, File.ReadAllText($"/proc/{pid}/stat"))?.PPid ?? 0;
+
+    // Zombies report -2 so that an exited but not yet reaped parent is detected as gone.
+    public override long GetStartKey(int pid)
+    {
+        try
+        {
+            return ParseStat(pid, File.ReadAllText($"/proc/{pid}/stat"))?.StartKey ?? -3;
+        }
+        catch
+        {
+            return -3;
+        }
+    }
+}
+
+sealed class MacPlatform : Platform
+{
+    const int HOST_CPU_LOAD_INFO = 3;
+
+    [DllImport("/usr/lib/libSystem.dylib")]
+    static extern uint mach_host_self();
+
+    [DllImport("/usr/lib/libSystem.dylib")]
+    static extern int host_statistics(uint host, int flavor, int[] info, ref int count);
+
+    [DllImport("/usr/lib/libSystem.dylib")]
+    static extern int getloadavg(double[] loadavg, int count);
+
+    [DllImport("/usr/lib/libSystem.dylib")]
+    static extern int sysctlbyname(string name, out long value, ref nint size, nint newValue, nint newSize);
+
+    public override bool StartKeyIsTime => false;
+
+    public override void ReadMachine(Metrics m, SortedDictionary<string, Metrics> disks, double interval)
+    {
+        Try(() =>
+        {
+            int[] ticks = new int[4];
+            int count = ticks.Length;
+            if (host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, ticks, ref count) == 0)
+            {
+                // user, system, idle, nice; the counters are 32-bit and wrap.
+                double busy = (uint)ticks[0] + (double)(uint)ticks[1] + (uint)ticks[3];
+                double? busyDelta = Delta("cpu.busy", busy);
+                double? idleDelta = Delta("cpu.idle", (uint)ticks[2]);
+                if (busyDelta is double b && idleDelta is double i && b + i > 0)
+                {
+                    m.Add("cpu_busy_pct", 100 * b / (b + i));
+                }
+            }
+        });
+
+        Try(() =>
+        {
+            double[] load = new double[3];
+            if (getloadavg(load, 3) == 3)
+            {
+                m.Add("load_1m", load[0]);
+                m.Add("load_5m", load[1]);
+                m.Add("load_15m", load[2]);
+            }
+        });
+
+        Try(() =>
+        {
+            nint size = sizeof(long);
+            if (sysctlbyname("hw.memsize", out long total, ref size, 0, 0) != 0 || RunTool("/usr/bin/vm_stat", "") is not string vmStat)
+            {
+                return;
+            }
+
+            long pageSize = Environment.SystemPageSize;
+            Match pageSizeMatch = Regex.Match(vmStat, @"page size of (\d+) bytes");
+            if (pageSizeMatch.Success)
+            {
+                pageSize = ParseLong(pageSizeMatch.Groups[1].Value);
+            }
+
+            var pages = new Dictionary<string, long>(StringComparer.Ordinal);
+            foreach (Match match in Regex.Matches(vmStat, @"^(.+?):\s+(\d+)\.?\s*$", RegexOptions.Multiline))
+            {
+                pages[match.Groups[1].Value.Trim().Trim('"')] = ParseLong(match.Groups[2].Value);
+            }
+
+            long available = (pages.GetValueOrDefault("Pages free") + pages.GetValueOrDefault("Pages inactive") + pages.GetValueOrDefault("Pages speculative")) * pageSize;
+            m.Add("mem_total_bytes", total);
+            m.Add("mem_available_bytes", available);
+            m.Add("mem_used_bytes", total - available);
+            m.Add("swap_in_bytes_per_s", Rate("swapins", pages.GetValueOrDefault("Swapins") * pageSize, interval));
+            m.Add("swap_out_bytes_per_s", Rate("swapouts", pages.GetValueOrDefault("Swapouts") * pageSize, interval));
+            m.Add("major_faults_per_s", Rate("pageins", pages.GetValueOrDefault("Pageins"), interval));
+        });
+
+        Try(() =>
+        {
+            // total = 2048.00M  used = 1024.00M  free = 1024.00M  (encrypted)
+            if (RunTool("/usr/sbin/sysctl", "-n vm.swapusage") is string swap)
+            {
+                Match total = Regex.Match(swap, @"total = ([\d.]+)M");
+                Match used = Regex.Match(swap, @"used = ([\d.]+)M");
+                if (total.Success && used.Success)
+                {
+                    m.Add("swap_total_bytes", double.Parse(total.Groups[1].Value, CultureInfo.InvariantCulture) * 1024 * 1024);
+                    m.Add("swap_used_bytes", double.Parse(used.Groups[1].Value, CultureInfo.InvariantCulture) * 1024 * 1024);
+                }
+            }
+        });
+    }
+
+    readonly Dictionary<int, string> _commandLines = new();
+
+    public override List<ProcInfo>? ReadProcesses(Metrics m, double interval)
+    {
+        if (RunTool("/bin/ps", "-axww -o pid=,ppid=,rss=,time=,command=") is not string output)
+        {
+            return null;
+        }
+
+        var list = new List<ProcInfo>(512);
+        _commandLines.Clear();
+        foreach (string line in output.Split('\n'))
+        {
+            string[] f = line.Trim().Split(' ', 5, StringSplitOptions.RemoveEmptyEntries);
+            if (f.Length < 5 || !int.TryParse(f[0], out int pid))
+            {
+                continue;
+            }
+
+            string command = f[4];
+            string executable = command.Split(' ')[0];
+            _commandLines[pid] = command;
+            list.Add(new ProcInfo
+            {
+                Pid = pid,
+                PPid = (int)ParseLong(f[1]),
+                RssBytes = ParseLong(f[2]) * 1024,
+                CpuSeconds = ParseCpuTime(f[3]),
+                Name = Path.GetFileName(executable),
+                StartKey = StringComparer.Ordinal.GetHashCode(command),
+            });
+        }
+
+        return list;
+    }
+
+    // [[dd-]hh:]mm:ss.cc
+    static double ParseCpuTime(string value)
+    {
+        double days = 0;
+        int dash = value.IndexOf('-');
+        if (dash > 0)
+        {
+            days = ParseLong(value[..dash]);
+            value = value[(dash + 1)..];
+        }
+
+        double seconds = 0;
+        foreach (string part in value.Split(':'))
+        {
+            seconds = seconds * 60 + (double.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : 0);
+        }
+
+        return days * 86400 + seconds;
+    }
+
+    public override (string? CommandLine, string? Cwd) ReadDetails(ProcInfo p) => (_commandLines.GetValueOrDefault(p.Pid), null);
+
+    public override int GetParentPid(int pid) =>
+        RunTool("/bin/ps", $"-o ppid= -p {pid}") is string s && int.TryParse(s.Trim(), out int ppid) ? ppid : 0;
+}
+
+sealed class WindowsPlatform : Platform
+{
+    const int SystemProcessInformation = 5;
+    const int ProcessCommandLineInformation = 60;
+    const uint STATUS_INFO_LENGTH_MISMATCH = 0xC0000004;
+    const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    const uint IOCTL_DISK_PERFORMANCE = 0x00070020;
+
+    nint _buffer;
+    int _bufferSize;
+    SafeFileHandle? _volume;
+    bool _volumeOpened;
+    readonly string? _volumePath;
+    readonly Dictionary<(int, long), long> _hardFaults = new();
+
+    public WindowsPlatform(string outputDirectory)
+    {
+        _volumePath = ResourceMonitor.Safe(() => Path.GetPathRoot(Path.GetFullPath(outputDirectory))?.TrimEnd('\\'), null);
+    }
+
+    public override void ReadMachine(Metrics m, SortedDictionary<string, Metrics> disks, double interval)
+    {
+        Try(() =>
+        {
+            if (GetSystemTimes(out long idle, out long kernel, out long user))
+            {
+                // Kernel time includes idle time.
+                double? total = Delta("cpu.total", kernel + user);
+                double? idleDelta = Delta("cpu.idle", idle);
+                if (total is double t && t > 0 && idleDelta is double i)
+                {
+                    m.Add("cpu_busy_pct", Math.Clamp(100 * (t - i) / t, 0, 100));
+                }
+            }
+        });
+
+        Try(() =>
+        {
+            var status = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
+            if (GlobalMemoryStatusEx(ref status))
+            {
+                m.Add("mem_total_bytes", status.ullTotalPhys);
+                m.Add("mem_available_bytes", status.ullAvailPhys);
+                m.Add("mem_used_bytes", status.ullTotalPhys - status.ullAvailPhys);
+                m.Add("commit_bytes", status.ullTotalPageFile - status.ullAvailPageFile);
+                m.Add("commit_limit_bytes", status.ullTotalPageFile);
+            }
+        });
+
+        Try(() => ReadDiskPerformance(m, disks, interval));
+    }
+
+    void ReadDiskPerformance(Metrics m, SortedDictionary<string, Metrics> disks, double interval)
+    {
+        if (!_volumeOpened)
+        {
+            _volumeOpened = true;
+            if (_volumePath is { Length: 2 } && _volumePath[1] == ':')
+            {
+                var handle = CreateFileW(@"\\.\" + _volumePath, 0, 3 /* FILE_SHARE_READ | FILE_SHARE_WRITE */, 0, 3 /* OPEN_EXISTING */, 0, 0);
+                if (!handle.IsInvalid)
+                {
+                    _volume = handle;
+                }
+            }
+        }
+
+        if (_volume is null)
+        {
+            return;
+        }
+
+        byte[] buffer = new byte[88]; // DISK_PERFORMANCE
+        if (!DeviceIoControl(_volume, IOCTL_DISK_PERFORMANCE, 0, 0, buffer, buffer.Length, out _, 0))
+        {
+            return;
+        }
+
+        long bytesRead = BitConverter.ToInt64(buffer, 0);
+        long bytesWritten = BitConverter.ToInt64(buffer, 8);
+        long idleTime = BitConverter.ToInt64(buffer, 32);
+        uint queueDepth = BitConverter.ToUInt32(buffer, 48);
+        long queryTime = BitConverter.ToInt64(buffer, 56);
+
+        double? read = Rate("disk.read", bytesRead, interval);
+        double? write = Rate("disk.write", bytesWritten, interval);
+        double? idle = Delta("disk.idle", idleTime);
+        double? query = Delta("disk.query", queryTime);
+        if (read is double r && write is double w)
+        {
+            var disk = new Metrics();
+            disk.Add("read_bytes_per_s", r);
+            disk.Add("write_bytes_per_s", w);
+            m.Add("disk_read_bytes_per_s", r);
+            m.Add("disk_write_bytes_per_s", w);
+            if (idle is double i && query is double q && q > 0)
+            {
+                double busy = Math.Clamp(100 - 100 * i / q, 0, 100);
+                disk.Add("busy_pct", busy);
+                m.Add("disk_busy_pct", busy);
+            }
+
+            disk.Add("queue_depth", queueDepth);
+            m.Add("disk_queue_depth", queueDepth);
+            disks[_volumePath!] = disk;
+        }
+    }
+
+    public override List<ProcInfo>? ReadProcesses(Metrics m, double interval)
+    {
+        if (IntPtr.Size != 8 || !QuerySystemProcessInformation())
+        {
+            return null;
+        }
+
+        // SYSTEM_PROCESS_INFORMATION and SYSTEM_THREAD_INFORMATION layouts for 64-bit processes.
+        var list = new List<ProcInfo>(512);
+        int runnable = 0;
+        long hardFaultDelta = 0;
+        var seen = new HashSet<(int, long)>();
+        int offset = 0;
+        while (true)
+        {
+            nint entry = _buffer + offset;
+            int next = Marshal.ReadInt32(entry, 0x00);
+            int threadCount = Marshal.ReadInt32(entry, 0x04);
+            long hardFaults = (uint)Marshal.ReadInt32(entry, 0x10);
+            long createTime = Marshal.ReadInt64(entry, 0x20);
+            long userTime = Marshal.ReadInt64(entry, 0x28);
+            long kernelTime = Marshal.ReadInt64(entry, 0x30);
+            int nameLength = Marshal.ReadInt16(entry, 0x38) & 0xFFFF;
+            nint nameBuffer = Marshal.ReadIntPtr(entry, 0x40);
+            int pid = (int)Marshal.ReadIntPtr(entry, 0x50);
+            int ppid = (int)Marshal.ReadIntPtr(entry, 0x58);
+            long workingSet = Marshal.ReadInt64(entry, 0x90);
+            long readTransfer = Marshal.ReadInt64(entry, 0xE8);
+            long writeTransfer = Marshal.ReadInt64(entry, 0xF0);
+
+            // The idle process (PID 0) has one "running" thread per idle processor.
+            for (int t = 0; pid != 0 && t < threadCount; t++)
+            {
+                // KTHREAD_STATE: 1 = Ready, 2 = Running.
+                int state = Marshal.ReadInt32(entry, 0x100 + t * 0x50 + 0x44);
+                if (state is 1 or 2)
+                {
+                    runnable++;
+                }
+            }
+
+            if (pid != 0)
+            {
+                string name = nameBuffer != 0 && nameLength > 0 ? Marshal.PtrToStringUni(nameBuffer, nameLength / 2) : "";
+                if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    name = name[..^4];
+                }
+
+                list.Add(new ProcInfo
+                {
+                    Pid = pid,
+                    PPid = ppid,
+                    StartKey = createTime,
+                    Name = name,
+                    CpuSeconds = (userTime + kernelTime) / 1e7,
+                    RssBytes = workingSet,
+                    IoReadBytes = readTransfer,
+                    IoWriteBytes = writeTransfer,
+                });
+
+                var key = (pid, createTime);
+                seen.Add(key);
+                hardFaultDelta += Math.Max(0, hardFaults - _hardFaults.GetValueOrDefault(key));
+                _hardFaults[key] = hardFaults;
+            }
+
+            if (next == 0)
+            {
+                break;
+            }
+
+            offset += next;
+        }
+
+        foreach (var key in _hardFaults.Keys.Where(k => !seen.Contains(k)).ToList())
+        {
+            _hardFaults.Remove(key);
+        }
+
+        m.Add("runnable", runnable);
+        m.Add("processes", list.Count);
+        if (interval > 0)
+        {
+            m.Add("hard_faults_per_s", hardFaultDelta / interval);
+        }
+
+        return list;
+    }
+
+    bool QuerySystemProcessInformation()
+    {
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            if (_buffer == 0)
+            {
+                _bufferSize = Math.Max(_bufferSize, 1 << 20);
+                _buffer = Marshal.AllocHGlobal(_bufferSize);
+            }
+
+            uint status = NtQuerySystemInformation(SystemProcessInformation, _buffer, _bufferSize, out int needed);
+            if (status == 0)
+            {
+                return true;
+            }
+
+            if (status != STATUS_INFO_LENGTH_MISMATCH)
+            {
+                return false;
+            }
+
+            Marshal.FreeHGlobal(_buffer);
+            _buffer = 0;
+            _bufferSize = Math.Max(needed, _bufferSize) + (256 << 10);
+        }
+
+        return false;
+    }
+
+    public override (string? CommandLine, string? Cwd) ReadDetails(ProcInfo p)
+    {
+        nint process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, p.Pid);
+        if (process == 0)
+        {
+            return (null, null);
+        }
+
+        nint buffer = 0;
+        try
+        {
+            NtQueryInformationProcess(process, ProcessCommandLineInformation, 0, 0, out int needed);
+            if (needed <= 0 || needed > 1 << 20)
+            {
+                return (null, null);
+            }
+
+            buffer = Marshal.AllocHGlobal(needed);
+            if (NtQueryInformationProcess(process, ProcessCommandLineInformation, buffer, needed, out _) != 0)
+            {
+                return (null, null);
+            }
+
+            // UNICODE_STRING followed by the string data.
+            int length = Marshal.ReadInt16(buffer, 0) & 0xFFFF;
+            nint data = Marshal.ReadIntPtr(buffer, IntPtr.Size);
+            return (data != 0 && length > 0 ? Marshal.PtrToStringUni(data, length / 2) : null, null);
+        }
+        finally
+        {
+            if (buffer != 0)
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+
+            CloseHandle(process);
+        }
+    }
+
+    public override int GetParentPid(int pid)
+    {
+        if (IntPtr.Size == 8 && QuerySystemProcessInformation())
+        {
+            int offset = 0;
+            while (true)
+            {
+                nint entry = _buffer + offset;
+                if ((int)Marshal.ReadIntPtr(entry, 0x50) == pid)
+                {
+                    return (int)Marshal.ReadIntPtr(entry, 0x58);
+                }
+
+                int next = Marshal.ReadInt32(entry, 0);
+                if (next == 0)
+                {
+                    break;
+                }
+
+                offset += next;
+            }
+        }
+
+        return 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MEMORYSTATUSEX
+    {
+        public uint dwLength;
+        public uint dwMemoryLoad;
+        public ulong ullTotalPhys;
+        public ulong ullAvailPhys;
+        public ulong ullTotalPageFile;
+        public ulong ullAvailPageFile;
+        public ulong ullTotalVirtual;
+        public ulong ullAvailVirtual;
+        public ulong ullAvailExtendedVirtual;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetSystemTimes(out long idleTime, out long kernelTime, out long userTime);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX buffer);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern nint OpenProcess(uint access, bool inheritHandle, int processId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool CloseHandle(nint handle);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern SafeFileHandle CreateFileW(string fileName, uint access, uint share, nint securityAttributes, uint creationDisposition, uint flags, nint template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool DeviceIoControl(SafeFileHandle device, uint ioControlCode, nint inBuffer, int inBufferSize, byte[] outBuffer, int outBufferSize, out int bytesReturned, nint overlapped);
+
+    [DllImport("ntdll.dll")]
+    static extern uint NtQuerySystemInformation(int informationClass, nint buffer, int length, out int returnLength);
+
+    [DllImport("ntdll.dll")]
+    static extern uint NtQueryInformationProcess(nint process, int informationClass, nint buffer, int length, out int returnLength);
+}

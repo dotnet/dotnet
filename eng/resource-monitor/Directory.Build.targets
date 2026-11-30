@@ -1,0 +1,5 @@
+<Project>
+
+  <!-- Stops the Directory.Build.targets lookup. See Directory.Build.props. -->
+
+</Project>
