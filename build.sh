@@ -55,8 +55,8 @@ usage()
   echo "  --excludeCIBinarylog            Don't output binary log (short: -nobl)"
   echo "  --nodeReuse <value>             Sets nodereuse msbuild parameter ('true' or 'false')"
   echo "  --msbuildMultiThreaded <value>  Sets MSBuild's multi-threaded mode, i.e. the -mt switch ('true' or 'false') (short: --mt)"
-  echo "  --no-resource-monitor           Don't sample machine and per-repository resource usage during the build"
-  echo "                                  (also: DOTNET_VMR_RESOURCE_MONITOR=0)"
+  echo "  --resource-monitor              Sample machine and per-repository resource usage during the build and write it"
+  echo "                                  to artifacts/log/<configuration>/resource-usage.jsonl"
   echo "  --prepareMachine                Prepare machine for CI run, clean up processes after build"
   echo "  --projects <value>              Project or solution file to build"
   echo "  --warnAsError <value>           Sets warnaserror msbuild parameter ('true' or 'false')"
@@ -118,7 +118,7 @@ node_reuse=''
 # Empty means "not specified"; tools.sh applies the default.
 msbuild_multi_threaded=''
 prepare_machine=''
-resource_monitor=true
+resource_monitor=false
 warn_as_error=''
 targetOS=''
 targetArch=''
@@ -281,8 +281,8 @@ while [[ $# > 0 ]]; do
     -preparemachine)
       prepare_machine=true
       ;;
-    -no-resource-monitor|-noresourcemonitor)
-      resource_monitor=false
+    -resource-monitor|-resourcemonitor)
+      resource_monitor=true
       ;;
     -warnaserror)
       warn_as_error=$2
@@ -339,10 +339,6 @@ function StartResourceMonitor {
   if [[ "$resource_monitor" != true ]]; then
     return 0
   fi
-
-  case "${DOTNET_VMR_RESOURCE_MONITOR:-}" in
-    0|false|False|FALSE) return 0 ;;
-  esac
 
   {
     local suffix=''

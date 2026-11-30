@@ -26,7 +26,7 @@ Param(
   [switch][Alias('nobl')]$excludeCIBinarylog,
   [bool]$nodeReuse,
   [bool][Alias('mt')]$msbuildMultiThreaded = $true,
-  [switch]$noResourceMonitor,
+  [switch]$resourceMonitor,
   [switch]$prepareMachine,
   [string]$projects,
   [bool] $warnAsError = $true,
@@ -65,8 +65,8 @@ function Get-Usage() {
   Write-Host "  -excludeCIBinarylog         Don't output binary log (short: -nobl)"
   Write-Host "  -nodeReuse <value>          Sets nodereuse msbuild parameter ('true' or 'false')"
   Write-Host "  -msbuildMultiThreaded <value> Sets MSBuild's multi-threaded mode, i.e. the -mt switch ('1' or '0') (short: -mt)"
-  Write-Host "  -noResourceMonitor          Don't sample machine and per-repository resource usage during the build"
-  Write-Host "                              (also: DOTNET_VMR_RESOURCE_MONITOR=0)"
+  Write-Host "  -resourceMonitor            Sample machine and per-repository resource usage during the build and write it"
+  Write-Host "                              to artifacts/log/<configuration>/resource-usage.jsonl"
   Write-Host "  -prepareMachine             Prepare machine for CI run, clean up processes after build"
   Write-Host "  -projects <value>           Project or solution file to build"
   Write-Host "  -warnAsError <value>        Sets warnaserror msbuild parameter ('true' or 'false')"
@@ -106,10 +106,10 @@ if ($PSBoundParameters.ContainsKey('nodeReuse')) { $arguments += "/p:DotNetBuild
 
 # Samples machine-wide and per-repository resource usage in the background while the build runs and writes it
 # next to the binlog (see eng/resource-monitor/resource-monitor.cs). Must never fail or block the build.
-$script:resourceMonitor = $null
+$script:resourceMonitorState = $null
 
 function Start-ResourceMonitor {
-  if ($noResourceMonitor -or $env:DOTNET_VMR_RESOURCE_MONITOR -in @('0', 'false')) {
+  if (-not $resourceMonitor) {
     return
   }
 
@@ -142,7 +142,7 @@ function Start-ResourceMonitor {
       -NoNewWindow -PassThru `
       -RedirectStandardOutput (Join-Path $LogDir "resource-usage$suffix.log") `
       -RedirectStandardError (Join-Path $LogDir "resource-usage$suffix.err.log")
-    $script:resourceMonitor = $state
+    $script:resourceMonitorState = $state
   }
   catch {
     Write-Host "Failed to start the resource monitor: $_"
@@ -150,12 +150,12 @@ function Start-ResourceMonitor {
 }
 
 function Stop-ResourceMonitor {
-  $state = $script:resourceMonitor
+  $state = $script:resourceMonitorState
   if (-not $state) {
     return
   }
 
-  $script:resourceMonitor = $null
+  $script:resourceMonitorState = $null
   try {
     New-Item -ItemType File -Force $state.StopFile | Out-Null
 
