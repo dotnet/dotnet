@@ -48,7 +48,7 @@ sealed class Options
     public int ParentPid;
     public string? RepoRoot;
     public double IntervalSeconds = 15;
-    public double MaxDurationHours = 48;
+    public double MaxDurationHours = 10;
     public string? Label;
 
     public static Options? Parse(string[] args)
