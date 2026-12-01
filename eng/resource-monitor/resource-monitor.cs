@@ -13,6 +13,8 @@
 
 // File-based apps default to PublishAot=true, which would restore the Native AOT compiler and runtime packs.
 #:property PublishAot=false
+// The [LibraryImport] source generator emits unsafe code.
+#:property AllowUnsafeBlocks=true
 
 using System.Diagnostics;
 using System.Globalization;
@@ -1390,21 +1392,21 @@ sealed class LinuxPlatform : Platform
     }
 }
 
-sealed class MacPlatform : Platform
+sealed partial class MacPlatform : Platform
 {
     const int HOST_CPU_LOAD_INFO = 3;
 
-    [DllImport("/usr/lib/libSystem.dylib")]
-    static extern uint mach_host_self();
+    [LibraryImport("/usr/lib/libSystem.dylib")]
+    private static partial uint mach_host_self();
 
-    [DllImport("/usr/lib/libSystem.dylib")]
-    static extern int host_statistics(uint host, int flavor, int[] info, ref int count);
+    [LibraryImport("/usr/lib/libSystem.dylib")]
+    private static partial int host_statistics(uint host, int flavor, [Out] int[] info, ref int count);
 
-    [DllImport("/usr/lib/libSystem.dylib")]
-    static extern int getloadavg(double[] loadavg, int count);
+    [LibraryImport("/usr/lib/libSystem.dylib")]
+    private static partial int getloadavg([Out] double[] loadavg, int count);
 
-    [DllImport("/usr/lib/libSystem.dylib")]
-    static extern int sysctlbyname(string name, out long value, ref nint size, nint newValue, nint newSize);
+    [LibraryImport("/usr/lib/libSystem.dylib", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int sysctlbyname(string name, out long value, ref nint size, nint newValue, nint newSize);
 
     public override bool StartKeyIsTime => false;
 
@@ -1546,7 +1548,7 @@ sealed class MacPlatform : Platform
         RunTool("/bin/ps", $"-o ppid= -p {pid}") is string s && int.TryParse(s.Trim(), out int ppid) ? ppid : 0;
 }
 
-sealed class WindowsPlatform : Platform
+sealed partial class WindowsPlatform : Platform
 {
     const int SystemProcessInformation = 5;
     const int ProcessCommandLineInformation = 60;
@@ -1852,27 +1854,31 @@ sealed class WindowsPlatform : Platform
         public ulong ullAvailExtendedVirtual;
     }
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool GetSystemTimes(out long idleTime, out long kernelTime, out long userTime);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetSystemTimes(out long idleTime, out long kernelTime, out long userTime);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX buffer);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX buffer);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern nint OpenProcess(uint access, bool inheritHandle, int processId);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial nint OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, int processId);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool CloseHandle(nint handle);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseHandle(nint handle);
 
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    static extern SafeFileHandle CreateFileW(string fileName, uint access, uint share, nint securityAttributes, uint creationDisposition, uint flags, nint template);
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial SafeFileHandle CreateFileW(string fileName, uint access, uint share, nint securityAttributes, uint creationDisposition, uint flags, nint template);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool DeviceIoControl(SafeFileHandle device, uint ioControlCode, nint inBuffer, int inBufferSize, byte[] outBuffer, int outBufferSize, out int bytesReturned, nint overlapped);
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DeviceIoControl(SafeFileHandle device, uint ioControlCode, nint inBuffer, int inBufferSize, [Out] byte[] outBuffer, int outBufferSize, out int bytesReturned, nint overlapped);
 
-    [DllImport("ntdll.dll")]
-    static extern uint NtQuerySystemInformation(int informationClass, nint buffer, int length, out int returnLength);
+    [LibraryImport("ntdll.dll")]
+    private static partial uint NtQuerySystemInformation(int informationClass, nint buffer, int length, out int returnLength);
 
-    [DllImport("ntdll.dll")]
-    static extern uint NtQueryInformationProcess(nint process, int informationClass, nint buffer, int length, out int returnLength);
+    [LibraryImport("ntdll.dll")]
+    private static partial uint NtQueryInformationProcess(nint process, int informationClass, nint buffer, int length, out int returnLength);
 }
