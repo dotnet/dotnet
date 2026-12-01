@@ -55,10 +55,10 @@
       "commitSha": "0f368993ce9aaa8bc333364637e816bfc3dcb4b1"
     },
     {
-      "barId": 343483,
+      "barId": 343667,
       "path": "msbuild",
       "remoteUri": "https://github.com/dotnet/msbuild",
-      "commitSha": "1d203d62a171e4b19b4323ec06dd000233687b61"
+      "commitSha": "b377727e7031317b9d841a71d088c902121ec81b"
     },
     {
       "barId": 342546,
