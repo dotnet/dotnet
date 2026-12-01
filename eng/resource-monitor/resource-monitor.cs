@@ -7,7 +7,8 @@
 //
 // Started in the background by build.sh / eng/build.ps1 via `dotnet run --file`. Writes one JSON object per line
 // and stops when the stop file appears, the parent build process exits or a termination signal arrives.
-// The monitor must never fail or slow down the build: all errors are swallowed and it always exits with 0.
+// The monitor must never fail or slow down the build: sampling errors are swallowed and the build scripts ignore
+// its exit code.
 //
 // Only the BCL is used, so that building the app doesn't restore any packages.
 
@@ -28,19 +29,10 @@ Options? options = Options.Parse(args);
 if (options is null)
 {
     Console.Error.WriteLine(Options.Usage);
-    return 0;
+    return;
 }
 
-try
-{
-    new ResourceMonitor(options).Run();
-}
-catch (Exception ex)
-{
-    Console.Error.WriteLine($"Resource monitor failed: {ex}");
-}
-
-return 0;
+new ResourceMonitor(options).Run();
 
 sealed class Options
 {
