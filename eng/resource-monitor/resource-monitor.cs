@@ -448,19 +448,21 @@ sealed class ResourceMonitor
                 _platform.ReadIo(p);
             }
 
-            // Keep the last known I/O when it can't be read (e.g. a zombie), so that it's still subtracted once reaped.
+            var reaped = countedChildren?.GetValueOrDefault(p.Pid) ?? default;
+
+            // Keep the last known I/O when it can't be read (e.g. a zombie), plus what was already counted for the
+            // children it reaped since then, so that all of it is still subtracted once this process is reaped.
             next[key] = new ProcState(
                 p.PPid,
                 p.CpuSeconds,
                 p.ChildCpuSeconds,
-                p.IoReadBytes >= 0 ? p.IoReadBytes : previous?.IoReadBytes ?? -1,
-                p.IoWriteBytes >= 0 ? p.IoWriteBytes : previous?.IoWriteBytes ?? -1);
+                RetainIo(p.IoReadBytes, previous?.IoReadBytes, reaped.IoRead),
+                RetainIo(p.IoWriteBytes, previous?.IoWriteBytes, reaped.IoWrite));
             if (!primed || group is null)
             {
                 continue;
             }
 
-            var reaped = countedChildren?.GetValueOrDefault(p.Pid) ?? default;
             double cpu = Math.Max(0, p.CpuSeconds - (previous?.CpuSeconds ?? 0));
             if (_platform.IncludesReapedChildren)
             {
@@ -493,6 +495,11 @@ sealed class ResourceMonitor
         topOther = others.OrderByDescending(o => o.Cores).Take(5).ToList();
         return primed ? groups : null;
     }
+
+    static long RetainIo(long current, long? previous, long reaped) =>
+        current >= 0 ? current :
+        previous is >= 0 || reaped > 0 ? Math.Max(0, previous ?? 0) + reaped :
+        -1;
 
     static void WriteRecord(FileStream output, Action<Utf8JsonWriter> write)
     {
@@ -1078,6 +1085,45 @@ sealed class LinuxPlatform : Platform
 
     public override bool IncludesReapedChildren => true;
 
+    // The cgroup v2 directory of the build (the monitor inherits it). /sys/fs/cgroup is only the build's cgroup inside
+    // a cgroup namespace; e.g. a systemd service sees the whole hierarchy and runs in a nested cgroup.
+    readonly string? _cgroupDirectory = ResourceMonitor.Safe<string?>(ResolveCgroupDirectory, null);
+
+    static string? ResolveCgroupDirectory()
+    {
+        string? path = File.ReadLines("/proc/self/cgroup").FirstOrDefault(l => l.StartsWith("0::", StringComparison.Ordinal))?[3..];
+        foreach (string line in File.ReadLines("/proc/self/mountinfo"))
+        {
+            // <id> <parent> <major:minor> <root> <mount point> ... - <type> <source> <options>; see proc_pid_mountinfo(5).
+            int separator = line.IndexOf(" - ", StringComparison.Ordinal);
+            if (separator < 0 || !line.AsSpan(separator + 3).StartsWith("cgroup2 ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string[] f = line[..separator].Split(' ');
+            if (f.Length < 5)
+            {
+                continue;
+            }
+
+            string mountRoot = f[3].TrimEnd('/');
+            string mountPoint = f[4].TrimEnd('/');
+            if (path is not null && (mountRoot.Length == 0 || path == mountRoot || path.StartsWith(mountRoot + "/", StringComparison.Ordinal)))
+            {
+                string candidate = mountPoint + path[mountRoot.Length..].TrimEnd('/') + "/";
+                if (File.Exists(candidate + "memory.current"))
+                {
+                    return candidate;
+                }
+            }
+
+            return mountPoint + "/";
+        }
+
+        return "/sys/fs/cgroup/";
+    }
+
     public LinuxPlatform()
     {
         Try(() => _cpuCount = File.ReadLines("/proc/stat").Count(l => l.StartsWith("cpu", StringComparison.Ordinal) && char.IsDigit(l, 3)));
@@ -1278,8 +1324,8 @@ sealed class LinuxPlatform : Platform
 
     void ReadCgroup(Metrics m, double interval)
     {
-        const string root = "/sys/fs/cgroup/";
-        if (!File.Exists(root + "memory.current"))
+        string? root = _cgroupDirectory;
+        if (root is null || !File.Exists(root + "memory.current"))
         {
             return;
         }
