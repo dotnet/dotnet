@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Dependencies>
-  <Source Uri="https://github.com/dotnet/dotnet" Mapping="razor" Sha="90c3948f4b9906165869eb3b6111fce798396707" BarId="342910" />
+  <Source Uri="https://github.com/dotnet/dotnet" Mapping="razor" Sha="71dafbffc59cbc91ed75afb59d9f78b0161badce" BarId="343446" />
   <ProductDependencies>
     <Dependency Name="Microsoft.Net.Compilers.Toolset" Version="5.0.0-2.25461.22">
       <Uri>https://github.com/dotnet/roslyn</Uri>
@@ -88,9 +88,9 @@
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="9.0.0-beta.26569.4">
+    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="9.0.0-beta.26574.5">
       <Uri>https://github.com/dotnet/arcade</Uri>
-      <Sha>af06b6542e20317201343daf700cc22af1627684</Sha>
+      <Sha>6ec8059e3a226c36ed555c6e7df48b2f44669c58</Sha>
     </Dependency>
     <!-- Necessary for source-build. This allows Microsoft.Extensions.ObjectPool and System.Collections.Immutable packages
          to be retrieved from live source-build and their content consumed by packages produced by razor.
