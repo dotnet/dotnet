@@ -394,13 +394,13 @@ sealed class ResourceMonitor
             byPid[p.Pid] = p;
         }
 
-        // CPU time of processes that exited since the last sample is accounted to their parent's cumulative
-        // children time when they are reaped (Linux). Subtract what was already counted while they were alive.
-        // When a whole chain of processes exits, the time rolls up to the nearest ancestor that is still alive.
-        Dictionary<int, double>? countedChildCpu = null;
-        if (_platform.HasChildCpu && _previousProcesses is not null)
+        // CPU time and I/O of processes that exited since the last sample are accounted to their parent's cumulative
+        // children time and I/O counters when they are reaped (Linux). Subtract what was already counted while they
+        // were alive. When a whole chain of processes exits, it rolls up to the nearest ancestor that is still alive.
+        Dictionary<int, (double Cpu, long IoRead, long IoWrite)>? countedChildren = null;
+        if (_platform.IncludesReapedChildren && _previousProcesses is not null)
         {
-            countedChildCpu = new Dictionary<int, double>();
+            countedChildren = new Dictionary<int, (double Cpu, long IoRead, long IoWrite)>();
             var previousByPid = new Dictionary<int, (long Start, ProcState State)>(_previousProcesses.Count);
             foreach (((int pid, long start), ProcState state) in _previousProcesses)
             {
@@ -422,7 +422,11 @@ sealed class ResourceMonitor
                     ancestor = parent.State.ParentPid;
                 }
 
-                countedChildCpu[ancestor] = countedChildCpu.GetValueOrDefault(ancestor) + state.CpuSeconds + state.ChildCpuSeconds;
+                var counted = countedChildren.GetValueOrDefault(ancestor);
+                countedChildren[ancestor] = (
+                    counted.Cpu + state.CpuSeconds + state.ChildCpuSeconds,
+                    counted.IoRead + Math.Max(0, state.IoReadBytes),
+                    counted.IoWrite + Math.Max(0, state.IoWriteBytes));
             }
         }
 
@@ -444,17 +448,23 @@ sealed class ResourceMonitor
                 _platform.ReadIo(p);
             }
 
-            next[key] = new ProcState(p.PPid, p.CpuSeconds, p.ChildCpuSeconds, p.IoReadBytes, p.IoWriteBytes);
+            // Keep the last known I/O when it can't be read (e.g. a zombie), so that it's still subtracted once reaped.
+            next[key] = new ProcState(
+                p.PPid,
+                p.CpuSeconds,
+                p.ChildCpuSeconds,
+                p.IoReadBytes >= 0 ? p.IoReadBytes : previous?.IoReadBytes ?? -1,
+                p.IoWriteBytes >= 0 ? p.IoWriteBytes : previous?.IoWriteBytes ?? -1);
             if (!primed || group is null)
             {
                 continue;
             }
 
+            var reaped = countedChildren?.GetValueOrDefault(p.Pid) ?? default;
             double cpu = Math.Max(0, p.CpuSeconds - (previous?.CpuSeconds ?? 0));
-            if (_platform.HasChildCpu)
+            if (_platform.IncludesReapedChildren)
             {
-                double children = p.ChildCpuSeconds - (previous?.ChildCpuSeconds ?? 0) - (countedChildCpu?.GetValueOrDefault(p.Pid) ?? 0);
-                cpu += Math.Max(0, children);
+                cpu += Math.Max(0, p.ChildCpuSeconds - (previous?.ChildCpuSeconds ?? 0) - reaped.Cpu);
             }
 
             if (!groups.TryGetValue(group, out GroupSample? g))
@@ -468,8 +478,8 @@ sealed class ResourceMonitor
             if (p.IoReadBytes >= 0 && p.IoWriteBytes >= 0)
             {
                 g.HasIo = true;
-                g.IoReadBytes += Math.Max(0, p.IoReadBytes - (previous is { IoReadBytes: >= 0 } ? previous.IoReadBytes : 0));
-                g.IoWriteBytes += Math.Max(0, p.IoWriteBytes - (previous is { IoWriteBytes: >= 0 } ? previous.IoWriteBytes : 0));
+                g.IoReadBytes += Math.Max(0, p.IoReadBytes - (previous is { IoReadBytes: >= 0 } ? previous.IoReadBytes : 0) - reaped.IoRead);
+                g.IoWriteBytes += Math.Max(0, p.IoWriteBytes - (previous is { IoWriteBytes: >= 0 } ? previous.IoWriteBytes : 0) - reaped.IoWrite);
             }
 
             if (group == OtherGroup && interval > 0 && cpu / interval >= 0.05)
@@ -543,6 +553,7 @@ sealed class ProcInfo
     public int Pid;
     public int PPid;
     public long StartKey;
+    public bool IsZombie;
     public string Name = "";
     public double CpuSeconds;
     public double ChildCpuSeconds;
@@ -975,8 +986,8 @@ abstract class Platform
 
     public virtual int CpuCount => Environment.ProcessorCount;
 
-    // Whether ProcInfo.ChildCpuSeconds contains the CPU time of exited (reaped) children.
-    public virtual bool HasChildCpu => false;
+    // Whether ProcInfo.ChildCpuSeconds and the I/O counters include exited (reaped) children.
+    public virtual bool IncludesReapedChildren => false;
 
     // Whether ProcInfo.StartKey is a start time that can be compared between processes.
     public virtual bool StartKeyIsTime => true;
@@ -1029,14 +1040,16 @@ abstract class Platform
             process.StandardInput.Close();
             process.ErrorDataReceived += (_, _) => { };
             process.BeginErrorReadLine();
-            string output = process.StandardOutput.ReadToEnd();
-            if (!process.WaitForExit(10_000))
+
+            // Read asynchronously so that a hung tool can't block the sampling loop past the timeout.
+            Task<string> output = process.StandardOutput.ReadToEndAsync();
+            if (!process.WaitForExit(10_000) || !output.Wait(1_000))
             {
-                try { process.Kill(); } catch { }
+                try { process.Kill(entireProcessTree: true); } catch { }
                 return null;
             }
 
-            return process.ExitCode == 0 ? output : null;
+            return process.ExitCode == 0 ? output.Result : null;
         }
         catch
         {
@@ -1063,7 +1076,7 @@ sealed class LinuxPlatform : Platform
 
     public override int CpuCount => _cpuCount > 0 ? _cpuCount : Environment.ProcessorCount;
 
-    public override bool HasChildCpu => true;
+    public override bool IncludesReapedChildren => true;
 
     public LinuxPlatform()
     {
@@ -1337,7 +1350,8 @@ sealed class LinuxPlatform : Platform
             PPid = (int)ParseLong(f[1]),
             CpuSeconds = (ParseLong(f[11]) + ParseLong(f[12])) / ClockTicksPerSecond,
             ChildCpuSeconds = (ParseLong(f[13]) + ParseLong(f[14])) / ClockTicksPerSecond,
-            StartKey = f[0] == "Z" ? -2 : ParseLong(f[19]),
+            StartKey = ParseLong(f[19]),
+            IsZombie = f[0] == "Z",
             RssBytes = ParseLong(f[21]) * _pageSize,
         };
     }
@@ -1370,12 +1384,13 @@ sealed class LinuxPlatform : Platform
 
     public override int GetParentPid(int pid) => ParseStat(pid, File.ReadAllText($"/proc/{pid}/stat"))?.PPid ?? 0;
 
-    // Zombies report -2 so that an exited but not yet reaped parent is detected as gone.
+    // Zombies report -2 so that an exited but not yet reaped parent is detected as gone. Sampling keeps the real
+    // start time as the identity so that a process turning into a zombie isn't counted again as a new process.
     public override long GetStartKey(int pid)
     {
         try
         {
-            return ParseStat(pid, File.ReadAllText($"/proc/{pid}/stat"))?.StartKey ?? -3;
+            return ParseStat(pid, File.ReadAllText($"/proc/{pid}/stat")) is { } p ? (p.IsZombie ? -2 : p.StartKey) : -3;
         }
         catch
         {
