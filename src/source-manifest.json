@@ -67,10 +67,10 @@
       "commitSha": "30fd8ba86a7e63b62b0c0893a96684ef51c2814d"
     },
     {
-      "barId": 343090,
+      "barId": 343935,
       "path": "razor",
       "remoteUri": "https://github.com/dotnet/razor",
-      "commitSha": "97225d064a8f32028696264b274c86b174f841a1"
+      "commitSha": "d4f5f975da2fb23273dd11e94adce64c123de962"
     },
     {
       "barId": 339838,
