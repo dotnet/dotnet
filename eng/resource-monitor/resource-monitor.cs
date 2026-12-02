@@ -423,11 +423,14 @@ sealed class ResourceMonitor
                     ancestor = parent.State.ParentPid;
                 }
 
+                // A deduction carried over for this process covers children it reaped after its counters were last
+                // read, which its counters (now part of the ancestor's) include but the stored state doesn't.
+                var carried = _carriedDeductions?.GetValueOrDefault((pid, start)) ?? default;
                 var counted = countedChildren.GetValueOrDefault(ancestor);
                 countedChildren[ancestor] = (
-                    counted.Cpu + state.CpuSeconds + state.ChildCpuSeconds,
-                    counted.IoRead + Math.Max(0, state.IoReadBytes),
-                    counted.IoWrite + Math.Max(0, state.IoWriteBytes));
+                    counted.Cpu + state.CpuSeconds + state.ChildCpuSeconds + carried.Cpu,
+                    counted.IoRead + Math.Max(0, state.IoReadBytes) + carried.IoRead,
+                    counted.IoWrite + Math.Max(0, state.IoWriteBytes) + carried.IoWrite);
             }
         }
 
