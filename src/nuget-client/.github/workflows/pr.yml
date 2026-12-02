@@ -1,0 +1,318 @@
+name: PR
+
+on:
+  push:
+    branches:
+    - dev
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      RunUnitTestsOnWindows:
+        description: Run unit tests on Windows
+        type: boolean
+        default: true
+      RunFunctionalTestsOnWindows:
+        description: Run functional tests on Windows
+        type: boolean
+        default: true
+      RunUnitTestsOnLinux:
+        description: Run unit tests on Linux
+        type: boolean
+        default: true
+      RunFunctionalTestsOnLinux:
+        description: Run functional tests on Linux
+        type: boolean
+        default: true
+      RunUnitTestsOnMacOS:
+        description: Run unit tests on MacOS
+        type: boolean
+        default: true
+      RunFunctionalTestsOnMacOS:
+        description: Run functional tests on MacOS
+        type: boolean
+        default: true
+      RunSourceBuild:
+        description: Run a SourceBuild build
+        type: boolean
+        default: true
+      RunStaticAnalysis:
+        description: Run a static analysis
+        type: boolean
+        default: true
+
+# Inputs are only populated for workflow_dispatch, so other events use the defaults above:
+#   github.event_name != 'workflow_dispatch' || inputs.X   (default true)
+#   github.event_name == 'workflow_dispatch' && inputs.X   (default false)
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: 1
+  NUGET_EXPERIMENTAL_CHAIN_BUILD_RETRY_POLICY: 3,1000
+  SkipSigning: true
+  CI: true
+  BUILD_SOURCEVERSION: ${{ github.sha }}
+
+jobs:
+  unit-windows-net472:
+    name: Windows
+    if: github.event_name != 'workflow_dispatch' || inputs.RunUnitTestsOnWindows
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: Unit Tests (.NET Framework 4.7.2)
+      osName: Windows
+      runsOn: ${{ vars.WINDOWS_RUNNER || 'windows-2025-vs2026' }}
+      testType: Unit
+      testTargetFramework: net472
+
+  unit-windows-net10:
+    name: Windows
+    if: github.event_name != 'workflow_dispatch' || inputs.RunUnitTestsOnWindows
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: Unit Tests (.NET 10.0)
+      osName: Windows
+      runsOn: ${{ vars.WINDOWS_RUNNER || 'windows-2025-vs2026' }}
+      testType: Unit
+      testTargetFramework: net10.0
+
+  msbuild-integration-windows-net472:
+    name: Windows
+    if: github.event_name != 'workflow_dispatch' || inputs.RunFunctionalTestsOnWindows
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: Msbuild.Integration.Test (.NET Framework 4.7.2)
+      osName: Windows
+      runsOn: ${{ vars.WINDOWS_RUNNER || 'windows-2025-vs2026' }}
+      testType: Functional
+      testTargetFramework: net472
+      testProjectName: Msbuild.Integration.Test
+
+  commandline-functest-windows-net472:
+    name: Windows
+    if: github.event_name != 'workflow_dispatch' || inputs.RunFunctionalTestsOnWindows
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: NuGet.CommandLine.FuncTest (.NET Framework 4.7.2)
+      osName: Windows
+      runsOn: ${{ vars.WINDOWS_RUNNER || 'windows-2025-vs2026' }}
+      testType: Functional
+      testTargetFramework: net472
+      testProjectName: NuGet.CommandLine.FuncTest
+      timeoutInMinutes: 30
+
+  commandline-test-windows-net472:
+    name: Windows
+    if: github.event_name != 'workflow_dispatch' || inputs.RunFunctionalTestsOnWindows
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: NuGet.CommandLine.Test (.NET Framework 4.7.2)
+      osName: Windows
+      runsOn: ${{ vars.WINDOWS_RUNNER || 'windows-2025-vs2026' }}
+      testType: Functional
+      testTargetFramework: net472
+      testProjectName: NuGet.CommandLine.Test
+      testVerbosity: normal
+      timeoutInMinutes: 45
+
+  packaging-functest-windows-net472:
+    name: Windows
+    if: github.event_name != 'workflow_dispatch' || inputs.RunFunctionalTestsOnWindows
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: NuGet.Packaging.FuncTest (.NET Framework 4.7.2)
+      osName: Windows
+      runsOn: ${{ vars.WINDOWS_RUNNER || 'windows-2025-vs2026' }}
+      testType: Functional
+      testTargetFramework: net472
+      testProjectName: NuGet.Packaging.FuncTest
+
+  dotnet-integration-windows-net10:
+    name: Windows
+    if: github.event_name != 'workflow_dispatch' || inputs.RunFunctionalTestsOnWindows
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: Dotnet.Integration.Test (.NET 10.0)
+      osName: Windows
+      runsOn: ${{ vars.WINDOWS_RUNNER || 'windows-2025-vs2026' }}
+      testType: Functional
+      testTargetFramework: net10.0
+      testProjectName: Dotnet.Integration.Test
+      timeoutInMinutes: 60
+
+  packaging-functest-windows-net10:
+    name: Windows
+    if: github.event_name != 'workflow_dispatch' || inputs.RunFunctionalTestsOnWindows
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: NuGet.Packaging.FuncTest (.NET 10.0)
+      osName: Windows
+      runsOn: ${{ vars.WINDOWS_RUNNER || 'windows-2025-vs2026' }}
+      testType: Functional
+      testTargetFramework: net10.0
+      testProjectName: NuGet.Packaging.FuncTest
+
+  unit-linux-net10:
+    name: Linux
+    if: github.event_name != 'workflow_dispatch' || inputs.RunUnitTestsOnLinux
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: Unit Tests (.NET 10.0)
+      osName: Linux
+      runsOn: ubuntu-latest
+      testType: Unit
+      testTargetFramework: net10.0
+
+  functional-linux-net10:
+    name: Linux
+    if: github.event_name != 'workflow_dispatch' || inputs.RunFunctionalTestsOnLinux
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: Functional Tests (.NET 10.0)
+      osName: Linux
+      runsOn: ubuntu-latest
+      testType: Functional
+      testTargetFramework: net10.0
+      timeoutInMinutes: 30
+
+  # The macOS 15 ARM image blocks the signing tests' loopback CA and OCSP URLs.
+  unit-macos-net10:
+    name: MacOS
+    if: github.event_name != 'workflow_dispatch' || inputs.RunUnitTestsOnMacOS
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: Unit Tests (.NET 10.0)
+      osName: MacOS
+      runsOn: macos-15-intel
+      testType: Unit
+      testTargetFramework: net10.0
+
+  functional-macos-net10:
+    name: MacOS
+    if: github.event_name != 'workflow_dispatch' || inputs.RunFunctionalTestsOnMacOS
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: Functional Tests (.NET 10.0)
+      osName: MacOS
+      runsOn: macos-15-intel
+      testType: Functional
+      testTargetFramework: net10.0
+      timeoutInMinutes: 30
+
+  source-build:
+    name: Source Build
+    if: github.event_name != 'workflow_dispatch' || inputs.RunSourceBuild
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_NUGET_SIGNATURE_VERIFICATION: true
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Run source-build script
+      shell: pwsh
+      run: ./eng/dotnet-build/build.sh --source-build
+
+  static-analysis:
+    name: Run Static Analysis
+    if: github.event_name != 'workflow_dispatch' || inputs.RunStaticAnalysis
+    runs-on: ${{ vars.WINDOWS_RUNNER || 'windows-2025-vs2026' }}
+    timeout-minutes: 30
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Set up environment
+      shell: pwsh
+      run: |
+        if ($env:RUNNER_DEBUG -eq '1') {
+          "SYSTEM_DEBUG=true" >> $env:GITHUB_ENV
+        }
+
+    - name: Run configure.ps1
+      shell: powershell
+      run: ./configure.ps1
+
+    - name: Log Environment Variables
+      shell: cmd
+      run: SET | SORT
+
+    - name: Run dotnet format whitespace
+      if: ${{ !cancelled() }}
+      shell: cmd
+      run: dotnet format whitespace --verify-no-changes NuGet.sln
+
+    - name: Ensure all projects are in NuGet.sln
+      if: ${{ !cancelled() }}
+      shell: pwsh
+      run: |
+        try {
+          $slnProjects = & dotnet sln NuGet.sln list | Select-Object -Skip 2 | ForEach-Object { "$PWD\$_" } | sort
+          "Solution contains $($slnProjects.Length) projects"
+          $fsProjects = gci -Recurse -Filter *.csproj | ForEach-Object { $_.FullName } | Where-Object { $_ -notlike "*\EndToEnd\*" -and $_ -notlike "*\bin\*" -and $_ -notlike "*\compiler\resources\*" -and $_ -notlike "*\Assets\*" -and $_ -notlike "*\eng\*" } | sort
+          "Repo contains $($fsProjects.Length) projects"
+          $diff = @(Compare-Object -ReferenceObject $fsProjects -DifferenceObject $slnProjects)
+          $diff
+          if ($diff.length -gt 0)
+          {
+            throw "Repo has project file(s) not in NuGet.sln"
+          }
+        }
+        catch
+        {
+          Write-Host "::error::$($Error[0])"
+          exit 1
+        }
+
+    - name: Publish AOT compatibility test app
+      if: ${{ !cancelled() }}
+      shell: cmd
+      run: dotnet publish test\NuGet.AotCompatibility.TestApp\NuGet.AotCompatibility.TestApp.csproj --configuration Release --output artifacts\AotCompatibility
+
+    - name: Run AOT compatibility test app
+      if: ${{ !cancelled() }}
+      shell: cmd
+      run: artifacts\AotCompatibility\NuGet.AotCompatibility.TestApp.exe
+
+    - name: Set up MSBuild
+      if: ${{ !cancelled() && vars.SkipNupkgDependenciesCheck != 'true' }}
+      shell: pwsh
+      run: |
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $msbuild = & $vswhere -latest -prerelease -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\amd64\MSBuild.exe' | Select-Object -First 1
+        if (-not $msbuild) { throw "Could not find an x64 MSBuild.exe" }
+        "Using $msbuild"
+        Split-Path $msbuild >> $env:GITHUB_PATH
+
+    - name: Restore and Build
+      if: ${{ !cancelled() && vars.SkipNupkgDependenciesCheck != 'true' }}
+      shell: pwsh
+      run: msbuild NuGet.sln /property:BuildRTM=true /property:MicroBuild_SigningEnabled=false
+
+    - name: Pack Nupkgs
+      if: ${{ success() && vars.SkipNupkgDependenciesCheck != 'true' }}
+      shell: pwsh
+      run: msbuild build\build.proj /restore:false /target:Pack /property:BuildRTM=true /property:ExcludeTestProjects=true /property:MicroBuild_SigningEnabled=false
+
+    - name: Check package dependencies
+      if: ${{ success() && vars.SkipNupkgDependenciesCheck != 'true' }}
+      shell: pwsh
+      run: |
+        $nupkgs = Get-ChildItem artifacts/nupkgs/*.nupkg -Exclude *.symbols.nupkg,NuGet.CommandLine.XPlat.*
+        if ($nupkgs.Count -eq 0) { throw "Could not find nupkgs" }
+        "nupkgs:"
+        $nupkgs.FullName
+        ""
+        "Building validation tool"
+        dotnet build tools-local/ensure-nupkg-dependencies-on-source/
+        if ($LASTEXITCODE -ne 0) { throw "Build was not successful" }
+        ""
+        "Running validation tool"
+        dotnet run --project tools-local/ensure-nupkg-dependencies-on-source/ --no-build -- $nupkgs -s https://api.nuget.org/v3/index.json
+        if ($LASTEXITCODE -ne 0) { throw "Validation tool failed" }
