@@ -73,10 +73,10 @@
       "commitSha": "c4927018229d6a583da364e7d49740abc47a12b5"
     },
     {
-      "barId": 343387,
+      "barId": 343624,
       "path": "runtime",
       "remoteUri": "https://github.com/dotnet/runtime",
-      "commitSha": "ab35cfe23851a889a05179f9637cab4b56571dc9"
+      "commitSha": "a98255703acacc4c73441dd5ad52302779fb01e7"
     },
     {
       "barId": 341695,
