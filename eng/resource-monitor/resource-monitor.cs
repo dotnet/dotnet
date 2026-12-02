@@ -94,6 +94,7 @@ sealed class ResourceMonitor
     Process? _parent;
     long _parentStartKey = -1;
     Dictionary<(int Pid, long Start), ProcState>? _previousProcesses;
+    Dictionary<(int Pid, long Start), (double Cpu, long IoRead, long IoWrite)>? _carriedDeductions;
 
     public ResourceMonitor(Options options)
     {
@@ -433,6 +434,7 @@ sealed class ResourceMonitor
         var groups = new Dictionary<string, GroupSample>(StringComparer.Ordinal);
         var others = new List<(string Name, int Pid, double Cores)>();
         var next = new Dictionary<(int Pid, long Start), ProcState>(processes.Count);
+        var nextCarried = new Dictionary<(int Pid, long Start), (double Cpu, long IoRead, long IoWrite)>();
         bool primed = _previousProcesses is not null;
         _attributor.BeginSample(byPid);
 
@@ -448,7 +450,23 @@ sealed class ResourceMonitor
                 _platform.ReadIo(p);
             }
 
+            // A child can exit and be reaped after its parent's counters were read, so the parent's counters may not
+            // include it yet. Carry the unused part of the deduction over to the next sample (once).
             var reaped = countedChildren?.GetValueOrDefault(p.Pid) ?? default;
+            var carried = _carriedDeductions?.GetValueOrDefault(key) ?? default;
+            if (previous is not null && (reaped.Cpu > 0 || reaped.IoRead > 0 || reaped.IoWrite > 0))
+            {
+                var unused = (
+                    Cpu: Math.Max(0, reaped.Cpu - Math.Max(0, p.ChildCpuSeconds - previous.ChildCpuSeconds - carried.Cpu)),
+                    IoRead: UnusedIo(reaped.IoRead, p.IoReadBytes, previous.IoReadBytes, carried.IoRead),
+                    IoWrite: UnusedIo(reaped.IoWrite, p.IoWriteBytes, previous.IoWriteBytes, carried.IoWrite));
+                if (unused.Cpu > 0 || unused.IoRead > 0 || unused.IoWrite > 0)
+                {
+                    nextCarried[key] = unused;
+                }
+            }
+
+            var deduction = (Cpu: reaped.Cpu + carried.Cpu, IoRead: reaped.IoRead + carried.IoRead, IoWrite: reaped.IoWrite + carried.IoWrite);
 
             // Keep the last known I/O when it can't be read (e.g. a zombie), plus what was already counted for the
             // children it reaped since then, so that all of it is still subtracted once this process is reaped.
@@ -456,8 +474,8 @@ sealed class ResourceMonitor
                 p.PPid,
                 p.CpuSeconds,
                 p.ChildCpuSeconds,
-                RetainIo(p.IoReadBytes, previous?.IoReadBytes, reaped.IoRead),
-                RetainIo(p.IoWriteBytes, previous?.IoWriteBytes, reaped.IoWrite));
+                RetainIo(p.IoReadBytes, previous?.IoReadBytes, deduction.IoRead),
+                RetainIo(p.IoWriteBytes, previous?.IoWriteBytes, deduction.IoWrite));
             if (!primed || group is null)
             {
                 continue;
@@ -466,7 +484,7 @@ sealed class ResourceMonitor
             double cpu = Math.Max(0, p.CpuSeconds - (previous?.CpuSeconds ?? 0));
             if (_platform.IncludesReapedChildren)
             {
-                cpu += Math.Max(0, p.ChildCpuSeconds - (previous?.ChildCpuSeconds ?? 0) - reaped.Cpu);
+                cpu += Math.Max(0, p.ChildCpuSeconds - (previous?.ChildCpuSeconds ?? 0) - deduction.Cpu);
             }
 
             if (!groups.TryGetValue(group, out GroupSample? g))
@@ -480,8 +498,8 @@ sealed class ResourceMonitor
             if (p.IoReadBytes >= 0 && p.IoWriteBytes >= 0)
             {
                 g.HasIo = true;
-                g.IoReadBytes += Math.Max(0, p.IoReadBytes - (previous is { IoReadBytes: >= 0 } ? previous.IoReadBytes : 0) - reaped.IoRead);
-                g.IoWriteBytes += Math.Max(0, p.IoWriteBytes - (previous is { IoWriteBytes: >= 0 } ? previous.IoWriteBytes : 0) - reaped.IoWrite);
+                g.IoReadBytes += Math.Max(0, p.IoReadBytes - (previous is { IoReadBytes: >= 0 } ? previous.IoReadBytes : 0) - deduction.IoRead);
+                g.IoWriteBytes += Math.Max(0, p.IoWriteBytes - (previous is { IoWriteBytes: >= 0 } ? previous.IoWriteBytes : 0) - deduction.IoWrite);
             }
 
             if (group == OtherGroup && interval > 0 && cpu / interval >= 0.05)
@@ -491,10 +509,16 @@ sealed class ResourceMonitor
         }
 
         _previousProcesses = next;
+        _carriedDeductions = nextCarried;
         _attributor.EndSample(next.Keys);
         topOther = others.OrderByDescending(o => o.Cores).Take(5).ToList();
         return primed ? groups : null;
     }
+
+    // The I/O counters also include the process's own I/O, so this can only detect a deduction that exceeds the
+    // whole increase.
+    static long UnusedIo(long reaped, long current, long previous, long carried) =>
+        reaped > 0 && current >= 0 && previous >= 0 ? Math.Max(0, reaped - Math.Max(0, current - previous - carried)) : 0;
 
     static long RetainIo(long current, long? previous, long reaped) =>
         current >= 0 ? current :
@@ -617,9 +641,10 @@ sealed class Attributor
     readonly HashSet<string>? _repos;
     readonly StringComparison _comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
     readonly Dictionary<(int Pid, long Start), Own> _own = new();
+    readonly Dictionary<(int Pid, long Start), Own> _cwdOwn = new();
     Dictionary<int, ProcInfo> _byPid = new();
 
-    readonly record struct Own(string? Group, bool TouchesRoot);
+    readonly record struct Own(string? Group, bool TouchesRoot, string Name);
 
     public Attributor(string? repoRoot, Platform platform)
     {
@@ -645,7 +670,11 @@ sealed class Attributor
         catch { }
     }
 
-    public void BeginSample(Dictionary<int, ProcInfo> byPid) => _byPid = byPid;
+    public void BeginSample(Dictionary<int, ProcInfo> byPid)
+    {
+        _byPid = byPid;
+        _cwdOwn.Clear();
+    }
 
     public void EndSample(IEnumerable<(int Pid, long Start)> alive)
     {
@@ -693,42 +722,52 @@ sealed class Attributor
 
     Own GetOwn(ProcInfo p)
     {
+        // The command line only changes on exec, which also changes the name. The working directory can change at
+        // any time (e.g. reused MSBuild nodes move between repositories), so it is read again in every sample.
         var key = (p.Pid, p.StartKey);
-        if (_own.TryGetValue(key, out Own own))
+        if (!_own.TryGetValue(key, out Own own) || own.Name != p.Name)
+        {
+            own = new Own(null, false, p.Name);
+            try
+            {
+                string? commandLine = null;
+                if (p.Name.StartsWith("VBCSCompiler", StringComparison.OrdinalIgnoreCase) ||
+                    ((commandLine = _platform.ReadCommandLine(p))?.Contains("VBCSCompiler.dll", StringComparison.OrdinalIgnoreCase) ?? false))
+                {
+                    own = own with { Group = "_compiler-server" };
+                }
+                else
+                {
+                    own = own with { Group = MatchRepo(commandLine), TouchesRoot = TouchesRoot(commandLine) };
+                }
+            }
+            catch { }
+
+            _own[key] = own;
+        }
+
+        if (own.Group is not null)
         {
             return own;
         }
 
-        string? group = null;
-        bool touchesRoot = false;
-        try
+        if (!_cwdOwn.TryGetValue(key, out Own current))
         {
-            if (p.Name.StartsWith("VBCSCompiler", StringComparison.OrdinalIgnoreCase))
+            current = own;
+            try
             {
-                group = "_compiler-server";
+                string? cwd = _platform.ReadCwd(p);
+                current = own with { Group = MatchRepo(cwd is null ? null : cwd + "/"), TouchesRoot = own.TouchesRoot || TouchesRoot(cwd) };
             }
-            else
-            {
-                (string? commandLine, string? cwd) = _platform.ReadDetails(p);
-                if (commandLine is not null && commandLine.Contains("VBCSCompiler.dll", StringComparison.OrdinalIgnoreCase))
-                {
-                    group = "_compiler-server";
-                }
-                else
-                {
-                    group = MatchRepo(commandLine) ?? MatchRepo(cwd is null ? null : cwd + "/");
-                    touchesRoot = _root is not null &&
-                        ((commandLine?.Replace('\\', '/').Contains(_root, _comparison) ?? false) ||
-                         (cwd?.Replace('\\', '/').Contains(_root, _comparison) ?? false));
-                }
-            }
-        }
-        catch { }
+            catch { }
 
-        own = new Own(group, touchesRoot);
-        _own[key] = own;
-        return own;
+            _cwdOwn[key] = current;
+        }
+
+        return current;
     }
+
+    bool TouchesRoot(string? text) => _root is not null && text is not null && text.Replace('\\', '/').Contains(_root, _comparison);
 
     string? MatchRepo(string? text)
     {
@@ -1003,7 +1042,9 @@ abstract class Platform
 
     public abstract List<ProcInfo>? ReadProcesses(Metrics m, double interval);
 
-    public virtual (string? CommandLine, string? Cwd) ReadDetails(ProcInfo p) => (null, null);
+    public virtual string? ReadCommandLine(ProcInfo p) => null;
+
+    public virtual string? ReadCwd(ProcInfo p) => null;
 
     public virtual void ReadIo(ProcInfo p) { }
 
@@ -1041,6 +1082,7 @@ abstract class Platform
                     RedirectStandardError = true,
                     RedirectStandardInput = true,
                     UseShellExecute = false,
+                    Environment = { ["LC_ALL"] = "C" },
                 },
             };
             process.Start();
@@ -1402,12 +1444,18 @@ sealed class LinuxPlatform : Platform
         };
     }
 
-    public override (string? CommandLine, string? Cwd) ReadDetails(ProcInfo p)
+    public override string? ReadCommandLine(ProcInfo p)
     {
-        string? commandLine = null, cwd = null;
+        string? commandLine = null;
         Try(() => commandLine = File.ReadAllText($"/proc/{p.Pid}/cmdline").Replace('\0', ' ').TrimEnd());
+        return commandLine;
+    }
+
+    public override string? ReadCwd(ProcInfo p)
+    {
+        string? cwd = null;
         Try(() => cwd = new DirectoryInfo($"/proc/{p.Pid}/cwd").LinkTarget);
-        return (commandLine, cwd);
+        return cwd;
     }
 
     public override void ReadIo(ProcInfo p)
@@ -1543,7 +1591,7 @@ sealed partial class MacPlatform : Platform
 
     public override List<ProcInfo>? ReadProcesses(Metrics m, double interval)
     {
-        if (RunTool("/bin/ps", "-axww -o pid=,ppid=,rss=,time=,command=") is not string output)
+        if (RunTool("/bin/ps", "-axww -o pid=,ppid=,rss=,time=,lstart=,command=") is not string output)
         {
             return null;
         }
@@ -1552,13 +1600,14 @@ sealed partial class MacPlatform : Platform
         _commandLines.Clear();
         foreach (string line in output.Split('\n'))
         {
-            string[] f = line.Trim().Split(' ', 5, StringSplitOptions.RemoveEmptyEntries);
-            if (f.Length < 5 || !int.TryParse(f[0], out int pid))
+            // lstart is e.g. "Wed Dec  2 10:00:00 2026" (5 fields with LC_ALL=C).
+            string[] f = line.Trim().Split(' ', 10, StringSplitOptions.RemoveEmptyEntries);
+            if (f.Length < 10 || !int.TryParse(f[0], out int pid))
             {
                 continue;
             }
 
-            string command = f[4];
+            string command = f[9];
             string executable = command.Split(' ')[0];
             _commandLines[pid] = command;
             list.Add(new ProcInfo
@@ -1568,7 +1617,12 @@ sealed partial class MacPlatform : Platform
                 RssBytes = ParseLong(f[2]) * 1024,
                 CpuSeconds = ParseCpuTime(f[3]),
                 Name = Path.GetFileName(executable),
-                StartKey = StringComparer.Ordinal.GetHashCode(command),
+
+                // The start time survives exec, unlike the command line.
+                StartKey = DateTime.TryParseExact($"{f[5]} {f[6]} {f[7]} {f[8]}", "MMM d HH:mm:ss yyyy", CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeLocal | DateTimeStyles.AdjustToUniversal, out DateTime start)
+                    ? start.Ticks / TimeSpan.TicksPerSecond
+                    : StringComparer.Ordinal.GetHashCode(command),
             });
         }
 
@@ -1595,7 +1649,7 @@ sealed partial class MacPlatform : Platform
         return days * 86400 + seconds;
     }
 
-    public override (string? CommandLine, string? Cwd) ReadDetails(ProcInfo p) => (_commandLines.GetValueOrDefault(p.Pid), null);
+    public override string? ReadCommandLine(ProcInfo p) => _commandLines.GetValueOrDefault(p.Pid);
 
     public override int GetParentPid(int pid) =>
         RunTool("/bin/ps", $"-o ppid= -p {pid}") is string s && int.TryParse(s.Trim(), out int ppid) ? ppid : 0;
@@ -1828,12 +1882,12 @@ sealed partial class WindowsPlatform : Platform
         return false;
     }
 
-    public override (string? CommandLine, string? Cwd) ReadDetails(ProcInfo p)
+    public override string? ReadCommandLine(ProcInfo p)
     {
         nint process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, p.Pid);
         if (process == 0)
         {
-            return (null, null);
+            return null;
         }
 
         nint buffer = 0;
@@ -1842,19 +1896,19 @@ sealed partial class WindowsPlatform : Platform
             NtQueryInformationProcess(process, ProcessCommandLineInformation, 0, 0, out int needed);
             if (needed <= 0 || needed > 1 << 20)
             {
-                return (null, null);
+                return null;
             }
 
             buffer = Marshal.AllocHGlobal(needed);
             if (NtQueryInformationProcess(process, ProcessCommandLineInformation, buffer, needed, out _) != 0)
             {
-                return (null, null);
+                return null;
             }
 
             // UNICODE_STRING followed by the string data.
             int length = Marshal.ReadInt16(buffer, 0) & 0xFFFF;
             nint data = Marshal.ReadIntPtr(buffer, IntPtr.Size);
-            return (data != 0 && length > 0 ? Marshal.PtrToStringUni(data, length / 2) : null, null);
+            return data != 0 && length > 0 ? Marshal.PtrToStringUni(data, length / 2) : null;
         }
         finally
         {
