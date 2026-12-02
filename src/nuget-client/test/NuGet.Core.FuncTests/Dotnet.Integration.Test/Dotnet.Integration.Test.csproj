@@ -40,4 +40,10 @@
     <ProjectReference Include="..\..\..\src\NuGet.Core\NuGet.Build.Tasks.Console\NuGet.Build.Tasks.Console.csproj" />
     <ProjectReference Include="..\..\..\src\NuGet.Core\Microsoft.Build.NuGetSdkResolver\Microsoft.Build.NuGetSdkResolver.csproj" />
   </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'sdkNext'">
+    <ProjectReference Update="@(ProjectReference)"
+                      GlobalPropertiesToRemove="TestSDKNext"
+                      SetTargetFramework="TargetFramework=$(LatestNETCoreTargetFramework)" />
+  </ItemGroup>
 </Project>

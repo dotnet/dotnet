@@ -95,7 +95,9 @@ namespace NuGet.PackageManagement.VisualStudio.Test
             Assert.False(results.First().IsAggregateSource);
         }
 
+        // Use a thread culture instead of setting the static Strings.Culture, which would leak into tests running in parallel
         [Fact]
+        [UseCulture("fr-FR")]
         public async Task PopulateListAsync_SimulatingFrenchLocale_AggregateSourceFirstAsync()
         {
             // Arrange
@@ -108,33 +110,24 @@ namespace NuGet.PackageManagement.VisualStudio.Test
                 .Select(pkgSrc => new PackageSourceContextInfo(pkgSrc, pkgSrc, isEnabled: true))
                 .ToArray();
 
-            CultureInfo currentCulture = Strings.Culture;
-            try
-            {
-                Strings.Culture = inputCulture;
-                // Act
-                IReadOnlyCollection<PackageSourceMoniker> results = await PackageSourceMoniker.PopulateListAsync(sourcesContextInfo, CancellationToken.None);
+            // Act
+            IReadOnlyCollection<PackageSourceMoniker> results = await PackageSourceMoniker.PopulateListAsync(sourcesContextInfo, CancellationToken.None);
 
-                // Simulates collectionViewSource found at PackageManagerTopPanel.xaml
-                var cvs = new CollectionViewSource();
-                cvs.SortDescriptions.Add(new SortDescription(nameof(PackageSourceMoniker.PriorityOrder), ListSortDirection.Ascending));
-                cvs.SortDescriptions.Add(new SortDescription(nameof(PackageSourceMoniker.SourceName), ListSortDirection.Ascending));
-                cvs.Culture = inputCulture;
-                cvs.Source = results;
+            // Simulates collectionViewSource found at PackageManagerTopPanel.xaml
+            var cvs = new CollectionViewSource();
+            cvs.SortDescriptions.Add(new SortDescription(nameof(PackageSourceMoniker.PriorityOrder), ListSortDirection.Ascending));
+            cvs.SortDescriptions.Add(new SortDescription(nameof(PackageSourceMoniker.SourceName), ListSortDirection.Ascending));
+            cvs.Culture = inputCulture;
+            cvs.Source = results;
 
-                IEnumerable<PackageSourceMoniker> pkgSourcesSorted = cvs.View.Cast<PackageSourceMoniker>();
-                IEnumerable<PackageSourceMoniker> pkgSourcesWithoutFirst = pkgSourcesSorted.Except(new[] { pkgSourcesSorted.First() });
-                IEnumerable<string> sourceNamesSorted = pkgSourcesWithoutFirst.Select(x => x.SourceName);
+            IEnumerable<PackageSourceMoniker> pkgSourcesSorted = cvs.View.Cast<PackageSourceMoniker>();
+            IEnumerable<PackageSourceMoniker> pkgSourcesWithoutFirst = pkgSourcesSorted.Except(new[] { pkgSourcesSorted.First() });
+            IEnumerable<string> sourceNamesSorted = pkgSourcesWithoutFirst.Select(x => x.SourceName);
 
-                // Assert
-                Assert.Equal(expectedOrder, sourceNamesSorted);
-                Assert.True(pkgSourcesSorted.First().IsAggregateSource); // First package source is an Aggreage Source
-                Assert.All(pkgSourcesWithoutFirst, pkgSrc => Assert.False(pkgSrc.IsAggregateSource)); // others are not aggregate sources
-            }
-            finally
-            {
-                Strings.Culture = currentCulture; // Set it back to its original state
-            }
+            // Assert
+            Assert.Equal(expectedOrder, sourceNamesSorted);
+            Assert.True(pkgSourcesSorted.First().IsAggregateSource); // First package source is an Aggreage Source
+            Assert.All(pkgSourcesWithoutFirst, pkgSrc => Assert.False(pkgSrc.IsAggregateSource)); // others are not aggregate sources
         }
     }
 }
