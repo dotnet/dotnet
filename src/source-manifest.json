@@ -7,10 +7,10 @@
       "commitSha": "a41280025cf493207b2c676e03ff5e4f1ce17683"
     },
     {
-      "barId": 343659,
+      "barId": 343807,
       "path": "aspnetcore",
       "remoteUri": "https://github.com/dotnet/aspnetcore",
-      "commitSha": "1882df3d4c3d632e12b07a1306ae21c6bf5f6bf8"
+      "commitSha": "6a6979c21ca9e789641ed50097c88c5508078b22"
     },
     {
       "barId": 341706,
