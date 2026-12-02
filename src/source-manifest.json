@@ -19,10 +19,10 @@
       "commitSha": "874f7e51430315cee75ce12f9d82b211c802c0d2"
     },
     {
-      "barId": 340712,
+      "barId": 343774,
       "path": "command-line-api",
       "remoteUri": "https://github.com/dotnet/command-line-api",
-      "commitSha": "1b0c04a4ac1651129c72533ceae51e791430429e"
+      "commitSha": "b73d4e8a38cc615fedd1f0c8b16950fe5da073cc"
     },
     {
       "barId": 339595,
