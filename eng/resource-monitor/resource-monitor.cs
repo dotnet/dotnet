@@ -588,6 +588,7 @@ sealed class ProcInfo
     public int PPid;
     public long StartKey;
     public bool IsZombie;
+    public bool IsDead;
     public string Name = "";
     public double CpuSeconds;
     public double ChildCpuSeconds;
@@ -1077,6 +1078,39 @@ abstract class Platform
 
     public virtual void ReadIo(ProcInfo p) { }
 
+    // Orders processes so that each parent comes before its descendants.
+    protected static List<ProcInfo> ParentsFirst(List<ProcInfo> processes)
+    {
+        var byPid = new Dictionary<int, ProcInfo>(processes.Count);
+        foreach (ProcInfo p in processes)
+        {
+            byPid[p.Pid] = p;
+        }
+
+        var depth = new Dictionary<int, int>(processes.Count);
+        var chain = new List<int>();
+        int Depth(int pid)
+        {
+            chain.Clear();
+            int current = pid;
+            while (chain.Count < 64 && !depth.ContainsKey(current) && byPid.TryGetValue(current, out ProcInfo? p))
+            {
+                chain.Add(current);
+                current = p.PPid;
+            }
+
+            int d = depth.GetValueOrDefault(current, -1);
+            for (int i = chain.Count - 1; i >= 0; i--)
+            {
+                depth[chain[i]] = ++d;
+            }
+
+            return depth.GetValueOrDefault(pid);
+        }
+
+        return processes.OrderBy(p => Depth(p.Pid)).ToList();
+    }
+
     public virtual int GetParentPid(int pid) => 0;
 
     public virtual long GetStartKey(int pid) => -1;
@@ -1441,7 +1475,35 @@ sealed class LinuxPlatform : Platform
             catch { }
         }
 
+        // A child reaped between reading its own counters and its parent's would be counted twice, because the
+        // parent's children CPU time and I/O then include it. So read the children CPU time (above) and the I/O of
+        // parents before the own CPU time and I/O of their children, then drop processes that have been reaped since
+        // then. Their last known usage is deducted from the parent's counters instead.
+        foreach (ProcInfo p in ParentsFirst(list))
+        {
+            ReadIoCounters(p);
+        }
+
+        list.RemoveAll(p => !RereadOwnCpu(p));
         return list;
+    }
+
+    bool RereadOwnCpu(ProcInfo p)
+    {
+        try
+        {
+            // 'X' (dead) is set when the parent starts reaping it, before the parent's counters are updated.
+            string stat = File.ReadAllText($"/proc/{p.Pid}/stat");
+            if (ParseStat(p.Pid, stat) is ProcInfo current && current.StartKey == p.StartKey && !current.IsDead)
+            {
+                p.CpuSeconds = current.CpuSeconds;
+                p.IsZombie = current.IsZombie;
+                return true;
+            }
+        }
+        catch { }
+
+        return false;
     }
 
     ProcInfo? ParseStat(int pid, string stat)
@@ -1469,6 +1531,7 @@ sealed class LinuxPlatform : Platform
             ChildCpuSeconds = (ParseLong(f[13]) + ParseLong(f[14])) / ClockTicksPerSecond,
             StartKey = ParseLong(f[19]),
             IsZombie = f[0] == "Z",
+            IsDead = f[0] == "X" || f[0] == "x",
             RssBytes = ParseLong(f[21]) * _pageSize,
         };
     }
@@ -1487,7 +1550,10 @@ sealed class LinuxPlatform : Platform
         return cwd;
     }
 
-    public override void ReadIo(ProcInfo p)
+    // Read for all processes in ReadProcesses.
+    public override void ReadIo(ProcInfo p) { }
+
+    void ReadIoCounters(ProcInfo p)
     {
         Try(() =>
         {
@@ -1540,7 +1606,9 @@ sealed partial class MacPlatform : Platform
 
     const int RUSAGE_INFO_V2 = 2;
 
-    [LibraryImport("/usr/lib/libSystem.dylib")]
+    const int ESRCH = 3;
+
+    [LibraryImport("/usr/lib/libSystem.dylib", SetLastError = true)]
     private static partial int proc_pid_rusage(int pid, int flavor, [Out] ulong[] buffer);
 
     [LibraryImport("/usr/lib/libSystem.dylib")]
@@ -1683,21 +1751,50 @@ sealed partial class MacPlatform : Platform
                     : StringComparer.Ordinal.GetHashCode(command),
             };
 
-            // rusage_info_v2: [2] user, [3] system, [12] child user, [13] child system time in mach absolute time
-            // units. A process that can't be read (another user's) keeps the ps time and no children time. Never
-            // let the counters go backwards, e.g. for a zombie.
-            var key = (pid, p.StartKey);
-            _lastRusage.TryGetValue(key, out var last);
-            if (_secondsPerAbsTick > 0 && proc_pid_rusage(pid, RUSAGE_INFO_V2, rusage) == 0)
+            list.Add(p);
+        }
+
+        // rusage_info_v2: [2] user, [3] system, [10] start, [12] child user, [13] child system time in mach absolute
+        // time units. A process that can't be read (another user's) keeps the ps time and no children time. As on
+        // Linux, read the children CPU time of all parents before the own CPU time of their children, and drop
+        // processes that have been reaped (or whose pid was reused) in between.
+        if (_secondsPerAbsTick > 0)
+        {
+            var startTimes = new Dictionary<int, ulong>(list.Count);
+            foreach (ProcInfo p in list)
             {
-                p.CpuSeconds = (rusage[2] + rusage[3]) * _secondsPerAbsTick;
-                p.ChildCpuSeconds = (rusage[12] + rusage[13]) * _secondsPerAbsTick;
+                if (proc_pid_rusage(p.Pid, RUSAGE_INFO_V2, rusage) == 0)
+                {
+                    p.ChildCpuSeconds = (rusage[12] + rusage[13]) * _secondsPerAbsTick;
+                    startTimes[p.Pid] = rusage[10];
+                }
             }
 
+            list.RemoveAll(p =>
+            {
+                if (proc_pid_rusage(p.Pid, RUSAGE_INFO_V2, rusage) != 0)
+                {
+                    return Marshal.GetLastPInvokeError() == ESRCH;
+                }
+
+                if (startTimes.TryGetValue(p.Pid, out ulong startTime) && startTime != rusage[10])
+                {
+                    return true;
+                }
+
+                p.CpuSeconds = (rusage[2] + rusage[3]) * _secondsPerAbsTick;
+                return false;
+            });
+        }
+
+        // Never let the counters go backwards, e.g. for a zombie.
+        foreach (ProcInfo p in list)
+        {
+            var key = (p.Pid, p.StartKey);
+            _lastRusage.TryGetValue(key, out var last);
             p.CpuSeconds = Math.Max(p.CpuSeconds, last.Cpu);
             p.ChildCpuSeconds = Math.Max(p.ChildCpuSeconds, last.ChildCpu);
             lastRusage[key] = (p.CpuSeconds, p.ChildCpuSeconds);
-            list.Add(p);
         }
 
         _lastRusage = lastRusage;
