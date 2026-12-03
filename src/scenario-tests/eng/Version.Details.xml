@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Dependencies>
-  <Source Mapping="scenario-tests" Uri="https://github.com/dotnet/dotnet" Sha="fb92951eceabe91c5015b35e49acdbc9c867aaf8" BarId="331753" />
+  <Source Mapping="scenario-tests" Uri="https://github.com/dotnet/dotnet" Sha="0306f968a89b65e12593712eb984c952934cc869" BarId="343671" />
   <ProductDependencies>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="System.CommandLine" Version="3.0.0">
-      <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
-      <Sha>297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f</Sha>
-    </Dependency>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="11.0.0-beta.26461.115">
+    <Dependency Name="System.CommandLine" Version="3.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>fb92951eceabe91c5015b35e49acdbc9c867aaf8</Sha>
+      <Sha>0306f968a89b65e12593712eb984c952934cc869</Sha>
+    </Dependency>
+    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="11.0.0-beta.26579.107">
+      <Uri>https://github.com/dotnet/dotnet</Uri>
+      <Sha>0306f968a89b65e12593712eb984c952934cc869</Sha>
     </Dependency>
   </ToolsetDependencies>
 </Dependencies>
