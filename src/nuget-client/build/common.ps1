@@ -188,7 +188,11 @@ Function Install-DotnetCLI {
         }
     }
 
-    if ($env:CI -eq "true") {
+    if ($env:GITHUB_ACTIONS -eq "true") {
+        $Utf8NoBom = New-Object System.Text.UTF8Encoding $false
+        [System.IO.File]::AppendAllText($env:GITHUB_ENV, "DOTNET_ROOT=$CLIRoot`n", $Utf8NoBom)
+        [System.IO.File]::AppendAllText($env:GITHUB_PATH, "$CLIRoot`n", $Utf8NoBom)
+    } elseif ($env:CI -eq "true") {
         Write-Host "##vso[task.setvariable variable=DOTNET_ROOT;isOutput=false;issecret=false;]$CLIRoot"
         Write-Host "##vso[task.prependpath]$CLIRoot"
     } else {
@@ -315,7 +319,9 @@ Function Install-ProcDump {
         New-Item $ProcDumpDir -ItemType Directory -Force | Out-Null
         Expand-Archive $ProcDumpZip -DestinationPath $ProcDumpDir
 
-        if ($env:CI -eq "true") {
+        if ($env:GITHUB_ACTIONS -eq "true") {
+            [System.IO.File]::AppendAllText($env:GITHUB_ENV, "PROCDUMP_PATH=$ProcDumpDir`n", (New-Object System.Text.UTF8Encoding $false))
+        } elseif ($env:CI -eq "true") {
             Write-Host "##vso[task.setvariable variable=PROCDUMP_PATH;isOutput=false;issecret=false;]$ProcDumpDir"
         } else {
             $env:PROCDUMP_PATH=$ProcDumpDir
