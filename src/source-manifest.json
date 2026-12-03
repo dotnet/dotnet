@@ -19,10 +19,10 @@
       "commitSha": "80f51a6e37e0bb302786a96d15574f9f78c74edf"
     },
     {
-      "barId": 343561,
+      "barId": 344066,
       "path": "fsharp",
       "remoteUri": "https://github.com/dotnet/fsharp",
-      "commitSha": "90fd6f1a536f1ec410b5c9b35f6d646215da5c6d"
+      "commitSha": "bc345e8962e16dade6c09851389d945931a8a399"
     },
     {
       "barId": 343749,
@@ -43,16 +43,16 @@
       "commitSha": "85e02f9fc84c82379604efd9e2b78fd52910865d"
     },
     {
-      "barId": 331904,
+      "barId": 344008,
       "path": "scenario-tests",
       "remoteUri": "https://github.com/dotnet/scenario-tests",
-      "commitSha": "f4382f62e440af1f3dcd78f1db1f43191d11bd47"
+      "commitSha": "bf24f41a98492af58516d6aa654cf2ccf752b3f6"
     },
     {
-      "barId": 343758,
+      "barId": 343943,
       "path": "sdk",
       "remoteUri": "https://github.com/dotnet/sdk",
-      "commitSha": "cab080d457b4864fca628ad821f29b3d2bdd82a0"
+      "commitSha": "6c47ae2cfeb03d11164885f7f085e04b9124af1e"
     },
     {
       "barId": 340294,
