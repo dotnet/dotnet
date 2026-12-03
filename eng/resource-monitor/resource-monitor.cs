@@ -396,7 +396,7 @@ sealed class ResourceMonitor
         }
 
         // CPU time and I/O of processes that exited since the last sample are accounted to their parent's cumulative
-        // children time and I/O counters when they are reaped (Linux). Subtract what was already counted while they
+        // children time and I/O counters when they are reaped (Linux; CPU only on macOS). Subtract what was already counted while they
         // were alive. When a whole chain of processes exits, it rolls up to the nearest ancestor that is still alive.
         Dictionary<int, (double Cpu, long IoRead, long IoWrite)>? countedChildren = null;
         if (_platform.IncludesReapedChildren && _previousProcesses is not null)
@@ -808,11 +808,12 @@ sealed class Summary
     double _peakSwapUsed = double.NaN;
     double _peakCommit = double.NaN;
     double _commitLimit = double.NaN;
-    double _swapIn;
-    double _swapOut;
-    double _majorFaults;
-    double _diskRead;
-    double _diskWrite;
+    double _swapIn = double.NaN;
+    double _swapOut = double.NaN;
+    double _majorFaults = double.NaN;
+    double _diskRead = double.NaN;
+    double _diskWrite = double.NaN;
+    double _unaccountedCpu = double.NaN;
     double _peakDiskBusy = double.NaN;
     double _peakPsiMemFull = double.NaN;
     double _peakPsiIoFull = double.NaN;
@@ -826,6 +827,7 @@ sealed class Summary
         public double ActiveSeconds;
         public double IoReadBytes;
         public double IoWriteBytes;
+        public bool HasIo;
     }
 
     public Summary(int cpuCount) => _cpuCount = cpuCount;
@@ -863,11 +865,12 @@ sealed class Summary
         Max(ref _peakPsiMemFull, m.Get("psi_memory_full_pct"));
         Max(ref _peakPsiIoFull, m.Get("psi_io_full_pct"));
         Min(ref _minDiskFree, m.Get("disk_free_bytes"));
-        _swapIn += (m.Get("swap_in_bytes_per_s") ?? 0) * interval;
-        _swapOut += (m.Get("swap_out_bytes_per_s") ?? 0) * interval;
-        _majorFaults += (m.Get("major_faults_per_s") ?? m.Get("hard_faults_per_s") ?? 0) * interval;
-        _diskRead += (m.Get("disk_read_bytes_per_s") ?? 0) * interval;
-        _diskWrite += (m.Get("disk_write_bytes_per_s") ?? 0) * interval;
+        Sum(ref _swapIn, m.Get("swap_in_bytes_per_s") * interval);
+        Sum(ref _swapOut, m.Get("swap_out_bytes_per_s") * interval);
+        Sum(ref _majorFaults, (m.Get("major_faults_per_s") ?? m.Get("hard_faults_per_s")) * interval);
+        Sum(ref _diskRead, m.Get("disk_read_bytes_per_s") * interval);
+        Sum(ref _diskWrite, m.Get("disk_write_bytes_per_s") * interval);
+        Sum(ref _unaccountedCpu, m.Get("unaccounted_cpu_cores") * interval);
 
         if (groups is null)
         {
@@ -886,6 +889,7 @@ sealed class Summary
             t.ActiveSeconds += interval;
             t.IoReadBytes += g.IoReadBytes;
             t.IoWriteBytes += g.IoWriteBytes;
+            t.HasIo |= g.HasIo;
         }
     }
 
@@ -912,6 +916,7 @@ sealed class Summary
         ResourceMonitor.WriteNumber(w, "disk_free_min_bytes", _minDiskFree);
         ResourceMonitor.WriteNumber(w, "psi_memory_full_peak_pct", _peakPsiMemFull);
         ResourceMonitor.WriteNumber(w, "psi_io_full_peak_pct", _peakPsiIoFull);
+        ResourceMonitor.WriteNumber(w, "unaccounted_cpu_s", _unaccountedCpu);
         ResourceMonitor.WriteNumber(w, "sampler_cpu_s", samplerCpuSeconds);
         w.WriteStartObject("groups");
         foreach ((string name, GroupTotals t) in _groups.OrderByDescending(g => g.Value.CpuSeconds))
@@ -920,8 +925,11 @@ sealed class Summary
             ResourceMonitor.WriteNumber(w, "cpu_s", t.CpuSeconds);
             ResourceMonitor.WriteNumber(w, "rss_peak_bytes", t.PeakRssBytes);
             ResourceMonitor.WriteNumber(w, "active_s", t.ActiveSeconds);
-            ResourceMonitor.WriteNumber(w, "io_read_bytes", t.IoReadBytes);
-            ResourceMonitor.WriteNumber(w, "io_write_bytes", t.IoWriteBytes);
+            if (t.HasIo)
+            {
+                ResourceMonitor.WriteNumber(w, "io_read_bytes", t.IoReadBytes);
+                ResourceMonitor.WriteNumber(w, "io_write_bytes", t.IoWriteBytes);
+            }
             w.WriteEndObject();
         }
 
@@ -965,20 +973,25 @@ sealed class Summary
             sb.AppendLine();
         }
 
-        if (!double.IsNaN(_peakDiskBusy) || _diskRead > 0 || _diskWrite > 0)
+        var disk = new List<string>();
+        if (!double.IsNaN(_diskRead) || !double.IsNaN(_diskWrite))
         {
-            sb.Append($"  Disk:   read {Bytes(_diskRead)}, written {Bytes(_diskWrite)}");
-            if (!double.IsNaN(_peakDiskBusy))
-            {
-                sb.Append($", peak busy {_peakDiskBusy:0}%");
-            }
+            disk.Add($"read {Bytes(double.IsNaN(_diskRead) ? 0 : _diskRead)}, written {Bytes(double.IsNaN(_diskWrite) ? 0 : _diskWrite)}");
+        }
 
-            if (!double.IsNaN(_minDiskFree))
-            {
-                sb.Append($", min free space {Bytes(_minDiskFree)}");
-            }
+        if (!double.IsNaN(_peakDiskBusy))
+        {
+            disk.Add($"peak busy {_peakDiskBusy:0}%");
+        }
 
-            sb.AppendLine();
+        if (!double.IsNaN(_minDiskFree))
+        {
+            disk.Add($"min free space {Bytes(_minDiskFree)}");
+        }
+
+        if (disk.Count > 0)
+        {
+            sb.AppendLine($"  Disk:   {string.Join(", ", disk)}");
         }
 
         var top = _groups.Where(g => g.Value.CpuSeconds > 0).OrderByDescending(g => g.Value.CpuSeconds).Take(15).ToList();
@@ -989,9 +1002,22 @@ sealed class Summary
             {
                 sb.AppendLine($"    {name,-28} {Duration(t.CpuSeconds),10}  ({Bytes(t.PeakRssBytes)})");
             }
+
+            if (_unaccountedCpu > 0)
+            {
+                sb.AppendLine($"    {"(not attributed)",-28} {Duration(_unaccountedCpu),10}  (busy CPU not seen in any sampled process, e.g. short-lived processes)");
+            }
         }
 
         return sb.ToString();
+    }
+
+    static void Sum(ref double field, double? value)
+    {
+        if (value is double v && !double.IsNaN(v))
+        {
+            field = double.IsNaN(field) ? v : field + v;
+        }
     }
 
     static void Max(ref double field, double? value)
@@ -1512,7 +1538,21 @@ sealed partial class MacPlatform : Platform
     [LibraryImport("/usr/lib/libSystem.dylib", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int sysctlbyname(string name, out long value, ref nint size, nint newValue, nint newSize);
 
+    const int RUSAGE_INFO_V2 = 2;
+
+    [LibraryImport("/usr/lib/libSystem.dylib")]
+    private static partial int proc_pid_rusage(int pid, int flavor, [Out] ulong[] buffer);
+
+    [LibraryImport("/usr/lib/libSystem.dylib")]
+    private static partial int mach_timebase_info([Out] uint[] info);
+
+    double _secondsPerAbsTick = double.NaN;
+    Dictionary<(int Pid, long Start), (double Cpu, double ChildCpu)> _lastRusage = new();
+
     public override bool StartKeyIsTime => false;
+
+    // The CPU time of reaped children is read with proc_pid_rusage, which works for processes of the same user.
+    public override bool IncludesReapedChildren => true;
 
     public override void ReadMachine(Metrics m, SortedDictionary<string, Metrics> disks, double interval)
     {
@@ -1601,6 +1641,21 @@ sealed partial class MacPlatform : Platform
 
         var list = new List<ProcInfo>(512);
         _commandLines.Clear();
+        ulong[] rusage = new ulong[20];
+        var lastRusage = new Dictionary<(int Pid, long Start), (double Cpu, double ChildCpu)>();
+        if (double.IsNaN(_secondsPerAbsTick))
+        {
+            _secondsPerAbsTick = 0;
+            Try(() =>
+            {
+                uint[] timebase = new uint[2];
+                if (mach_timebase_info(timebase) == 0 && timebase[1] != 0)
+                {
+                    _secondsPerAbsTick = (double)timebase[0] / timebase[1] / 1e9;
+                }
+            });
+        }
+
         foreach (string line in output.Split('\n'))
         {
             // lstart is e.g. "Wed Dec  2 10:00:00 2026" (5 fields with LC_ALL=C).
@@ -1613,7 +1668,7 @@ sealed partial class MacPlatform : Platform
             string command = f[9];
             string executable = command.Split(' ')[0];
             _commandLines[pid] = command;
-            list.Add(new ProcInfo
+            var p = new ProcInfo
             {
                 Pid = pid,
                 PPid = (int)ParseLong(f[1]),
@@ -1626,9 +1681,26 @@ sealed partial class MacPlatform : Platform
                     DateTimeStyles.AssumeLocal | DateTimeStyles.AdjustToUniversal, out DateTime start)
                     ? start.Ticks / TimeSpan.TicksPerSecond
                     : StringComparer.Ordinal.GetHashCode(command),
-            });
+            };
+
+            // rusage_info_v2: [2] user, [3] system, [12] child user, [13] child system time in mach absolute time
+            // units. A process that can't be read (another user's) keeps the ps time and no children time. Never
+            // let the counters go backwards, e.g. for a zombie.
+            var key = (pid, p.StartKey);
+            _lastRusage.TryGetValue(key, out var last);
+            if (_secondsPerAbsTick > 0 && proc_pid_rusage(pid, RUSAGE_INFO_V2, rusage) == 0)
+            {
+                p.CpuSeconds = (rusage[2] + rusage[3]) * _secondsPerAbsTick;
+                p.ChildCpuSeconds = (rusage[12] + rusage[13]) * _secondsPerAbsTick;
+            }
+
+            p.CpuSeconds = Math.Max(p.CpuSeconds, last.Cpu);
+            p.ChildCpuSeconds = Math.Max(p.ChildCpuSeconds, last.ChildCpu);
+            lastRusage[key] = (p.CpuSeconds, p.ChildCpuSeconds);
+            list.Add(p);
         }
 
+        _lastRusage = lastRusage;
         return list;
     }
 
