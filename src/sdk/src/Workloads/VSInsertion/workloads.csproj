@@ -59,7 +59,6 @@
   <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.targets" />
 
   <ItemGroup>
-    <RuntimeWorkloadPacksToDownload Include="Microsoft.NET.Runtime.MonoTargets.Sdk" />
     <RuntimeWorkloadPacksToDownload Include="Microsoft.NET.Runtime.WebAssembly.Sdk" />
     <RuntimeWorkloadPacksToDownload Include="Microsoft.NET.Runtime.WebAssembly.Templates.net12" />
     <RuntimeWorkloadPacksToDownload Include="Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk" />
