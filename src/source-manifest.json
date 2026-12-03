@@ -13,10 +13,10 @@
       "commitSha": "5c766c3e858b77ef5ca18e39625b5057920c99a3"
     },
     {
-      "barId": 339352,
+      "barId": 344013,
       "path": "cecil",
       "remoteUri": "https://github.com/dotnet/cecil",
-      "commitSha": "4f0cf801e7cc7e00b1f603ca2c1276a512155987"
+      "commitSha": "e9cb201f7037ee4d9f8f419642ded1d081dd3020"
     },
     {
       "barId": 339590,
