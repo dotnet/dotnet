@@ -65,7 +65,7 @@
     <MicrosoftExtensionsFileSystemGlobbingVersion>10.0.14</MicrosoftExtensionsFileSystemGlobbingVersion>
     <MicrosoftExtensionsLoggingConsoleVersion>10.0.14</MicrosoftExtensionsLoggingConsoleVersion>
     <MicrosoftExtensionsLoggingVersion>10.0.14</MicrosoftExtensionsLoggingVersion>
-    <MicrosoftExtensionsHostingVersion>10.0.13</MicrosoftExtensionsHostingVersion>
+    <MicrosoftExtensionsHostingVersion>10.0.14</MicrosoftExtensionsHostingVersion>
     <SystemSecurityCryptographyXmlVersion>10.0.14</SystemSecurityCryptographyXmlVersion>
     <!-- sdk dependencies -->
     <MicrosoftDotNetApiCompatTaskVersion>10.0.100</MicrosoftDotNetApiCompatTaskVersion>
