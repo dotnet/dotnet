@@ -50,7 +50,10 @@ fi
 export DOTNET_ROOT="$CLI_DIR"
 export "PATH=$CLI_DIR:$PATH"
 
-if [ "$CI" == "true" ]; then
+if [ "$GITHUB_ACTIONS" == "true" ]; then
+    echo "DOTNET_ROOT=$CLI_DIR" >> "$GITHUB_ENV"
+    echo "$CLI_DIR" >> "$GITHUB_PATH"
+elif [ "$CI" == "true" ]; then
     echo "##vso[task.setvariable variable=DOTNET_ROOT;isOutput=false;issecret=false;]$CLI_DIR"
     echo "##vso[task.prependpath]$CLI_DIR"
 fi

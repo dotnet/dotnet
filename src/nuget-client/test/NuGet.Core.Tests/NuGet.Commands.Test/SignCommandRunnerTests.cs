@@ -216,19 +216,35 @@ namespace NuGet.Commands.Test
         [Fact]
         public async Task ExecuteCommandAsync_WithAmbiguousMatch_RaisesErrorsOnceAsync()
         {
-            using (TestContext testContext = await TestContext.CreateAsync(_fixture.GetDefaultCertificate()))
+            string subjectName = "NuGet Test Ambiguous Match " + Guid.NewGuid();
+            using X509Certificate2 firstCertificate = SigningTestUtility.GenerateCertificate(subjectName, generator => { });
+            using X509Certificate2 secondCertificate = SigningTestUtility.GenerateCertificate(subjectName, generator => { });
+            using X509Store certificateStore = new(StoreName.My, StoreLocation.CurrentUser);
+            certificateStore.Open(OpenFlags.ReadWrite);
+
+            try
             {
-                testContext.Args.CertificateSubjectName = "Root";
-                //X509 store is opened in ReadOnly mode in this code path. Hence StoreLocation is set to LocalMachine.
-                testContext.Args.CertificateStoreLocation = CertificateStoreUtilities.GetTrustedCertificateStoreLocation(readOnly: true);
-                testContext.Args.CertificateStoreName = StoreName.Root;
+                certificateStore.Add(firstCertificate);
+                certificateStore.Add(secondCertificate);
 
-                await testContext.Runner.ExecuteCommandAsync(testContext.Args);
+                using (TestContext testContext = await TestContext.CreateAsync(_fixture.GetDefaultCertificate()))
+                {
+                    testContext.Args.CertificateSubjectName = subjectName;
+                    testContext.Args.CertificateStoreLocation = StoreLocation.CurrentUser;
+                    testContext.Args.CertificateStoreName = StoreName.My;
 
-                var expectedMessage = "Multiple certificates were found that meet all the given criteria. Use the '-CertificateFingerprint' option with the hash of the desired certificate.";
+                    await testContext.Runner.ExecuteCommandAsync(testContext.Args);
 
-                Assert.Equal(1, testContext.Logger.LogMessages.Count(
-                    message => message.Level == LogLevel.Error && message.Code == NuGetLogCode.NU3001 && message.Message.Equals(expectedMessage)));
+                    var expectedMessage = "Multiple certificates were found that meet all the given criteria. Use the '-CertificateFingerprint' option with the hash of the desired certificate.";
+
+                    Assert.Equal(1, testContext.Logger.LogMessages.Count(
+                        message => message.Level == LogLevel.Error && message.Code == NuGetLogCode.NU3001 && message.Message.Equals(expectedMessage)));
+                }
+            }
+            finally
+            {
+                certificateStore.Remove(firstCertificate);
+                certificateStore.Remove(secondCertificate);
             }
         }
 

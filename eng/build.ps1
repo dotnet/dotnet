@@ -26,6 +26,7 @@ Param(
   [switch][Alias('nobl')]$excludeCIBinarylog,
   [bool]$nodeReuse,
   [bool][Alias('mt')]$msbuildMultiThreaded = $true,
+  [switch]$resourceMonitor,
   [switch]$prepareMachine,
   [string]$projects,
   [bool] $warnAsError = $true,
@@ -64,6 +65,8 @@ function Get-Usage() {
   Write-Host "  -excludeCIBinarylog         Don't output binary log (short: -nobl)"
   Write-Host "  -nodeReuse <value>          Sets nodereuse msbuild parameter ('true' or 'false')"
   Write-Host "  -msbuildMultiThreaded <value> Sets MSBuild's multi-threaded mode, i.e. the -mt switch ('1' or '0') (short: -mt)"
+  Write-Host "  -resourceMonitor            Sample machine and per-repository resource usage during the build and write it"
+  Write-Host "                              to artifacts/log/<configuration>/resource-usage.jsonl"
   Write-Host "  -prepareMachine             Prepare machine for CI run, clean up processes after build"
   Write-Host "  -projects <value>           Project or solution file to build"
   Write-Host "  -warnAsError <value>        Sets warnaserror msbuild parameter ('true' or 'false')"
@@ -101,7 +104,100 @@ if ($officialBuildId) { $arguments += "/p:OfficialBuildId=$officialBuildId" }
 if ($PSBoundParameters.ContainsKey('msbuildMultiThreaded')) { $arguments += "/p:DotNetBuildMT=$msbuildMultiThreaded" }
 if ($PSBoundParameters.ContainsKey('nodeReuse')) { $arguments += "/p:DotNetBuildNodeReuse=$nodeReuse" }
 
+# Samples machine-wide and per-repository resource usage in the background while the build runs and writes it
+# next to the binlog (see eng/resource-monitor/resource-monitor.cs). Must never fail or block the build.
+$script:resourceMonitorState = $null
+
+function Start-ResourceMonitor {
+  if (-not $resourceMonitor) {
+    return
+  }
+
+  try {
+    $dotnetRoot = InitializeDotNetCli -install:$restore
+    $suffix = if ($test) { '-test' } else { '' }
+    $state = @{
+      StopFile = Join-Path $LogDir "resource-usage$suffix.stop"
+      PidFile = Join-Path $LogDir "resource-usage$suffix.pid"
+      SummaryFile = Join-Path $LogDir "resource-usage-summary$suffix.txt"
+    }
+
+    Create-Directory $LogDir
+    Remove-Item -Force -ErrorAction SilentlyContinue $state.StopFile, $state.PidFile, $state.SummaryFile
+
+    $label = if ($test) { 'test' } else { 'build' }
+    $monitorArgs = @(
+      'run', '--file', (Join-Path $RepoRoot 'eng\resource-monitor\resource-monitor.cs'), '--',
+      '--output', (Join-Path $LogDir "resource-usage$suffix.jsonl"),
+      '--summary', $state.SummaryFile,
+      '--stop-file', $state.StopFile,
+      '--pid-file', $state.PidFile,
+      '--parent-pid', $PID,
+      '--repo-root', "$RepoRoot".TrimEnd('\', '/'),
+      '--label', $label
+    ) | ForEach-Object { '"' + $_ + '"' }
+
+    $state.Process = Start-Process -FilePath (Join-Path $dotnetRoot 'dotnet.exe') `
+      -ArgumentList ($monitorArgs -join ' ') `
+      -NoNewWindow -PassThru `
+      -RedirectStandardOutput (Join-Path $LogDir "resource-usage$suffix.log") `
+      -RedirectStandardError (Join-Path $LogDir "resource-usage$suffix.err.log")
+    $script:resourceMonitorState = $state
+  }
+  catch {
+    Write-Host "Failed to start the resource monitor: $_"
+  }
+}
+
+function Stop-ResourceMonitor {
+  $state = $script:resourceMonitorState
+  if (-not $state) {
+    return
+  }
+
+  $script:resourceMonitorState = $null
+  try {
+    New-Item -ItemType File -Force $state.StopFile | Out-Null
+
+    # Wait for the monitor to write its summary. ExitWithExitCode might already have killed the 'dotnet run'
+    # launcher, so also wait for the monitor process itself, which deletes its PID file when it's done.
+    $monitorPid = $null
+    for ($i = 0; $i -lt 100; $i++) {
+      if (-not $monitorPid -and (Test-Path $state.PidFile)) {
+        $monitorPid = (Get-Content -Raw -ErrorAction SilentlyContinue $state.PidFile) -as [int]
+      }
+
+      $monitorRunning = $monitorPid -and (Test-Path $state.PidFile) -and (Get-Process -Id $monitorPid -ErrorAction SilentlyContinue)
+      if ($state.Process.HasExited -and -not $monitorRunning) {
+        break
+      }
+
+      Start-Sleep -Milliseconds 200
+    }
+
+    if (Test-Path $state.SummaryFile) {
+      Write-Host ''
+      Get-Content $state.SummaryFile | Write-Host
+    }
+
+    Remove-Item -Force -ErrorAction SilentlyContinue $state.StopFile
+  }
+  catch {
+    Write-Host "Failed to stop the resource monitor: $_"
+  }
+}
+
+# ExitWithExitCode stops all 'dotnet' processes when -prepareMachine is set, which on Windows also kills the monitor
+# (it's in the 'dotnet run' launcher's job object). Stop the monitor first so that it can write its summary.
+${function:ExitWithExitCodeCore} = ${function:ExitWithExitCode}
+function ExitWithExitCode([int] $exitCode) {
+  Stop-ResourceMonitor
+  ExitWithExitCodeCore $exitCode
+}
+
 function Build {
+  Start-ResourceMonitor
+
   $toolsetBuildProj = InitializeToolset
 
   $bl = if ($binaryLog) { '/bl:' + (Join-Path $LogDir 'Build.binlog') } else { '' }
@@ -141,6 +237,9 @@ catch {
   Write-Host $_.ScriptStackTrace
   Write-PipelineTelemetryError -Category 'Build' -Message $_
   ExitWithExitCode 1
+}
+finally {
+  Stop-ResourceMonitor
 }
 
 ExitWithExitCode 0

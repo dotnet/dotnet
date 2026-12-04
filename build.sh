@@ -55,6 +55,8 @@ usage()
   echo "  --excludeCIBinarylog            Don't output binary log (short: -nobl)"
   echo "  --nodeReuse <value>             Sets nodereuse msbuild parameter ('true' or 'false')"
   echo "  --msbuildMultiThreaded <value>  Sets MSBuild's multi-threaded mode, i.e. the -mt switch ('true' or 'false') (short: --mt)"
+  echo "  --resource-monitor              Sample machine and per-repository resource usage during the build and write it"
+  echo "                                  to artifacts/log/<configuration>/resource-usage.jsonl"
   echo "  --prepareMachine                Prepare machine for CI run, clean up processes after build"
   echo "  --projects <value>              Project or solution file to build"
   echo "  --warnAsError <value>           Sets warnaserror msbuild parameter ('true' or 'false')"
@@ -116,6 +118,7 @@ node_reuse=''
 # Empty means "not specified"; tools.sh applies the default.
 msbuild_multi_threaded=''
 prepare_machine=''
+resource_monitor=false
 warn_as_error=''
 targetOS=''
 targetArch=''
@@ -278,6 +281,9 @@ while [[ $# > 0 ]]; do
     -preparemachine)
       prepare_machine=true
       ;;
+    -resource-monitor|-resourcemonitor)
+      resource_monitor=true
+      ;;
     -warnaserror)
       warn_as_error=$2
       shift
@@ -322,6 +328,84 @@ if [[ "$test" == true ]]; then
   properties+=( "/p:IsTestRun=true" )
 fi
 
+# Samples machine-wide and per-repository resource usage in the background while the build runs and writes it
+# next to the binlog (see eng/resource-monitor/resource-monitor.cs). Must never fail or block the build.
+resource_monitor_launcher_pid=''
+resource_monitor_stop_file=''
+resource_monitor_pid_file=''
+resource_monitor_summary_file=''
+
+function StartResourceMonitor {
+  if [[ "$resource_monitor" != true ]]; then
+    return 0
+  fi
+
+  {
+    local suffix=''
+    if [[ "$test" == true ]]; then
+      suffix='-test'
+    fi
+
+    resource_monitor_stop_file="$log_dir/resource-usage$suffix.stop"
+    resource_monitor_pid_file="$log_dir/resource-usage$suffix.pid"
+    resource_monitor_summary_file="$log_dir/resource-usage-summary$suffix.txt"
+    mkdir -p "$log_dir"
+    rm -f "$resource_monitor_stop_file" "$resource_monitor_pid_file" "$resource_monitor_summary_file"
+
+    "$_InitializeDotNetCli/dotnet" run --file "$scriptroot/eng/resource-monitor/resource-monitor.cs" -- \
+      --output "$log_dir/resource-usage$suffix.jsonl" \
+      --summary "$resource_monitor_summary_file" \
+      --stop-file "$resource_monitor_stop_file" \
+      --pid-file "$resource_monitor_pid_file" \
+      --parent-pid $$ \
+      --repo-root "$scriptroot" \
+      --label "$([[ "$test" == true ]] && echo test || echo build)" \
+      > "$log_dir/resource-usage$suffix.log" 2>&1 < /dev/null &
+    resource_monitor_launcher_pid=$!
+
+    # Chain with an EXIT trap that might already be registered (e.g. by source-build-toolset-init.sh).
+    eval "set -- $(trap -p EXIT)"
+    trap "StopResourceMonitor; ${3:-}" EXIT
+  } || true
+}
+
+function StopResourceMonitor {
+  if [[ -z "$resource_monitor_launcher_pid" ]]; then
+    return 0
+  fi
+
+  {
+    touch "$resource_monitor_stop_file"
+
+    # Wait for the monitor to write its summary. ExitWithExitCode might already have killed the 'dotnet run'
+    # launcher, so also wait for the monitor process itself, which deletes its PID file when it's done.
+    local monitor_pid=''
+    local i
+    for (( i = 0; i < 100; i++ )); do
+      if [[ -z "$monitor_pid" && -f "$resource_monitor_pid_file" ]]; then
+        monitor_pid="$(cat "$resource_monitor_pid_file" 2>/dev/null)"
+      fi
+
+      if ! kill -0 "$resource_monitor_launcher_pid" 2>/dev/null &&
+         { [[ ! -f "$resource_monitor_pid_file" ]] || [[ -z "$monitor_pid" ]] || ! kill -0 "$monitor_pid" 2>/dev/null; }; then
+        break
+      fi
+
+      sleep 0.2
+    done
+
+    if [[ -f "$resource_monitor_summary_file" ]]; then
+      echo ""
+      cat "$resource_monitor_summary_file"
+    fi
+
+    rm -f "$resource_monitor_stop_file"
+  } || true
+
+  resource_monitor_launcher_pid=''
+  return 0
+}
+
 function Build {
 
   local bl=""
@@ -332,6 +416,11 @@ function Build {
   local check=""
   if [[ "$build_check" == true ]]; then
     check="/check"
+  fi
+
+  if [[ "$resource_monitor" == true ]]; then
+    InitializeDotNetCli $restore
+    StartResourceMonitor
   fi
 
   InitializeToolset

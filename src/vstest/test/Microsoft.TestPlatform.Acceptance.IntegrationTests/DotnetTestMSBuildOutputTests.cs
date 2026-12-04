@@ -55,6 +55,27 @@ public class DotnetTestMSBuildOutputTests : AcceptanceTestBase
 
     [TestMethod]
     [TestMatrix(console: Net, testHost: Net)]
+    public void MSBuildLoggerHidesInformationalMessagesBelowNormalVerbosity(RunnerInfo runnerInfo)
+    {
+        SetTestEnvironment(_testEnvironment, runnerInfo);
+
+        var projectPath = GetIsolatedTestAsset("TerminalLoggerTestProject.csproj", runnerInfo.TargetFramework);
+        // MSTest sends this informational message because the test asset sets [assembly: Parallelize].
+        const string informationalMessage = "Test Parallelization enabled for";
+
+        // dotnet test defaults to minimal verbosity, which hides informational messages.
+        InvokeDotnetTest($@"{projectPath} -tl:on -nodereuse:false /p:PackageVersion={IntegrationTestEnvironment.LatestLocallyBuiltNugetVersion}", workingDirectory: Path.GetDirectoryName(projectPath));
+        StdOutputContains("TESTERROR");
+        StdOutputDoesNotContains(informationalMessage);
+        ExitCodeEquals(1);
+
+        InvokeDotnetTest($@"{projectPath} -tl:on -v:n -nodereuse:false /p:PackageVersion={IntegrationTestEnvironment.LatestLocallyBuiltNugetVersion}", workingDirectory: Path.GetDirectoryName(projectPath));
+        StdOutputContains(informationalMessage);
+        ExitCodeEquals(1);
+    }
+
+    [TestMethod]
+    [TestMatrix(console: Net, testHost: Net)]
     public void MSBuildLoggerCanBeDisabledByBuildProperty(RunnerInfo runnerInfo)
     {
         SetTestEnvironment(_testEnvironment, runnerInfo);

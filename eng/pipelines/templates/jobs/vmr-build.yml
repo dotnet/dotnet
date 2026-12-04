@@ -358,8 +358,10 @@ jobs:
     ${{ else }}:
       value: 150
 
+  # $(commandPrefix)resourceMonitor samples machine and per-repository resource usage during the build into
+  # artifacts/log/<configuration>/resource-usage.jsonl (published with the build logs) to help investigate build-time regressions.
   - name: baseArguments
-    value: $(commandPrefix)ci $(cleanArgument) $(commandPrefix)prepareMachine $(commandPrefix)nodeReuse 1 -c ${{ parameters.configuration }} $(brandingArgument) $(useSystemLibrariesArgument) $(officialBuildArgument) /p:RepoBuildTimeoutMinutes=$(repoBuildTimeoutMinutes)
+    value: $(commandPrefix)ci $(cleanArgument) $(commandPrefix)prepareMachine $(commandPrefix)nodeReuse 1 $(commandPrefix)resourceMonitor -c ${{ parameters.configuration }} $(brandingArgument) $(useSystemLibrariesArgument) $(officialBuildArgument) /p:RepoBuildTimeoutMinutes=$(repoBuildTimeoutMinutes)
 
   - name: baseProperties
     value: $(officialBuildProperties) /p:VerticalName=$(Agent.JobName)

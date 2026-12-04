@@ -1,0 +1,185 @@
+name: PR test job
+
+on:
+  workflow_call:
+    inputs:
+      displayName:
+        required: true
+        type: string
+      osName:
+        description: Windows, Linux, or MacOS
+        required: true
+        type: string
+      runsOn:
+        required: true
+        type: string
+      testType:
+        description: Unit or Functional
+        required: true
+        type: string
+      testTargetFramework:
+        required: true
+        type: string
+      timeoutInMinutes:
+        type: number
+        default: 15
+      testProjectName:
+        description: Optional name of an individual test project to run tests from.  The default is to run tests from all applicable projects.
+        type: string
+        default: ''
+      testProjectPath:
+        description: Optional project path to build and test instead of the solution.
+        type: string
+        default: ''
+      testVerbosity:
+        description: Optional verbosity to use when running tests.
+        type: string
+        default: minimal
+      useDotNetBuild:
+        description: Use dotnet build instead of MSBuild on Windows.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ inputs.displayName }}
+    runs-on: ${{ inputs.runsOn }}
+    timeout-minutes: 120
+    env:
+      DOTNET_NOLOGO: 1
+      NUGET_EXPERIMENTAL_CHAIN_BUILD_RETRY_POLICY: 3,1000
+      SkipSigning: true
+      CI: true
+      BUILD_SOURCEVERSION: ${{ github.sha }}
+      TestType: ${{ inputs.testType }}
+      TestTargetFramework: ${{ inputs.testTargetFramework }}
+      TestProjectName: ${{ inputs.testProjectName }}
+      TestProjectPath: ${{ inputs.testProjectPath }}
+      VSTestVerbosity: ${{ inputs.testVerbosity }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Set up environment
+      shell: pwsh
+      run: |
+        $binlogDirectory = [System.IO.Path]::Combine($env:RUNNER_TEMP, 'binlogs') + [System.IO.Path]::DirectorySeparatorChar
+        "BinlogDirectory=$binlogDirectory" >> $env:GITHUB_ENV
+        if ($env:RUNNER_DEBUG -eq '1') {
+          "SYSTEM_DEBUG=true" >> $env:GITHUB_ENV
+        }
+
+    - name: Run configure.ps1
+      if: inputs.osName == 'Windows'
+      shell: powershell
+      run: ./configure.ps1
+
+    - name: Run configure.sh
+      if: inputs.osName != 'Windows'
+      shell: bash
+      env:
+        RESTORE_NUGET_PACKAGES: false
+      run: . ./configure.sh
+
+    - name: Log Environment Variables
+      if: inputs.osName == 'Windows'
+      shell: cmd
+      run: SET | SORT
+
+    - name: Log Environment Variables
+      if: inputs.osName != 'Windows'
+      shell: bash
+      run: env | sort -f
+
+    - name: Set up MSBuild
+      if: inputs.osName == 'Windows' && !inputs.useDotNetBuild && inputs.testProjectPath == ''
+      shell: pwsh
+      run: |
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $msbuild = & $vswhere -latest -prerelease -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\amd64\MSBuild.exe' | Select-Object -First 1
+        if (-not $msbuild) { throw "Could not find an x64 MSBuild.exe" }
+        "Using $msbuild"
+        Split-Path $msbuild >> $env:GITHUB_PATH
+
+    - name: Restore and Build ${{ inputs.testType }} Test Projects
+      if: inputs.osName == 'Windows' && !inputs.useDotNetBuild && inputs.testProjectPath == ''
+      shell: pwsh
+      run: msbuild NuGet.sln --binarylogger:"${env:BinlogDirectory}01-RestoreAndBuild.binlog"
+
+    - name: Restore and Build ${{ inputs.testType }} Test Projects
+      if: inputs.osName != 'Windows' || inputs.useDotNetBuild || inputs.testProjectPath != ''
+      shell: pwsh
+      run: |
+        if ($env:TestProjectPath -and $env:TestTargetFramework -eq 'sdkNext') {
+          dotnet restore $env:TestProjectPath -property:TestSDKNext=true --binarylogger:"${env:BinlogDirectory}01-Restore.binlog"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build $env:TestProjectPath --no-restore --framework $env:TestTargetFramework -property:TestSDKNext=true --binarylogger:"${env:BinlogDirectory}02-Build.binlog"
+        }
+        elseif ($env:TestProjectPath) {
+          $buildArguments = @('--framework', $env:TestTargetFramework)
+          dotnet build $env:TestProjectPath @buildArguments --binarylogger:"${env:BinlogDirectory}01-RestoreAndBuild.binlog"
+        }
+        else {
+          dotnet build NuGet.sln --binarylogger:"${env:BinlogDirectory}01-RestoreAndBuild.binlog"
+        }
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: Run ${{ inputs.testType }} Tests
+      id: test
+      timeout-minutes: ${{ inputs.timeoutInMinutes }}
+      shell: pwsh
+      env:
+        VSTEST_TESTHOST_SHUTDOWN_TIMEOUT: 1000
+        # Set via the environment so MSBuild splits it into separate --logger arguments.
+        VSTestLogger: trx;html
+      run: |
+        $testArguments = @('--no-restore', '--restore:false', '--no-build', '--framework', $env:TestTargetFramework, '--results-directory', 'TestResults', "--binarylogger:$($env:BinlogDirectory)02-RunTests.binlog")
+        if ($env:TestTargetFramework -eq 'sdkNext') {
+          $testArguments += '-property:TestSDKNext=true'
+        }
+        if ($env:TestProjectPath) {
+          dotnet test $env:TestProjectPath @testArguments
+        }
+        else {
+          dotnet test NuGet.sln @testArguments
+        }
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    - name: Publish test results
+      if: ${{ !cancelled() }}
+      shell: pwsh
+      run: ./scripts/cibuild/Write-TestSummary.ps1 -Path TestResults
+
+    - name: Upload test results
+      # Only upload when tests failed or the run hung/aborted; passing runs are fully described by the job summary.
+      if: failure() && steps.test.outcome == 'failure'
+      uses: actions/upload-artifact@v7
+      with:
+        name: testresults - ${{ inputs.osName }} - ${{ inputs.displayName }} - Attempt ${{ github.run_attempt }}
+        path: TestResults/**/*.trx
+        if-no-files-found: ignore
+
+    - name: Terminate dotnet.exe processes on cancellation or failure
+      if: inputs.osName == 'Windows' && (failure() || cancelled() || runner.debug == '1')
+      continue-on-error: true
+      shell: cmd
+      run: taskkill /im dotnet.exe /f || exit /b 0
+
+    - name: Copy HTML test reports to binlog directory
+      if: failure() || cancelled() || runner.debug == '1'
+      continue-on-error: true
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Path $env:BinlogDirectory -Force | Out-Null
+        Get-ChildItem -Path TestResults -Filter *.html -Recurse -ErrorAction Ignore | Copy-Item -Destination $env:BinlogDirectory -PassThru | ForEach-Object { "Copied $($_.Name)" }
+
+    - name: Publish MSBuild Binary Logs
+      if: failure() || cancelled() || runner.debug == '1'
+      uses: actions/upload-artifact@v7
+      with:
+        name: binlog - ${{ inputs.osName }} - ${{ inputs.displayName }} - Attempt ${{ github.run_attempt }}
+        path: ${{ runner.temp }}/binlogs/
+        if-no-files-found: ignore

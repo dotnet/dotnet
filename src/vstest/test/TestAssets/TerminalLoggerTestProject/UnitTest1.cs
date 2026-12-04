@@ -7,6 +7,10 @@ using System.IO;
 #endif
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+// MSTest reports this setting as an informational test run message, which
+// DotnetTestMSBuildOutputTests uses to check verbosity filtering. One worker keeps execution sequential.
+[assembly: Parallelize(Workers = 1, Scope = ExecutionScope.ClassLevel)]
+
 namespace TerminalLoggerUnitTests
 {
     /// <summary>

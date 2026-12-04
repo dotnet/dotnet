@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Dependencies>
-  <Source Uri="https://github.com/dotnet/dotnet" Mapping="msbuild" Sha="023f0477f0b4276b5df451a3bbb1bb206404a58d" BarId="341537" />
+  <Source Uri="https://github.com/dotnet/dotnet" Mapping="msbuild" Sha="3b9c48580fa3db04e6d2c36e896b1f9d14d71af2" BarId="343199" />
   <ProductDependencies>
     <!-- Necessary for source-build. This allows the live version of the package to be used by source-build. -->
     <Dependency Name="System.CodeDom" Version="10.0.15">
@@ -118,21 +118,21 @@
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="12.0.0-beta.26568.1">
+    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="12.0.0-beta.26577.1">
       <Uri>https://github.com/dotnet/arcade</Uri>
-      <Sha>9f5b80b49da9b9d6b044e3b107ad678f1c8d0e77</Sha>
+      <Sha>a41280025cf493207b2c676e03ff5e4f1ce17683</Sha>
     </Dependency>
     <Dependency Name="NuGet.Build.Tasks" Version="8.0.0-rc.126">
       <Uri>https://github.com/nuget/nuget.client</Uri>
       <Sha>3dca69bf4ad1f03fa4738e0f3e99506c24135340</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.Net.Compilers.Toolset" Version="5.14.0-1.26565.1">
+    <Dependency Name="Microsoft.Net.Compilers.Toolset" Version="5.15.0-1.26579.5">
       <Uri>https://github.com/dotnet/roslyn</Uri>
-      <Sha>13e3b232c98a7c550ff391eed999ddf9df66df16</Sha>
+      <Sha>e164690274becbc5c503382ad1897efc21012bf2</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.XUnitV3Extensions" Version="12.0.0-beta.26568.1">
+    <Dependency Name="Microsoft.DotNet.XUnitV3Extensions" Version="12.0.0-beta.26577.1">
       <Uri>https://github.com/dotnet/arcade</Uri>
-      <Sha>9f5b80b49da9b9d6b044e3b107ad678f1c8d0e77</Sha>
+      <Sha>a41280025cf493207b2c676e03ff5e4f1ce17683</Sha>
     </Dependency>
   </ToolsetDependencies>
 </Dependencies>
