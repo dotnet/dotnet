@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -55,6 +56,31 @@ public class VsTestConsoleWrapperTests
         _mockRequestSender.Setup(rs => rs.WaitForRequestHandlerConnection(It.IsAny<int>())).Returns(true);
         _mockRequestSender.Setup(rs => rs.InitializeCommunication()).Returns(100);
         _mockRequestSender.Setup(rs => rs.InitializeCommunicationAsync(It.IsAny<int>())).Returns(Task.FromResult(100));
+    }
+
+    [TestMethod]
+    public void ConstructorWithDotnetHostShouldBePublic()
+    {
+        var constructor = typeof(VsTestConsoleWrapper).GetConstructor(
+            [typeof(string), typeof(string), typeof(ConsoleParameters)]);
+
+        Assert.IsNotNull(constructor);
+    }
+
+    [TestMethod]
+    public void ProcessManagerShouldUseSpecifiedDotnetHostWithoutChangingPath()
+    {
+        var dotnetExePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "custom dotnet", "dotnet");
+        var originalPath = Environment.GetEnvironmentVariable("PATH");
+        var consoleParameters = new ConsoleParameters();
+        using var processManager = new VsTestConsoleProcessManager(
+            typeof(VsTestConsoleWrapper).Assembly.Location,
+            dotnetExePath);
+
+        var exception = Assert.ThrowsExactly<FileNotFoundException>(() => processManager.StartProcess(consoleParameters));
+
+        Assert.AreEqual(dotnetExePath, exception.FileName);
+        Assert.AreEqual(originalPath, Environment.GetEnvironmentVariable("PATH"));
     }
 
     [TestMethod]

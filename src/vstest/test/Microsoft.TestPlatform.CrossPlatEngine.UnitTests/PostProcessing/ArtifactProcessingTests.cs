@@ -451,7 +451,8 @@ public class ArtifactProcessingTests
 
         Assert.IsNotNull(warning);
         Assert.Contains("was not found", warning);
-        Assert.Contains("Microsoft.NET.Test.Sdk", warning);
+        Assert.Contains("outdated .NET SDK", warning);
+        Assert.Contains("VSTestConsolePath", warning);
         Assert.DoesNotContain("was set but ignored", warning);
     }
 

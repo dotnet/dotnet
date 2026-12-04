@@ -1,8 +1,8 @@
 ---
 description: >
   Iterates on agent-created PRs: addresses review feedback, fixes CI failures,
-  and drives PRs to green. Only acts on PRs registered in cache-memory by the
-  Issue Repro Triage workflow.
+  and drives PRs to green. Only acts on PRs registered in cache-memory, titled
+  with the `[fix]` prefix, or explicitly selected with `/iterate`.
 
 on:
   pull_request_review:

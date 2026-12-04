@@ -25,20 +25,20 @@
       "version": "v4",
       "sha": "ea165f8d65b6e75b540449e92b4886f43607fa02"
     },
-    "github/codeql-action/upload-sarif@v4.39.3": {
+    "github/codeql-action/upload-sarif@v4.39.5": {
       "repo": "github/codeql-action/upload-sarif",
-      "version": "v4.39.3",
-      "sha": "33d7b85da1a04171e211befe2c739303b9a4c066"
+      "version": "v4.39.5",
+      "sha": "915412ff23e8b7659517e607487dbeae018f2934"
     },
-    "github/gh-aw-actions/setup-cli@v1.2.2": {
+    "github/gh-aw-actions/setup-cli@v1.4.0": {
       "repo": "github/gh-aw-actions/setup-cli",
-      "version": "v1.2.2",
-      "sha": "53d0749e19424a918acd82b4d140264ce48f2f14"
+      "version": "v1.4.0",
+      "sha": "b907753c079ddd7d6829a0d8c24e02e818b4b45f"
     },
-    "github/gh-aw-actions/setup@v1.2.2": {
+    "github/gh-aw-actions/setup@v1.4.0": {
       "repo": "github/gh-aw-actions/setup",
-      "version": "v1.2.2",
-      "sha": "53d0749e19424a918acd82b4d140264ce48f2f14"
+      "version": "v1.4.0",
+      "sha": "b907753c079ddd7d6829a0d8c24e02e818b4b45f"
     },
     "super-linter/super-linter@v9.0.0": {
       "repo": "super-linter/super-linter",
