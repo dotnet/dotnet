@@ -660,7 +660,17 @@ sealed class ResourceMonitor
                 }
             }
 
-            _summary.AddProcess(group, p.Name, cpu);
+            // Only the process's own CPU time: the CPU time of children it reaped can't be attributed to a process name.
+            double ownCpu = Math.Max(0, p.CpuSeconds - (previous?.CpuSeconds ?? 0));
+
+            // "_other" can include build processes that outlived their repository's process; keep them out of the
+            // lists of processes outside of the build.
+            bool listed = group != OtherGroup || membership is not { InBuild: true };
+            if (listed)
+            {
+                _summary.AddProcess(group, p.Name, ownCpu);
+            }
+
             if (group == CompilerServerGroup && _attributor.IsCompilerServer(p))
             {
                 _summary.AddCompilerServer(key, () => _platform.ReadCommandLine(p), cpu, p.RssBytes, _clock.Elapsed.TotalSeconds);
@@ -674,9 +684,9 @@ sealed class ResourceMonitor
                 g.IoWriteBytes += Math.Max(0, p.IoWriteBytes - (previous is { IoWriteBytes: >= 0 } ? previous.IoWriteBytes : 0) - deduction.IoWrite);
             }
 
-            if (group == OtherGroup && interval > 0 && cpu / interval >= 0.05)
+            if (group == OtherGroup && listed && interval > 0 && ownCpu / interval >= 0.05)
             {
-                others.Add((p.Name, p.Pid, cpu / interval));
+                others.Add((p.Name, p.Pid, ownCpu / interval));
             }
         }
 
@@ -1517,21 +1527,26 @@ abstract class Platform
 
     static readonly string[] s_virtualNetworkPrefixes = ["veth", "docker", "br-", "virbr", "vEthernet", "cni", "flannel"];
 
-    // Whether the interface is a port of another interface whose counters include its traffic, e.g. a bridge, a bond
-    // or an accelerated networking VF on Azure.
-    protected virtual bool HasNetworkMaster(string name) => false;
+    // The interface that the interface is a port of, if any, e.g. a bridge, a bond or the synthetic interface of an
+    // accelerated networking VF on Azure. The master's counters include the port's traffic.
+    protected virtual string? NetworkMaster(string name) => null;
 
     public void ReadNetwork(Metrics m, double interval)
     {
+        // Skip virtual interfaces that forward traffic which is also counted on a physical interface.
+        List<NetworkInterface> included = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(nic => nic.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) &&
+                nic.OperationalStatus == OperationalStatus.Up &&
+                !s_virtualNetworkPrefixes.Any(p => nic.Name.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        var names = new HashSet<string>(included.Select(nic => nic.Name), StringComparer.Ordinal);
+
         double rx = 0, tx = 0;
         bool any = false;
-        foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
+        foreach (NetworkInterface nic in included)
         {
-            // Skip virtual interfaces that forward traffic which is also counted on a physical interface.
-            if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel ||
-                nic.OperationalStatus != OperationalStatus.Up ||
-                s_virtualNetworkPrefixes.Any(p => nic.Name.StartsWith(p, StringComparison.OrdinalIgnoreCase)) ||
-                ResourceMonitor.Safe(() => HasNetworkMaster(nic.Name), false))
+            // Skip a port only if its master is counted, e.g. not a port of an excluded "br-" bridge.
+            if (ResourceMonitor.Safe(() => NetworkMaster(nic.Name), null) is string master && names.Contains(master))
             {
                 continue;
             }
@@ -1850,34 +1865,62 @@ sealed class LinuxPlatform : Platform
         }
     }
 
+    // The tightest CPU quota of the build's cgroup and its ancestors, which limit it too.
     public override double? CpuLimitCores
     {
         get
         {
-            // "<quota> <period>" or "max <period>"; see the cgroup v2 documentation.
-            string path = (_cgroupDirectory ?? "/sys/fs/cgroup/") + "cpu.max";
-            string[] f = File.Exists(path) ? File.ReadAllText(path).Split(' ', StringSplitOptions.RemoveEmptyEntries) : [];
-            if (f.Length == 2)
+            // "<quota> <period>" or "max <period>"; see the cgroup v2 documentation. Every cgroup v2 directory has a
+            // cgroup.controllers file, which stops the walk at the mount point.
+            var (v2Found, v2Cores) = TightestCpuQuota(_cgroupDirectory ?? "/sys/fs/cgroup/", "cgroup.controllers", dir =>
             {
-                return f[0] != "max" && ParseLong(f[1]) > 0 ? (double)ParseLong(f[0]) / ParseLong(f[1]) : null;
+                string path = dir + "cpu.max";
+                string[] f = File.Exists(path) ? File.ReadAllText(path).Split(' ', StringSplitOptions.RemoveEmptyEntries) : [];
+                return f.Length == 2 ? (true, f[0] != "max" && ParseLong(f[1]) > 0 ? (double)ParseLong(f[0]) / ParseLong(f[1]) : null) : (false, null);
+            });
+            if (v2Found)
+            {
+                return v2Cores;
             }
 
             // cgroup v1: a quota of -1 means no limit.
-            string v1 = _cgroupV1CpuDirectory ?? "/sys/fs/cgroup/cpu/";
-            if (File.Exists(v1 + "cpu.cfs_quota_us") && File.Exists(v1 + "cpu.cfs_period_us"))
+            return TightestCpuQuota(_cgroupV1CpuDirectory ?? "/sys/fs/cgroup/cpu/", "cpu.cfs_quota_us", dir =>
             {
-                long quota = ParseLong(File.ReadAllText(v1 + "cpu.cfs_quota_us").Trim());
-                long period = ParseLong(File.ReadAllText(v1 + "cpu.cfs_period_us").Trim());
-                return quota > 0 && period > 0 ? (double)quota / period : null;
-            }
+                if (!File.Exists(dir + "cpu.cfs_period_us"))
+                {
+                    return (false, null);
+                }
 
-            return null;
+                long quota = ParseLong(File.ReadAllText(dir + "cpu.cfs_quota_us").Trim());
+                long period = ParseLong(File.ReadAllText(dir + "cpu.cfs_period_us").Trim());
+                return (true, quota > 0 && period > 0 ? (double)quota / period : null);
+            }).Cores;
         }
+    }
+
+    // Walks from the directory up to the root of the cgroup hierarchy (while the marker file exists). Returns whether
+    // any quota file was found and the smallest limit.
+    static (bool Found, double? Cores) TightestCpuQuota(string directory, string marker, Func<string, (bool Found, double? Cores)> read)
+    {
+        bool found = false;
+        double? tightest = null;
+        for (string? d = directory.TrimEnd('/'); !string.IsNullOrEmpty(d) && File.Exists(d + "/" + marker); d = Path.GetDirectoryName(d))
+        {
+            (bool f, double? cores) = read(d + "/");
+            found |= f;
+            if (cores is double c && (tightest is null || c < tightest))
+            {
+                tightest = c;
+            }
+        }
+
+        return (found, tightest);
     }
 
     public override bool? IsContainer => File.Exists("/.dockerenv") || File.Exists("/run/.containerenv");
 
-    protected override bool HasNetworkMaster(string name) => Path.Exists("/sys/class/net/" + name + "/master");
+    protected override string? NetworkMaster(string name) =>
+        new DirectoryInfo("/sys/class/net/" + name + "/master").LinkTarget is string target ? Path.GetFileName(target) : null;
 
     static void ReadLoadAverage(Metrics m)
     {
