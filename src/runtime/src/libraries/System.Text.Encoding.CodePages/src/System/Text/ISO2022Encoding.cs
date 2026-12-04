@@ -1695,9 +1695,15 @@ namespace System.Text
 
             // Characters would be # of characters + 1 in case high surrogate is ? * max fallback
             long byteCount = (long)charCount + 1;
+            int maxCharCount = EncoderFallback.MaxCharCount;
 
-            if (EncoderFallback.MaxCharCount > 1)
-                byteCount *= EncoderFallback.MaxCharCount;
+            if (maxCharCount > 1)
+            {
+                if (byteCount > int.MaxValue / maxCharCount)
+                    throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
+
+                byteCount *= maxCharCount;
+            }
 
             // Start with just generic DBCS values (sort of).
             int perChar = 2;
@@ -1731,15 +1737,17 @@ namespace System.Text
                     break;
             }
 
-            // Return our surrogate and End plus perChar for each char.
-            byteCount *= perChar;
-            byteCount += extraStart + extraEnd;
+            int extraTotal = extraStart + extraEnd;
 
-            if (byteCount > 0x7fffffff)
+            // Return our surrogate and End plus perChar for each char.
+            if (byteCount > (int.MaxValue - extraTotal) / perChar)
                 throw new ArgumentOutOfRangeException(nameof(charCount), SR.ArgumentOutOfRange_GetByteCountOverflow);
+
+            byteCount = byteCount * perChar + extraTotal;
 
             return (int)byteCount;
         }
+
 
         public override int GetMaxCharCount(int byteCount)
         {
