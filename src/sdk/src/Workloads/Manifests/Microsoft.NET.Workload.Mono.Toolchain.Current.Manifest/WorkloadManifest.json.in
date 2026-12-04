@@ -117,8 +117,7 @@
     },
     "microsoft-net-runtime-mono-tooling": {
       "abstract": true,
-      "description": "Shared native build tooling",
-      "packs": []
+      "description": "Shared native build tooling"
     }
   },
   "packs": {
