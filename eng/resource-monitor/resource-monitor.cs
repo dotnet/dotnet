@@ -97,8 +97,9 @@ sealed class ResourceMonitor
     Dictionary<(int Pid, long Start), ProcState>? _previousProcesses;
     Dictionary<(int Pid, long Start), (double Cpu, long IoRead, long IoWrite)>? _carriedDeductions;
     List<(int Pid, double Cores, long RssBytes)> _compilerServers = new();
-    // Build processes whose CPU time is included in a different repository group's job (e.g. compiler servers).
-    Dictionary<(int Pid, long Start), string> _foreignJobGroups = new();
+    // The job objects of build processes (Windows), e.g. a compiler server whose CPU time is included in the job of the
+    // repository that started it.
+    Dictionary<(int Pid, long Start), JobMembership> _jobMemberships = new();
     Dictionary<string, double> _foreignJobCpu = new(StringComparer.Ordinal);
 
     public ResourceMonitor(Options options)
@@ -368,7 +369,7 @@ sealed class ResourceMonitor
         // samples, which per-process sampling can't see.
         if (groups is not null && machine.Get("build_cpu_cores") is double buildCores)
         {
-            double buildAttributedCores = groups.Where(g => g.Key != OtherGroup).Sum(g => g.Value.EffectiveCpuSeconds) / interval;
+            double buildAttributedCores = groups.Sum(g => g.Value.BuildCpuSeconds(g.Key == OtherGroup)) / interval;
             machine.Add("build_unattributed_cpu_cores", Math.Max(0, buildCores - buildAttributedCores));
         }
 
@@ -478,12 +479,19 @@ sealed class ResourceMonitor
 
         foreach ((string name, (double cpu, int starts)) in jobs)
         {
+            double jobCpu = Math.Max(0, cpu - _foreignJobCpu.GetValueOrDefault(name));
             if (!groups.TryGetValue(name, out GroupSample? g))
             {
+                // A repository that has finished keeps its job; don't report it as active.
+                if (jobCpu <= 0 && starts == 0)
+                {
+                    continue;
+                }
+
                 groups[name] = g = new GroupSample();
             }
 
-            g.JobCpuSeconds = Math.Max(0, cpu - _foreignJobCpu.GetValueOrDefault(name));
+            g.JobCpuSeconds = jobCpu;
             g.JobProcessStarts = starts;
         }
     }
@@ -547,7 +555,7 @@ sealed class ResourceMonitor
         var others = new List<(string Name, int Pid, double Cores)>();
         var next = new Dictionary<(int Pid, long Start), ProcState>(processes.Count);
         var nextCarried = new Dictionary<(int Pid, long Start), (double Cpu, long IoRead, long IoWrite)>();
-        var nextForeignJobGroups = new Dictionary<(int Pid, long Start), string>();
+        var nextJobMemberships = new Dictionary<(int Pid, long Start), JobMembership>();
         _foreignJobCpu = new Dictionary<string, double>(StringComparer.Ordinal);
         bool primed = _previousProcesses is not null;
         _attributor.BeginSample(byPid);
@@ -564,24 +572,24 @@ sealed class ResourceMonitor
                 _platform.ReadIo(p);
             }
 
-            string? jobGroup = null;
+            JobMembership? membership = null;
             if (previous is null && group is not null && group != OtherGroup)
             {
-                jobGroup = Safe(() => _platform.TrackGroupProcess(p, IsRepositoryGroup(group) ? group : null), null);
+                membership = Safe(() => _platform.TrackGroupProcess(p, IsRepositoryGroup(group) ? group : null), null);
             }
-            else
+            else if (_jobMemberships.TryGetValue(key, out JobMembership known))
             {
-                _foreignJobGroups.TryGetValue(key, out jobGroup);
+                membership = known;
             }
 
-            if (jobGroup is not null && jobGroup != group)
+            // Keep every known membership, also when it matches the current group: the process can be reclassified
+            // later (e.g. to "_other" when its repository's build process exited) and still be in the repository's job.
+            if (membership is JobMembership m)
             {
-                nextForeignJobGroups[key] = jobGroup;
+                nextJobMemberships[key] = m;
             }
-            else
-            {
-                jobGroup = null;
-            }
+
+            string? jobGroup = membership?.Group is string mg && mg != group ? mg : null;
 
             // A child can exit and be reaped after its parent's counters were read, so the parent's counters may not
             // include it yet. Carry the unused part of the deduction over to the next sample (once).
@@ -638,6 +646,18 @@ sealed class ResourceMonitor
                 _foreignJobCpu[jobGroup] = _foreignJobCpu.GetValueOrDefault(jobGroup) + cpu;
             }
 
+            if (membership is JobMembership jm)
+            {
+                if (jm.InBuild)
+                {
+                    g.InBuildCpuSeconds += cpu;
+                }
+                else
+                {
+                    g.OutsideBuildCpuSeconds += cpu;
+                }
+            }
+
             _summary.AddProcess(group, p.Name, cpu);
             if (group == CompilerServerGroup && _attributor.IsCompilerServer(p))
             {
@@ -660,7 +680,7 @@ sealed class ResourceMonitor
 
         _previousProcesses = next;
         _carriedDeductions = nextCarried;
-        _foreignJobGroups = nextForeignJobGroups;
+        _jobMemberships = nextJobMemberships;
         _attributor.EndSample(next.Keys);
         topOther = others.OrderByDescending(o => o.Cores).Take(5).ToList();
         return primed ? groups : null;
@@ -759,9 +779,32 @@ sealed class GroupSample
     // From the repository's job object (Windows), which includes processes that exited between two samples.
     public double JobCpuSeconds = double.NaN;
     public int JobProcessStarts;
+    // The sampled CPU time of processes that are known to be inside or outside of the build's job object (Windows).
+    public double InBuildCpuSeconds;
+    public double OutsideBuildCpuSeconds;
 
     public double EffectiveCpuSeconds => double.IsNaN(JobCpuSeconds) ? CpuSeconds : Math.Max(CpuSeconds, JobCpuSeconds);
+
+    // The part of the group's CPU time that is included in the build's job accounting. Processes whose membership is
+    // unknown are assumed to be part of the build, except in the "_other" group.
+    public double BuildCpuSeconds(bool isOther)
+    {
+        if (isOther)
+        {
+            return InBuildCpuSeconds;
+        }
+
+        double inBuild = Math.Max(0, CpuSeconds - OutsideBuildCpuSeconds);
+        return double.IsNaN(JobCpuSeconds) ? inBuild : Math.Max(inBuild, JobCpuSeconds);
+    }
+
+    // The sampled CPU time of processes outside of the build's job accounting.
+    public double NonBuildCpuSeconds(bool isOther) => isOther ? Math.Max(0, CpuSeconds - InBuildCpuSeconds) : OutsideBuildCpuSeconds;
 }
+
+// The job objects (Windows) that include a process: whether it is part of the build and the repository group whose job
+// accounting includes it, if any.
+readonly record struct JobMembership(bool InBuild, string? Group);
 
 sealed class Metrics
 {
@@ -1089,7 +1132,7 @@ sealed class Summary
         // Busy CPU that is neither the build's (job accounting) nor that of a sampled process outside of the build.
         if (m.Get("build_cpu_cores") is double buildCores && m.Get("cpu_busy_pct") is double busyPct)
         {
-            double otherSampled = groups.TryGetValue("_other", out GroupSample? other) ? other.CpuSeconds : 0;
+            double otherSampled = groups.Sum(g => g.Value.NonBuildCpuSeconds(g.Key == "_other"));
             _otherUnattributedCpu += Math.Max(0, (busyPct / 100 * _cpuCount - buildCores) * interval - otherSampled);
         }
 
@@ -1461,9 +1504,10 @@ abstract class Platform
     public virtual void ReadBuild(Metrics m, double interval) { }
 
     // Called once for each new build process. Starts tracking the total resource usage of the process and of the
-    // processes it starts under the repository group, if there is one. Returns the repository group whose usage
-    // includes the process, which can differ from its own group (e.g. a compiler server started by a repository).
-    public virtual string? TrackGroupProcess(ProcInfo p, string? repositoryGroup) => null;
+    // processes it starts under the repository group, if there is one. Returns whether the process is part of the
+    // build's job and the repository group whose usage includes the process, which can differ from its own group (e.g.
+    // a compiler server started by a repository), or null if unknown.
+    public virtual JobMembership? TrackGroupProcess(ProcInfo p, string? repositoryGroup) => null;
 
     // The CPU time and process starts of each tracked repository group since the last call, including processes that
     // started and exited between two samples.
@@ -1657,6 +1701,56 @@ sealed class LinuxPlatform : Platform
         return "/sys/fs/cgroup/";
     }
 
+    // The cgroup v1 directory of the build's "cpu" controller, e.g. when a systemd service runs in a nested cgroup.
+    readonly string? _cgroupV1CpuDirectory = ResourceMonitor.Safe<string?>(ResolveCgroupV1CpuDirectory, null);
+
+    static string? ResolveCgroupV1CpuDirectory()
+    {
+        // <id>:<controllers>:<path>; see cgroups(7).
+        string? path = null;
+        foreach (string line in File.ReadLines("/proc/self/cgroup"))
+        {
+            string[] f = line.Split(':', 3);
+            if (f.Length == 3 && f[1].Split(',').Contains("cpu"))
+            {
+                path = f[2].TrimEnd('/');
+                break;
+            }
+        }
+
+        string? fallback = null;
+        foreach (string line in File.ReadLines("/proc/self/mountinfo"))
+        {
+            int separator = line.IndexOf(" - ", StringComparison.Ordinal);
+            if (separator < 0)
+            {
+                continue;
+            }
+
+            string[] s = line[(separator + 3)..].Split(' ');
+            string[] f = line[..separator].Split(' ');
+            if (s.Length < 3 || s[0] != "cgroup" || !s[2].Split(',').Contains("cpu") || f.Length < 5)
+            {
+                continue;
+            }
+
+            string mountRoot = f[3].TrimEnd('/');
+            string mountPoint = f[4].TrimEnd('/');
+            if (path is not null && (mountRoot.Length == 0 || path == mountRoot || path.StartsWith(mountRoot + "/", StringComparison.Ordinal)))
+            {
+                string candidate = mountPoint + path[mountRoot.Length..] + "/";
+                if (File.Exists(candidate + "cpu.cfs_quota_us"))
+                {
+                    return candidate;
+                }
+            }
+
+            fallback ??= mountPoint + "/";
+        }
+
+        return fallback;
+    }
+
     public LinuxPlatform()
     {
         Try(() => _cpuCount = File.ReadLines("/proc/stat").Count(l => l.StartsWith("cpu", StringComparison.Ordinal) && char.IsDigit(l, 3)));
@@ -1762,7 +1856,7 @@ sealed class LinuxPlatform : Platform
             }
 
             // cgroup v1: a quota of -1 means no limit.
-            const string v1 = "/sys/fs/cgroup/cpu/";
+            string v1 = _cgroupV1CpuDirectory ?? "/sys/fs/cgroup/cpu/";
             if (File.Exists(v1 + "cpu.cfs_quota_us") && File.Exists(v1 + "cpu.cfs_period_us"))
             {
                 long quota = ParseLong(File.ReadAllText(v1 + "cpu.cfs_quota_us").Trim());
@@ -2744,7 +2838,7 @@ sealed partial class WindowsPlatform : Platform
     // Each repository gets a job object nested in the build's job. Processes are added when they are first seen, and
     // the processes they start are added automatically, so the job's CPU time includes those that exit between two
     // samples. A process that is already in a repository's job stays there.
-    public override string? TrackGroupProcess(ProcInfo p, string? repositoryGroup)
+    public override JobMembership? TrackGroupProcess(ProcInfo p, string? repositoryGroup)
     {
         if (_job == 0)
         {
@@ -2760,22 +2854,27 @@ sealed partial class WindowsPlatform : Platform
 
         try
         {
-            if (!IsProcessInJob(process, _job, out bool inBuild) || !inBuild)
+            if (!IsProcessInJob(process, _job, out bool inBuild))
             {
                 return null;
+            }
+
+            if (!inBuild)
+            {
+                return new JobMembership(false, null);
             }
 
             foreach ((string group, GroupJob job) in _groupJobs)
             {
                 if (IsProcessInJob(process, job.Handle, out bool inGroup) && inGroup)
                 {
-                    return group;
+                    return new JobMembership(true, group);
                 }
             }
 
             if (repositoryGroup is null)
             {
-                return null;
+                return new JobMembership(true, null);
             }
 
             if (!_groupJobs.TryGetValue(repositoryGroup, out GroupJob? groupJob))
@@ -2783,13 +2882,13 @@ sealed partial class WindowsPlatform : Platform
                 nint handle = CreateJob();
                 if (handle == 0)
                 {
-                    return null;
+                    return new JobMembership(true, null);
                 }
 
                 _groupJobs[repositoryGroup] = groupJob = new GroupJob { Handle = handle };
             }
 
-            return AssignProcessToJobObject(groupJob.Handle, process) ? repositoryGroup : null;
+            return new JobMembership(true, AssignProcessToJobObject(groupJob.Handle, process) ? repositoryGroup : null);
         }
         finally
         {
