@@ -650,6 +650,11 @@ sealed class ResourceMonitor
 
             if (membership is JobMembership jm)
             {
+                if (jm.Group != group)
+                {
+                    g.OutsideJobCpuSeconds += cpu;
+                }
+
                 if (jm.InBuild)
                 {
                     g.InBuildCpuSeconds += cpu;
@@ -794,8 +799,13 @@ sealed class GroupSample
     // The sampled CPU time of processes that are known to be inside or outside of the build's job object (Windows).
     public double InBuildCpuSeconds;
     public double OutsideBuildCpuSeconds;
+    // The sampled CPU time of the group's processes that are known not to be in the group's own job (Windows), e.g.
+    // processes outside of the build, in another repository's job or that couldn't be added to the job. The job's CPU
+    // time doesn't include them, so it is added to the job's. Processes whose membership is unknown are assumed to be
+    // in the job.
+    public double OutsideJobCpuSeconds;
 
-    public double EffectiveCpuSeconds => double.IsNaN(JobCpuSeconds) ? CpuSeconds : Math.Max(CpuSeconds, JobCpuSeconds);
+    public double EffectiveCpuSeconds => double.IsNaN(JobCpuSeconds) ? CpuSeconds : Math.Max(CpuSeconds, JobCpuSeconds + OutsideJobCpuSeconds);
 
     // The part of the group's CPU time that is included in the build's job accounting. Processes whose membership is
     // unknown are assumed to be part of the build, except in the "_other" group.
@@ -806,8 +816,9 @@ sealed class GroupSample
             return InBuildCpuSeconds;
         }
 
+        // Processes outside of the build are also outside of the group's job.
         double inBuild = Math.Max(0, CpuSeconds - OutsideBuildCpuSeconds);
-        return double.IsNaN(JobCpuSeconds) ? inBuild : Math.Max(inBuild, JobCpuSeconds);
+        return double.IsNaN(JobCpuSeconds) ? inBuild : Math.Max(inBuild, JobCpuSeconds + Math.Max(0, OutsideJobCpuSeconds - OutsideBuildCpuSeconds));
     }
 
     // The sampled CPU time of processes outside of the build's job accounting.
@@ -2780,9 +2791,70 @@ sealed partial class WindowsPlatform : Platform
     // added to it automatically. Nesting the job in the build's existing job (e.g. the CI agent's) needs Windows 8.
     public override void TrackBuild(int buildPid, int[] excludedPids)
     {
-        if (IntPtr.Size != 8 || !QuerySystemProcessInformation())
+        if (IntPtr.Size != 8 || excludedPids.Contains(buildPid))
         {
             return;
+        }
+
+        nint job = CreateJob();
+        if (job == 0)
+        {
+            return;
+        }
+
+        // A member can start a child after the snapshot but before it is assigned to the job, so the child doesn't
+        // inherit the job. Take another snapshot after each pass until all members are assigned; children started
+        // after their parent was assigned are in the job already.
+        bool tracked = false;
+        var seen = new HashSet<(int Pid, long CreateTime)>();
+        for (int pass = 0; pass < 5; pass++)
+        {
+            List<(int Pid, long CreateTime)>? members = SnapshotBuildTree(buildPid, excludedPids);
+            if (members is null || members.Count == 0)
+            {
+                break;
+            }
+
+            bool added = false;
+            foreach ((int pid, long createTime) in members)
+            {
+                if (!seen.Add((pid, createTime)))
+                {
+                    continue;
+                }
+
+                added = true;
+                nint process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid);
+                if (process != 0)
+                {
+                    bool inJob = IsProcessInJob(process, job, out bool result) && result;
+                    tracked |= (inJob || AssignProcessToJobObject(job, process)) && pid == buildPid;
+                    CloseHandle(process);
+                }
+            }
+
+            if (!added)
+            {
+                break;
+            }
+        }
+
+        if (tracked)
+        {
+            _job = job;
+        }
+        else
+        {
+            CloseHandle(job);
+        }
+    }
+
+    // The build process and its descendants that are running, parents first.
+    List<(int Pid, long CreateTime)>? SnapshotBuildTree(int buildPid, int[] excludedPids)
+    {
+        if (!QuerySystemProcessInformation())
+        {
+            return null;
         }
 
         var processes = new List<(int Pid, int PPid, long CreateTime)>();
@@ -2799,18 +2871,19 @@ sealed partial class WindowsPlatform : Platform
             offset += next;
         }
 
-        // The build process and its descendants that are already running. A parent must be older than its child,
-        // otherwise the parent PID was reused.
+        // A parent must be older than its child, otherwise the parent PID was reused.
         var createTimes = new Dictionary<int, long>();
         foreach ((int pid, _, long createTime) in processes)
         {
             createTimes[pid] = createTime;
         }
 
-        var members = new HashSet<int>();
-        if (createTimes.ContainsKey(buildPid) && !excludedPids.Contains(buildPid))
+        var members = new List<(int Pid, long CreateTime)>();
+        var memberPids = new HashSet<int>();
+        if (createTimes.TryGetValue(buildPid, out long buildCreateTime))
         {
-            members.Add(buildPid);
+            members.Add((buildPid, buildCreateTime));
+            memberPids.Add(buildPid);
         }
 
         for (bool added = members.Count > 0; added; )
@@ -2818,44 +2891,16 @@ sealed partial class WindowsPlatform : Platform
             added = false;
             foreach ((int pid, int ppid, long createTime) in processes)
             {
-                if (!members.Contains(pid) && members.Contains(ppid) && !excludedPids.Contains(pid) && createTimes[ppid] <= createTime)
+                if (!memberPids.Contains(pid) && memberPids.Contains(ppid) && !excludedPids.Contains(pid) && createTimes[ppid] <= createTime)
                 {
-                    members.Add(pid);
+                    members.Add((pid, createTime));
+                    memberPids.Add(pid);
                     added = true;
                 }
             }
         }
 
-        if (members.Count == 0)
-        {
-            return;
-        }
-
-        nint job = CreateJob();
-        if (job == 0)
-        {
-            return;
-        }
-
-        bool tracked = false;
-        foreach (int pid in members)
-        {
-            nint process = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid);
-            if (process != 0)
-            {
-                tracked |= AssignProcessToJobObject(job, process) && pid == buildPid;
-                CloseHandle(process);
-            }
-        }
-
-        if (tracked)
-        {
-            _job = job;
-        }
-        else
-        {
-            CloseHandle(job);
-        }
+        return members;
     }
 
     public override void ReadBuild(Metrics m, double interval)
