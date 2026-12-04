@@ -24,6 +24,21 @@ consoleWrapper.DiscoverTests(testAssemblies, settings, discoveryHandler);
 consoleWrapper.RunTests(testAssemblies, settings, executionHandler);
 ```
 
+To launch `vstest.console.dll` with a particular .NET installation, specify its
+`dotnet` executable when creating the wrapper:
+
+```csharp
+var consoleWrapper = new VsTestConsoleWrapper(
+    vstestConsolePath,
+    dotnetExePath: "<full path to dotnet or dotnet.exe>",
+    consoleParameters: new ConsoleParameters());
+```
+
+The host selection applies only to this wrapper; it does not modify the
+process-wide `PATH`. The existing constructors continue to resolve the host
+automatically, as does an empty `dotnetExePath`. When launching
+`vstest.console.exe`, the runner is started directly and `dotnetExePath` is ignored.
+
 ## Links
 
 - [Visual Studio Test Platform Documentation](https://github.com/microsoft/vstest)

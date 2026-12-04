@@ -196,24 +196,27 @@ steps:
   # On `workflow_dispatch` runs, `github.sha` is the SHA of the dispatched ref
   # (usually the default branch), NOT the PR head. Look up the real PR head
   # SHA via the API so permalinks and inline comment placement match the PR.
-  - name: Resolve PR head SHA (workflow_dispatch only)
+  # The PR number is also taken from the API response, so the free-form
+  # `pr-number` input never reaches `GITHUB_ENV` in the next step.
+  - name: Resolve PR (workflow_dispatch only)
     if: github.event_name == 'workflow_dispatch' && inputs.pr-number != ''
-    id: resolve-pr-sha
+    id: resolve-pr
     env:
       GH_TOKEN: ${{ github.token }}
       GH_AW_GITHUB_REPOSITORY: ${{ github.repository }}
       GH_AW_INPUTS_PR_NUMBER: ${{ inputs.pr-number }}
     run: |
-      SHA=$(gh api "repos/${GH_AW_GITHUB_REPOSITORY}/pulls/${GH_AW_INPUTS_PR_NUMBER}" --jq .head.sha)
-      echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+      PR=$(gh api "repos/${GH_AW_GITHUB_REPOSITORY}/pulls/${GH_AW_INPUTS_PR_NUMBER}" --jq '"\(.number) \(.head.sha)"')
+      echo "number=${PR% *}" >> "$GITHUB_OUTPUT"
+      echo "sha=${PR#* }" >> "$GITHUB_OUTPUT"
 
   - name: Export agent context
     env:
       GH_AW_BUILD_OUTCOME_VALUE: ${{ needs.build.outputs.outcome }}
       GH_AW_BINLOG_FOUND_VALUE: ${{ needs.build.outputs.binlog-found }}
       GH_AW_BINLOG_REL_VALUE: ${{ needs.build.outputs.binlog-relative-path }}
-      GH_AW_PR_NUMBER_VALUE: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr-number }}
-      GH_AW_PR_HEAD_SHA_VALUE: ${{ steps.resolve-pr-sha.outputs.sha || github.event.pull_request.head.sha || github.sha }}
+      GH_AW_PR_NUMBER_VALUE: ${{ github.event.pull_request.number || github.event.issue.number || steps.resolve-pr.outputs.number }}
+      GH_AW_PR_HEAD_SHA_VALUE: ${{ steps.resolve-pr.outputs.sha || github.event.pull_request.head.sha || github.sha }}
       GH_AW_GITHUB_WORKSPACE: ${{ github.workspace }}
     run: |
       # The binlog itself is mounted into the binlog-mcp container at

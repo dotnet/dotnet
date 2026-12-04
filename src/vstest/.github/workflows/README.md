@@ -21,7 +21,7 @@ imported through the `imports:` frontmatter field.
 
 ```bash
 # Install the gh-aw CLI extension (once per machine)
-gh extension install github/gh-aw --pin v1.2.2
+gh extension install github/gh-aw --pin v1.4.0
 
 # Compile a single workflow after editing its .md source. Strict mode is the
 # default — keep it that way. NEVER set `strict: false` in frontmatter.
@@ -38,10 +38,13 @@ gh aw logs <workflow-id>
 gh aw audit <run-id>
 ```
 
-Use gh-aw v1.2.2 to match the compiler recorded in the generated workflows.
+Use gh-aw v1.4.0 to match the compiler recorded in the generated workflows.
 When updating gh-aw actions, use the matching compiler, update
 `.github/aw/actions-lock.json`, and recompile all workflows so the generated
 steps and manifests keep the same action versions.
+Compiler-generated steps such as `actions/create-github-app-token` use the pin
+built into that gh-aw version, so a Dependabot bump of them is reverted on
+recompile until gh-aw ships the newer pin.
 
 For deeper guidance — creating, updating, debugging, upgrading, or wrapping MCP servers —
 see the dispatcher [`.github/agents/agentic-workflows.agent.md`](../agents/agentic-workflows.agent.md).
@@ -133,14 +136,14 @@ Set it up once (requires org admin to create/install the App):
    ```
 
    Once `APP_ID`/`APP_PRIVATE_KEY` exist, the compiled locks use
-   [`actions/create-github-app-token@v3.3.0`][app-token] to mint the token; until then the
+   [`actions/create-github-app-token@v3.4.0`][app-token] to mint the token; until then the
    step is skipped and write-backs fall back through the compiler-generated
    `GH_AW_GITHUB_TOKEN || GITHUB_TOKEN` chain.
 
    | Safe-output use | Workflows |
    | --- | --- |
    | PR comments and reviews | `build-failure-analysis`, `build-failure-analysis-command`, `pr-expert-reviewer` |
-   | Issues, pull requests, comments, labels, or branch updates | `code-simplifier`, `daily-file-diet`, `efficiency-improver`, `http-link-checker`, `issue-repro-triage`, `markdown-linter`, `md-link-checker`, `msbuild-quality-review`, `pr-iteration`, `repository-quality-improver` |
+   | Issues, pull requests, comments, labels, or branch updates | `code-simplifier`, `daily-file-diet`, `efficiency-improver`, `http-link-checker`, `markdown-linter`, `md-link-checker`, `msbuild-quality-review`, `pr-iteration`, `repository-quality-improver` |
    | Code-scanning alerts | `malicious-code-scan` |
 
 4. Outputs that create a pull request or push to its branch set
@@ -202,7 +205,6 @@ App above).
 
 | Workflow | Trigger | Description |
 | --- | --- | --- |
-| [`issue-repro-triage.md`](./issue-repro-triage.md) | Every 12h + manual + issues | Reproduces reported issues and opens auto-fix PRs. |
 | [`pr-iteration.md`](./pr-iteration.md) | Same-repository PR review submitted + issue comment + daily + manual | Addresses PR review feedback and pushes fixes to the PR branch. Fork review events are skipped because GitHub does not grant them the required Copilot permission. |
 
 #### Continuous quality improvers (scheduled)
