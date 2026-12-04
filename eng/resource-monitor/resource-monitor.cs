@@ -19,6 +19,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -95,6 +96,7 @@ sealed class ResourceMonitor
     long _parentStartKey = -1;
     Dictionary<(int Pid, long Start), ProcState>? _previousProcesses;
     Dictionary<(int Pid, long Start), (double Cpu, long IoRead, long IoWrite)>? _carriedDeductions;
+    List<(int Pid, double Cores, long RssBytes)> _compilerServers = new();
 
     public ResourceMonitor(Options options)
     {
@@ -114,6 +116,10 @@ sealed class ResourceMonitor
         {
             RegisterSignals(registrations);
             OpenParent();
+            if (_parent is not null)
+            {
+                try { _platform.TrackBuild(_options.ParentPid, [_selfPid, _launcherPid]); } catch { }
+            }
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_options.Output))!);
             using var output = new FileStream(_options.Output, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
@@ -260,7 +266,7 @@ sealed class ResourceMonitor
     void WriteStartRecord(Utf8JsonWriter w)
     {
         w.WriteString("type", "start");
-        w.WriteNumber("version", 1);
+        w.WriteNumber("version", 2);
         w.WriteString("ts", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
         if (_options.Label is not null)
         {
@@ -269,8 +275,45 @@ sealed class ResourceMonitor
 
         w.WriteString("os", RuntimeInformation.OSDescription);
         w.WriteString("arch", RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant());
+        w.WriteString("process_arch", RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant());
         w.WriteString("machine", Safe(() => Environment.MachineName, ""));
         w.WriteNumber("cpu_count", _platform.CpuCount);
+        if (Safe(() => _platform.CpuModel, null) is string cpuModel)
+        {
+            w.WriteString("cpu_model", cpuModel);
+        }
+
+        if (Safe<double?>(() => _platform.CpuLimitCores, null) is double cpuLimit)
+        {
+            WriteNumber(w, "cpu_limit_cores", cpuLimit);
+        }
+
+        if (Safe<bool?>(() => _platform.IsContainer, null) is bool container)
+        {
+            w.WriteBoolean("container", container);
+        }
+
+        if (_diskFreePath is not null && Safe(() => new DriveInfo(_diskFreePath).DriveFormat, null) is string filesystem)
+        {
+            w.WriteString("filesystem", filesystem);
+        }
+
+        // Identifies the CI agent image, so that changes in build time can be correlated with image updates.
+        var agent = new[] { "ImageOS", "ImageVersion", "AGENT_NAME", "AGENT_MACHINENAME", "AGENT_OS", "AGENT_OSARCHITECTURE" }
+            .Select(name => (Name: name, Value: Environment.GetEnvironmentVariable(name)))
+            .Where(v => !string.IsNullOrEmpty(v.Value))
+            .ToList();
+        if (agent.Count > 0)
+        {
+            w.WriteStartObject("agent");
+            foreach ((string name, string? value) in agent)
+            {
+                w.WriteString(name, value);
+            }
+
+            w.WriteEndObject();
+        }
+
         w.WriteNumber("interval_s", _options.IntervalSeconds);
         if (_options.RepoRoot is not null)
         {
@@ -300,6 +343,8 @@ sealed class ResourceMonitor
 
         try { groups = SampleProcesses(interval, machine, out topOther); } catch { }
         try { _platform.ReadMachine(machine, disks, interval); } catch { }
+        try { _platform.ReadBuild(machine, interval); } catch { }
+        try { _platform.ReadNetwork(machine, interval); } catch { }
 
         if (w is null)
         {
@@ -313,6 +358,14 @@ sealed class ResourceMonitor
         if (groups is not null && machine.Get("cpu_busy_pct") is double busy)
         {
             machine.Add("unaccounted_cpu_cores", Math.Max(0, busy / 100 * _platform.CpuCount - attributedCores));
+        }
+
+        // The build's CPU time (Windows job accounting) includes processes that started and exited between two
+        // samples, which per-process sampling can't see.
+        if (groups is not null && machine.Get("build_cpu_cores") is double buildCores)
+        {
+            double buildAttributedCores = groups.Where(g => g.Key != OtherGroup).Sum(g => g.Value.CpuSeconds) / interval;
+            machine.Add("build_unattributed_cpu_cores", Math.Max(0, buildCores - buildAttributedCores));
         }
 
         _summary.Add(interval, machine, disks, groups);
@@ -352,6 +405,11 @@ sealed class ResourceMonitor
                 WriteNumber(w, "cpu_cores", g.CpuSeconds / interval);
                 w.WriteNumber("rss_bytes", g.RssBytes);
                 w.WriteNumber("procs", g.Processes);
+                if (g.NewProcesses > 0)
+                {
+                    w.WriteNumber("new_procs", g.NewProcesses);
+                }
+
                 if (g.HasIo)
                 {
                     WriteNumber(w, "io_read_bytes_per_s", g.IoReadBytes / interval);
@@ -378,11 +436,29 @@ sealed class ResourceMonitor
 
             w.WriteEndArray();
         }
+
+        // Each compiler server instance serves the repositories that use the same compiler (toolset) path. The
+        // summary maps the PIDs to their command lines.
+        if (groups is not null && _compilerServers.Count > 0)
+        {
+            w.WriteStartArray("compiler_servers");
+            foreach ((int pid, double cores, long rss) in _compilerServers)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("pid", pid);
+                WriteNumber(w, "cpu_cores", cores);
+                w.WriteNumber("rss_bytes", rss);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        }
     }
 
     Dictionary<string, GroupSample>? SampleProcesses(double interval, Metrics machine, out List<(string Name, int Pid, double Cores)>? topOther)
     {
         topOther = null;
+        _compilerServers = new();
         List<ProcInfo>? processes = _platform.ReadProcesses(machine, interval);
         if (processes is null)
         {
@@ -498,6 +574,18 @@ sealed class ResourceMonitor
             g.CpuSeconds += cpu;
             g.RssBytes += p.RssBytes;
             g.Processes++;
+            if (previous is null)
+            {
+                g.NewProcesses++;
+            }
+
+            _summary.AddProcess(group, p.Name, cpu);
+            if (group == CompilerServerGroup && _attributor.IsCompilerServer(p))
+            {
+                _summary.AddCompilerServer(key, () => _platform.ReadCommandLine(p), cpu, p.RssBytes, _clock.Elapsed.TotalSeconds);
+                _compilerServers.Add((p.Pid, interval > 0 ? cpu / interval : 0, p.RssBytes));
+            }
+
             if (p.IoReadBytes >= 0 && p.IoWriteBytes >= 0)
             {
                 g.HasIo = true;
@@ -604,6 +692,7 @@ sealed class GroupSample
     public double CpuSeconds;
     public long RssBytes;
     public int Processes;
+    public int NewProcesses;
     public bool HasIo;
     public double IoReadBytes;
     public double IoWriteBytes;
@@ -724,6 +813,9 @@ sealed class Attributor
         return vmr ? "_vmr" : "_other";
     }
 
+    // Whether the process itself is a compiler server, rather than e.g. a child process of one.
+    public bool IsCompilerServer(ProcInfo p) => _own.TryGetValue((p.Pid, p.StartKey), out Own own) && own.Group == "_compiler-server";
+
     Own GetOwn(ProcInfo p)
     {
         // The command line only changes on exec, which also changes the name. The working directory can change at
@@ -819,13 +911,40 @@ sealed class Summary
     double _peakPsiMemFull = double.NaN;
     double _peakPsiIoFull = double.NaN;
     double _minDiskFree = double.NaN;
+    double _peakDiskQueue = double.NaN;
+    double _netRx = double.NaN;
+    double _netTx = double.NaN;
+    double _processStarts = double.NaN;
+    double _buildCpu = double.NaN;
+    double _buildUnattributedCpu = double.NaN;
+    double _buildProcessStarts = double.NaN;
+    double _buildIoRead = double.NaN;
+    double _buildIoWrite = double.NaN;
+    double _peakBuildCommit = double.NaN;
+    double _peakMemCompressed = double.NaN;
+    double _peakMemPressure = double.NaN;
+    double _memPressureSeconds;
+    double _memPressureWarnSeconds;
     readonly Dictionary<string, GroupTotals> _groups = new(StringComparer.Ordinal);
+    readonly Dictionary<string, Dictionary<string, double>> _processCpu = new(StringComparer.Ordinal);
+    readonly Dictionary<(int Pid, long Start), CompilerServer> _compilerServers = new();
+
+    sealed class CompilerServer
+    {
+        public int Pid;
+        public string? CommandLine;
+        public double CpuSeconds;
+        public double PeakRssBytes;
+        public double FirstSeenSeconds;
+        public double LastSeenSeconds;
+    }
 
     sealed class GroupTotals
     {
         public double CpuSeconds;
         public double PeakRssBytes;
         public double ActiveSeconds;
+        public int NewProcesses;
         public double IoReadBytes;
         public double IoWriteBytes;
         public bool HasIo;
@@ -872,6 +991,26 @@ sealed class Summary
         Sum(ref _diskRead, m.Get("disk_read_bytes_per_s") * interval);
         Sum(ref _diskWrite, m.Get("disk_write_bytes_per_s") * interval);
         Sum(ref _unaccountedCpu, m.Get("unaccounted_cpu_cores") * interval);
+        Max(ref _peakDiskQueue, m.Get("disk_avg_queue"));
+        Sum(ref _netRx, m.Get("net_rx_bytes_per_s") * interval);
+        Sum(ref _netTx, m.Get("net_tx_bytes_per_s") * interval);
+        Sum(ref _processStarts, m.Get("process_starts_per_s") * interval);
+        Sum(ref _buildCpu, m.Get("build_cpu_cores") * interval);
+        Sum(ref _buildUnattributedCpu, m.Get("build_unattributed_cpu_cores") * interval);
+        Sum(ref _buildProcessStarts, m.Get("build_process_starts_per_s") * interval);
+        Sum(ref _buildIoRead, m.Get("build_io_read_bytes_per_s") * interval);
+        Sum(ref _buildIoWrite, m.Get("build_io_write_bytes_per_s") * interval);
+        Max(ref _peakBuildCommit, m.Get("build_commit_peak_bytes"));
+        Max(ref _peakMemCompressed, m.Get("mem_compressed_bytes"));
+        if (m.Get("mem_pressure_level") is double pressure)
+        {
+            Max(ref _peakMemPressure, pressure);
+            _memPressureSeconds += interval;
+            if (pressure >= 2)
+            {
+                _memPressureWarnSeconds += interval;
+            }
+        }
 
         if (groups is null)
         {
@@ -888,10 +1027,45 @@ sealed class Summary
             t.CpuSeconds += g.CpuSeconds;
             t.PeakRssBytes = Math.Max(t.PeakRssBytes, g.RssBytes);
             t.ActiveSeconds += interval;
+            t.NewProcesses += g.NewProcesses;
             t.IoReadBytes += g.IoReadBytes;
             t.IoWriteBytes += g.IoWriteBytes;
             t.HasIo |= g.HasIo;
         }
+    }
+
+    // Cumulative CPU time per process name, e.g. to find out which tools a repository spends its time in, or which
+    // processes outside of the build compete with it.
+    public void AddProcess(string group, string name, double cpuSeconds)
+    {
+        if (cpuSeconds <= 0)
+        {
+            return;
+        }
+
+        if (!_processCpu.TryGetValue(group, out Dictionary<string, double>? names))
+        {
+            _processCpu[group] = names = new Dictionary<string, double>(StringComparer.Ordinal);
+        }
+
+        names[name] = names.GetValueOrDefault(name) + cpuSeconds;
+    }
+
+    public void AddCompilerServer((int Pid, long Start) key, Func<string?> readCommandLine, double cpuSeconds, long rssBytes, double now)
+    {
+        if (!_compilerServers.TryGetValue(key, out CompilerServer? server))
+        {
+            _compilerServers[key] = server = new CompilerServer
+            {
+                Pid = key.Pid,
+                CommandLine = ResourceMonitor.Safe(readCommandLine, null),
+                FirstSeenSeconds = now,
+            };
+        }
+
+        server.CpuSeconds += cpuSeconds;
+        server.PeakRssBytes = Math.Max(server.PeakRssBytes, rssBytes);
+        server.LastSeenSeconds = now;
     }
 
     public void Write(Utf8JsonWriter w, double samplerCpuSeconds)
@@ -914,9 +1088,22 @@ sealed class Summary
         ResourceMonitor.WriteNumber(w, "disk_read_bytes", _diskRead);
         ResourceMonitor.WriteNumber(w, "disk_write_bytes", _diskWrite);
         ResourceMonitor.WriteNumber(w, "disk_busy_peak_pct", _peakDiskBusy);
+        ResourceMonitor.WriteNumber(w, "disk_avg_queue_peak", _peakDiskQueue);
         ResourceMonitor.WriteNumber(w, "disk_free_min_bytes", _minDiskFree);
         ResourceMonitor.WriteNumber(w, "psi_memory_full_peak_pct", _peakPsiMemFull);
         ResourceMonitor.WriteNumber(w, "psi_io_full_peak_pct", _peakPsiIoFull);
+        ResourceMonitor.WriteNumber(w, "mem_compressed_peak_bytes", _peakMemCompressed);
+        ResourceMonitor.WriteNumber(w, "mem_pressure_peak_level", _peakMemPressure);
+        ResourceMonitor.WriteNumber(w, "mem_pressure_warn_pct", _memPressureSeconds > 0 ? 100 * _memPressureWarnSeconds / _memPressureSeconds : double.NaN);
+        ResourceMonitor.WriteNumber(w, "net_rx_bytes", _netRx);
+        ResourceMonitor.WriteNumber(w, "net_tx_bytes", _netTx);
+        ResourceMonitor.WriteNumber(w, "process_starts", _processStarts);
+        ResourceMonitor.WriteNumber(w, "build_cpu_s", _buildCpu);
+        ResourceMonitor.WriteNumber(w, "build_unattributed_cpu_s", _buildUnattributedCpu);
+        ResourceMonitor.WriteNumber(w, "build_process_starts", _buildProcessStarts);
+        ResourceMonitor.WriteNumber(w, "build_io_read_bytes", _buildIoRead);
+        ResourceMonitor.WriteNumber(w, "build_io_write_bytes", _buildIoWrite);
+        ResourceMonitor.WriteNumber(w, "build_commit_peak_bytes", _peakBuildCommit);
         ResourceMonitor.WriteNumber(w, "unaccounted_cpu_s", _unaccountedCpu);
         ResourceMonitor.WriteNumber(w, "sampler_cpu_s", samplerCpuSeconds);
         w.WriteStartObject("groups");
@@ -926,16 +1113,60 @@ sealed class Summary
             ResourceMonitor.WriteNumber(w, "cpu_s", t.CpuSeconds);
             ResourceMonitor.WriteNumber(w, "rss_peak_bytes", t.PeakRssBytes);
             ResourceMonitor.WriteNumber(w, "active_s", t.ActiveSeconds);
+            w.WriteNumber("new_procs", t.NewProcesses);
             if (t.HasIo)
             {
                 ResourceMonitor.WriteNumber(w, "io_read_bytes", t.IoReadBytes);
                 ResourceMonitor.WriteNumber(w, "io_write_bytes", t.IoWriteBytes);
             }
+
+            var top = TopProcesses(name, name == "_other" ? 20 : 10);
+            if (top.Count > 0)
+            {
+                w.WriteStartArray("top_processes");
+                foreach ((string process, double cpu) in top)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("name", process);
+                    ResourceMonitor.WriteNumber(w, "cpu_s", cpu);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+            }
+
             w.WriteEndObject();
         }
 
         w.WriteEndObject();
+
+        if (_compilerServers.Count > 0)
+        {
+            w.WriteStartArray("compiler_servers");
+            foreach (CompilerServer s in _compilerServers.Values.OrderBy(s => s.FirstSeenSeconds))
+            {
+                w.WriteStartObject();
+                w.WriteNumber("pid", s.Pid);
+                if (s.CommandLine is not null)
+                {
+                    w.WriteString("command_line", s.CommandLine.Length > 1000 ? s.CommandLine[..1000] : s.CommandLine);
+                }
+
+                ResourceMonitor.WriteNumber(w, "cpu_s", s.CpuSeconds);
+                ResourceMonitor.WriteNumber(w, "rss_peak_bytes", s.PeakRssBytes);
+                ResourceMonitor.WriteNumber(w, "first_seen_s", s.FirstSeenSeconds);
+                ResourceMonitor.WriteNumber(w, "last_seen_s", s.LastSeenSeconds);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        }
     }
+
+    List<(string Name, double CpuSeconds)> TopProcesses(string group, int count) =>
+        _processCpu.TryGetValue(group, out Dictionary<string, double>? names)
+            ? names.Where(n => n.Value >= 1).OrderByDescending(n => n.Value).Take(count).Select(n => (n.Key, n.Value)).ToList()
+            : [];
 
     public string ToText(Options options)
     {
@@ -971,6 +1202,16 @@ sealed class Summary
                 sb.Append($", peak memory stall {_peakPsiMemFull:0.#}%");
             }
 
+            if (!double.IsNaN(_peakMemCompressed))
+            {
+                sb.Append($", peak compressed {Bytes(_peakMemCompressed)}");
+            }
+
+            if (_memPressureSeconds > 0)
+            {
+                sb.Append($", memory pressure warning or critical {100 * _memPressureWarnSeconds / _memPressureSeconds:0}% of the time");
+            }
+
             sb.AppendLine();
         }
 
@@ -985,6 +1226,11 @@ sealed class Summary
             disk.Add($"peak busy {_peakDiskBusy:0}%");
         }
 
+        if (!double.IsNaN(_peakDiskQueue))
+        {
+            disk.Add($"peak avg queue {_peakDiskQueue:0.#}");
+        }
+
         if (!double.IsNaN(_minDiskFree))
         {
             disk.Add($"min free space {Bytes(_minDiskFree)}");
@@ -993,6 +1239,27 @@ sealed class Summary
         if (disk.Count > 0)
         {
             sb.AppendLine($"  Disk:   {string.Join(", ", disk)}");
+        }
+
+        if (!double.IsNaN(_netRx) || !double.IsNaN(_netTx))
+        {
+            sb.AppendLine($"  Network: received {Bytes(double.IsNaN(_netRx) ? 0 : _netRx)}, sent {Bytes(double.IsNaN(_netTx) ? 0 : _netTx)}");
+        }
+
+        if (!double.IsNaN(_buildCpu))
+        {
+            sb.Append($"  Build processes: {Duration(_buildCpu)} CPU");
+            if (!double.IsNaN(_buildProcessStarts))
+            {
+                sb.Append($", {_buildProcessStarts:0} processes started");
+            }
+
+            if (!double.IsNaN(_peakBuildCommit))
+            {
+                sb.Append($", peak commit {Bytes(_peakBuildCommit)}");
+            }
+
+            sb.AppendLine();
         }
 
         var top = _groups.Where(g => g.Value.CpuSeconds > 0).OrderByDescending(g => g.Value.CpuSeconds).Take(15).ToList();
@@ -1004,10 +1271,25 @@ sealed class Summary
                 sb.AppendLine($"    {name,-28} {Duration(t.CpuSeconds),10}  ({Bytes(t.PeakRssBytes)})");
             }
 
-            if (_unaccountedCpu > 0)
+            if (!double.IsNaN(_buildUnattributedCpu))
+            {
+                sb.AppendLine($"    {"(build, not attributed)",-28} {Duration(_buildUnattributedCpu),10}  (build processes that started and exited between samples)");
+                double other = double.IsNaN(_unaccountedCpu) ? 0 : Math.Max(0, _unaccountedCpu - _buildUnattributedCpu);
+                if (other > 0)
+                {
+                    sb.AppendLine($"    {"(other, not attributed)",-28} {Duration(other),10}  (busy CPU not seen in any sampled process)");
+                }
+            }
+            else if (_unaccountedCpu > 0)
             {
                 sb.AppendLine($"    {"(not attributed)",-28} {Duration(_unaccountedCpu),10}  (busy CPU not seen in any sampled process, e.g. short-lived processes)");
             }
+        }
+
+        var otherProcesses = TopProcesses("_other", 5);
+        if (otherProcesses.Count > 0)
+        {
+            sb.AppendLine($"  Busiest processes outside of the build: {string.Join(", ", otherProcesses.Select(p => $"{p.Name} {Duration(p.CpuSeconds)}"))}");
         }
 
         return sb.ToString();
@@ -1078,6 +1360,56 @@ abstract class Platform
 
     public virtual void ReadIo(ProcInfo p) { }
 
+    public virtual string? CpuModel => null;
+
+    // The CPU quota of the build's container or cgroup, if any.
+    public virtual double? CpuLimitCores => null;
+
+    public virtual bool? IsContainer => null;
+
+    // Starts tracking the total resource usage of the build's process tree, including processes that start and exit
+    // between two samples. Processes in the excluded list (and their descendants) aren't tracked.
+    public virtual void TrackBuild(int buildPid, int[] excludedPids) { }
+
+    public virtual void ReadBuild(Metrics m, double interval) { }
+
+    static readonly string[] s_virtualNetworkPrefixes = ["veth", "docker", "br-", "virbr", "vEthernet", "cni", "flannel"];
+
+    public void ReadNetwork(Metrics m, double interval)
+    {
+        double rx = 0, tx = 0;
+        bool any = false;
+        foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            // Skip virtual interfaces that forward traffic which is also counted on a physical interface.
+            if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel ||
+                nic.OperationalStatus != OperationalStatus.Up ||
+                s_virtualNetworkPrefixes.Any(p => nic.Name.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            try
+            {
+                IPInterfaceStatistics statistics = nic.GetIPStatistics();
+                double? r = Rate("net.rx." + nic.Id, statistics.BytesReceived, interval);
+                double? t = Rate("net.tx." + nic.Id, statistics.BytesSent, interval);
+                if (r is double received && t is double sent)
+                {
+                    rx += received;
+                    tx += sent;
+                    any = true;
+                }
+            }
+            catch { }
+        }
+
+        if (any)
+        {
+            m.Add("net_rx_bytes_per_s", rx);
+            m.Add("net_tx_bytes_per_s", tx);
+        }
+    }
     // Orders processes so that each parent comes before its descendants.
     protected static List<ProcInfo> ParentsFirst(List<ProcInfo> processes)
     {
@@ -1236,7 +1568,7 @@ sealed class LinuxPlatform : Platform
 
     public override void ReadMachine(Metrics m, SortedDictionary<string, Metrics> disks, double interval)
     {
-        Try(() => ReadStat(m));
+        Try(() => ReadStat(m, interval));
         Try(() => ReadLoadAverage(m));
         Try(() => ReadMemInfo(m));
         Try(() => ReadVmStat(m, interval));
@@ -1245,7 +1577,7 @@ sealed class LinuxPlatform : Platform
         Try(() => ReadCgroup(m, interval));
     }
 
-    void ReadStat(Metrics m)
+    void ReadStat(Metrics m, double interval)
     {
         foreach (string line in File.ReadLines("/proc/stat"))
         {
@@ -1278,8 +1610,75 @@ sealed class LinuxPlatform : Platform
             {
                 m.Add("blocked", ParseLong(f[1]));
             }
+            else if (f[0] == "processes" && f.Length > 1)
+            {
+                // Forks since boot, including short-lived processes that are never seen by a sample.
+                m.Add("process_starts_per_s", Rate("processes", ParseLong(f[1]), interval));
+            }
         }
     }
+
+    public override string? CpuModel
+    {
+        get
+        {
+            string? implementer = null, part = null;
+            foreach (string line in File.ReadLines("/proc/cpuinfo"))
+            {
+                int colon = line.IndexOf(':');
+                if (colon <= 0)
+                {
+                    continue;
+                }
+
+                string key = line[..colon].Trim();
+                string value = line[(colon + 1)..].Trim();
+                if (key == "model name")
+                {
+                    return value;
+                }
+
+                // Arm64 doesn't report a model name.
+                if (key == "CPU implementer")
+                {
+                    implementer ??= value;
+                }
+                else if (key == "CPU part")
+                {
+                    part ??= value;
+                }
+            }
+
+            return implementer is not null ? $"implementer {implementer} part {part}" : null;
+        }
+    }
+
+    public override double? CpuLimitCores
+    {
+        get
+        {
+            // "<quota> <period>" or "max <period>"; see the cgroup v2 documentation.
+            string path = (_cgroupDirectory ?? "/sys/fs/cgroup/") + "cpu.max";
+            string[] f = File.Exists(path) ? File.ReadAllText(path).Split(' ', StringSplitOptions.RemoveEmptyEntries) : [];
+            if (f.Length == 2)
+            {
+                return f[0] != "max" && ParseLong(f[1]) > 0 ? (double)ParseLong(f[0]) / ParseLong(f[1]) : null;
+            }
+
+            // cgroup v1: a quota of -1 means no limit.
+            const string v1 = "/sys/fs/cgroup/cpu/";
+            if (File.Exists(v1 + "cpu.cfs_quota_us") && File.Exists(v1 + "cpu.cfs_period_us"))
+            {
+                long quota = ParseLong(File.ReadAllText(v1 + "cpu.cfs_quota_us").Trim());
+                long period = ParseLong(File.ReadAllText(v1 + "cpu.cfs_period_us").Trim());
+                return quota > 0 && period > 0 ? (double)quota / period : null;
+            }
+
+            return null;
+        }
+    }
+
+    public override bool? IsContainer => File.Exists("/.dockerenv") || File.Exists("/run/.containerenv");
 
     static void ReadLoadAverage(Metrics m)
     {
@@ -1677,6 +2076,11 @@ sealed partial class MacPlatform : Platform
             m.Add("mem_total_bytes", total);
             m.Add("mem_available_bytes", available);
             m.Add("mem_used_bytes", total - available);
+            if (pages.TryGetValue("Pages occupied by compressor", out long compressed))
+            {
+                m.Add("mem_compressed_bytes", compressed * pageSize);
+            }
+
             m.Add("swap_in_bytes_per_s", Rate("swapins", pages.GetValueOrDefault("Swapins") * pageSize, interval));
             m.Add("swap_out_bytes_per_s", Rate("swapouts", pages.GetValueOrDefault("Swapouts") * pageSize, interval));
             m.Add("major_faults_per_s", Rate("pageins", pages.GetValueOrDefault("Pageins"), interval));
@@ -1696,7 +2100,57 @@ sealed partial class MacPlatform : Platform
                 }
             }
         });
+
+        Try(() =>
+        {
+            // 1 = normal, 2 = warning, 4 = critical. The value is an int; the upper half of the buffer is ignored.
+            long level = 0;
+            nint size = sizeof(long);
+            if (sysctlbyname("kern.memorystatus_vm_pressure_level", out level, ref size, 0, 0) == 0 && size >= sizeof(int))
+            {
+                m.Add("mem_pressure_level", (int)(level & 0xFFFFFFFF));
+            }
+        });
+
+        Try(() => ReadDiskStatistics(m, disks, interval));
     }
+
+    void ReadDiskStatistics(Metrics m, SortedDictionary<string, Metrics> disks, double interval)
+    {
+        // The statistics of each physical disk (and attached disk image), e.g.
+        // "Statistics" = {"Operations (Write)"=1,"Bytes (Read)"=2,"Total Time (Read)"=3,...} with times in ns.
+        if (RunTool("/usr/sbin/ioreg", "-c IOBlockStorageDriver -r -w 0") is not string ioreg)
+        {
+            return;
+        }
+
+        double Total(string name) =>
+            Regex.Matches(ioreg, "\"" + Regex.Escape(name) + "\"=(\\d+)").Sum(match => (double)ParseLong(match.Groups[1].Value));
+
+        double? read = Rate("disk.read", Total("Bytes (Read)"), interval);
+        double? write = Rate("disk.write", Total("Bytes (Write)"), interval);
+        double? time = Delta("disk.time", Total("Total Time (Read)") + Total("Total Time (Write)"));
+        if (read is double r && write is double w && interval > 0)
+        {
+            var disk = new Metrics();
+            disk.Add("read_bytes_per_s", r);
+            disk.Add("write_bytes_per_s", w);
+            m.Add("disk_read_bytes_per_s", r);
+            m.Add("disk_write_bytes_per_s", w);
+
+            // The sum of the I/O latencies over the interval is the average number of I/Os in flight, like
+            // disk_avg_queue on Linux.
+            if (time is double t)
+            {
+                disk.Add("avg_queue", t / 1e9 / interval);
+                m.Add("disk_avg_queue", t / 1e9 / interval);
+            }
+
+            disks["all"] = disk;
+        }
+    }
+
+    public override string? CpuModel => RunTool("/usr/sbin/sysctl", "-n machdep.cpu.brand_string")?.Trim() is { Length: > 0 } model ? model : null;
 
     readonly Dictionary<int, string> _commandLines = new();
 
@@ -1834,8 +2288,15 @@ sealed partial class WindowsPlatform : Platform
     const uint STATUS_INFO_LENGTH_MISMATCH = 0xC0000004;
     const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
     const uint IOCTL_DISK_PERFORMANCE = 0x00070020;
+    const uint PROCESS_TERMINATE = 0x0001;
+    const uint PROCESS_SET_QUOTA = 0x0100;
+    const int JobObjectBasicAndIoAccountingInformation = 8;
+    const int JobObjectExtendedLimitInformation = 9;
+    const int JobObjectExtendedLimitInformationSize = 144;
+    const uint JOB_OBJECT_LIMIT_BREAKAWAY_OK = 0x00000800;
 
     nint _buffer;
+    nint _job;
     int _bufferSize;
     SafeFileHandle? _volume;
     bool _volumeOpened;
@@ -1907,12 +2368,15 @@ sealed partial class WindowsPlatform : Platform
 
         long bytesRead = BitConverter.ToInt64(buffer, 0);
         long bytesWritten = BitConverter.ToInt64(buffer, 8);
+        long readTime = BitConverter.ToInt64(buffer, 16);
+        long writeTime = BitConverter.ToInt64(buffer, 24);
         long idleTime = BitConverter.ToInt64(buffer, 32);
         uint queueDepth = BitConverter.ToUInt32(buffer, 48);
         long queryTime = BitConverter.ToInt64(buffer, 56);
 
         double? read = Rate("disk.read", bytesRead, interval);
         double? write = Rate("disk.write", bytesWritten, interval);
+        double? ioTime = Delta("disk.time", readTime + writeTime);
         double? idle = Delta("disk.idle", idleTime);
         double? query = Delta("disk.query", queryTime);
         if (read is double r && write is double w)
@@ -1927,6 +2391,14 @@ sealed partial class WindowsPlatform : Platform
                 double busy = Math.Clamp(100 - 100 * i / q, 0, 100);
                 disk.Add("busy_pct", busy);
                 m.Add("disk_busy_pct", busy);
+            }
+
+            // The sum of the I/O latencies (100 ns units) over the interval is the average number of I/Os in flight,
+            // like disk_avg_queue on Linux. queue_depth is the number in flight at the time of the sample.
+            if (ioTime is double t && interval > 0)
+            {
+                disk.Add("avg_queue", t / 1e7 / interval);
+                m.Add("disk_avg_queue", t / 1e7 / interval);
             }
 
             disk.Add("queue_depth", queueDepth);
@@ -2054,6 +2526,129 @@ sealed partial class WindowsPlatform : Platform
         return false;
     }
 
+    public override string? CpuModel =>
+        OperatingSystem.IsWindows()
+            ? (Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0")?.GetValue("ProcessorNameString") as string)?.Trim()
+            : null;
+
+    // The build's process tree is put into a job object, whose accounting includes the CPU time, I/O and peak commit
+    // of all processes in the job, including the ones that have exited. Processes started by processes in the job are
+    // added to it automatically. Nesting the job in the build's existing job (e.g. the CI agent's) needs Windows 8.
+    public override void TrackBuild(int buildPid, int[] excludedPids)
+    {
+        if (IntPtr.Size != 8 || !QuerySystemProcessInformation())
+        {
+            return;
+        }
+
+        var processes = new List<(int Pid, int PPid, long CreateTime)>();
+        for (int offset = 0; ; )
+        {
+            nint entry = _buffer + offset;
+            processes.Add(((int)Marshal.ReadIntPtr(entry, 0x50), (int)Marshal.ReadIntPtr(entry, 0x58), Marshal.ReadInt64(entry, 0x20)));
+            int next = Marshal.ReadInt32(entry, 0x00);
+            if (next == 0)
+            {
+                break;
+            }
+
+            offset += next;
+        }
+
+        // The build process and its descendants that are already running. A parent must be older than its child,
+        // otherwise the parent PID was reused.
+        var createTimes = new Dictionary<int, long>();
+        foreach ((int pid, _, long createTime) in processes)
+        {
+            createTimes[pid] = createTime;
+        }
+
+        var members = new HashSet<int>();
+        if (createTimes.ContainsKey(buildPid) && !excludedPids.Contains(buildPid))
+        {
+            members.Add(buildPid);
+        }
+
+        for (bool added = members.Count > 0; added; )
+        {
+            added = false;
+            foreach ((int pid, int ppid, long createTime) in processes)
+            {
+                if (!members.Contains(pid) && members.Contains(ppid) && !excludedPids.Contains(pid) && createTimes[ppid] <= createTime)
+                {
+                    members.Add(pid);
+                    added = true;
+                }
+            }
+        }
+
+        if (members.Count == 0)
+        {
+            return;
+        }
+
+        nint job = CreateJobObjectW(0, null);
+        if (job == 0)
+        {
+            return;
+        }
+
+        // Without BREAKAWAY_OK, processes that are started with CREATE_BREAKAWAY_FROM_JOB would fail to start.
+        byte[] limits = new byte[JobObjectExtendedLimitInformationSize];
+        BitConverter.TryWriteBytes(limits.AsSpan(16), JOB_OBJECT_LIMIT_BREAKAWAY_OK);
+        bool tracked = false;
+        if (SetInformationJobObject(job, JobObjectExtendedLimitInformation, limits, limits.Length))
+        {
+            foreach (int pid in members)
+            {
+                nint process = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid);
+                if (process != 0)
+                {
+                    tracked |= AssignProcessToJobObject(job, process) && pid == buildPid;
+                    CloseHandle(process);
+                }
+            }
+        }
+
+        if (tracked)
+        {
+            _job = job;
+        }
+        else
+        {
+            CloseHandle(job);
+        }
+    }
+
+    public override void ReadBuild(Metrics m, double interval)
+    {
+        if (_job == 0)
+        {
+            return;
+        }
+
+        // JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION: TotalUserTime, TotalKernelTime (100 ns), ..., TotalProcesses
+        // at 36, ActiveProcesses at 40, followed by IO_COUNTERS at 48 (ReadTransferCount at 72, WriteTransferCount
+        // at 80).
+        byte[] accounting = new byte[96];
+        if (QueryInformationJobObject(_job, JobObjectBasicAndIoAccountingInformation, accounting, accounting.Length, 0))
+        {
+            m.Add("build_cpu_cores", Rate("job.cpu", (BitConverter.ToInt64(accounting, 0) + BitConverter.ToInt64(accounting, 8)) / 1e7, interval));
+            m.Add("build_procs", BitConverter.ToUInt32(accounting, 40));
+            m.Add("build_process_starts_per_s", Rate("job.processes", BitConverter.ToUInt32(accounting, 36), interval));
+            m.Add("build_io_read_bytes_per_s", Rate("job.read", BitConverter.ToUInt64(accounting, 72), interval));
+            m.Add("build_io_write_bytes_per_s", Rate("job.write", BitConverter.ToUInt64(accounting, 80), interval));
+        }
+
+        // JOBOBJECT_EXTENDED_LIMIT_INFORMATION.PeakJobMemoryUsed: the peak of the committed memory of all processes
+        // in the job at the same time.
+        byte[] limits = new byte[JobObjectExtendedLimitInformationSize];
+        if (QueryInformationJobObject(_job, JobObjectExtendedLimitInformation, limits, limits.Length, 0))
+        {
+            m.Add("build_commit_peak_bytes", BitConverter.ToUInt64(limits, 136));
+        }
+    }
+
     public override string? ReadCommandLine(ProcInfo p)
     {
         nint process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, p.Pid);
@@ -2160,4 +2755,19 @@ sealed partial class WindowsPlatform : Platform
 
     [LibraryImport("ntdll.dll")]
     private static partial uint NtQueryInformationProcess(nint process, int informationClass, nint buffer, int length, out int returnLength);
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint CreateJobObjectW(nint jobAttributes, string? name);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetInformationJobObject(nint job, int informationClass, [In] byte[] information, int length);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool QueryInformationJobObject(nint job, int informationClass, [Out] byte[] information, int length, nint returnLength);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AssignProcessToJobObject(nint job, nint process);
 }
