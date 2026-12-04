@@ -97,6 +97,9 @@ sealed class ResourceMonitor
     Dictionary<(int Pid, long Start), ProcState>? _previousProcesses;
     Dictionary<(int Pid, long Start), (double Cpu, long IoRead, long IoWrite)>? _carriedDeductions;
     List<(int Pid, double Cores, long RssBytes)> _compilerServers = new();
+    // Build processes whose CPU time is included in a different repository group's job (e.g. compiler servers).
+    Dictionary<(int Pid, long Start), string> _foreignJobGroups = new();
+    Dictionary<string, double> _foreignJobCpu = new(StringComparer.Ordinal);
 
     public ResourceMonitor(Options options)
     {
@@ -342,6 +345,7 @@ sealed class ResourceMonitor
         List<(string Name, int Pid, double Cores)>? topOther = null;
 
         try { groups = SampleProcesses(interval, machine, out topOther); } catch { }
+        try { AddGroupJobs(groups, _platform.ReadGroups(priming: w is null)); } catch { }
         try { _platform.ReadMachine(machine, disks, interval); } catch { }
         try { _platform.ReadBuild(machine, interval); } catch { }
         try { _platform.ReadNetwork(machine, interval); } catch { }
@@ -364,7 +368,7 @@ sealed class ResourceMonitor
         // samples, which per-process sampling can't see.
         if (groups is not null && machine.Get("build_cpu_cores") is double buildCores)
         {
-            double buildAttributedCores = groups.Where(g => g.Key != OtherGroup).Sum(g => g.Value.CpuSeconds) / interval;
+            double buildAttributedCores = groups.Where(g => g.Key != OtherGroup).Sum(g => g.Value.EffectiveCpuSeconds) / interval;
             machine.Add("build_unattributed_cpu_cores", Math.Max(0, buildCores - buildAttributedCores));
         }
 
@@ -410,6 +414,12 @@ sealed class ResourceMonitor
                     w.WriteNumber("new_procs", g.NewProcesses);
                 }
 
+                if (!double.IsNaN(g.JobCpuSeconds))
+                {
+                    WriteNumber(w, "job_cpu_cores", g.JobCpuSeconds / interval);
+                    w.WriteNumber("job_process_starts", g.JobProcessStarts);
+                }
+
                 if (g.HasIo)
                 {
                     WriteNumber(w, "io_read_bytes_per_s", g.IoReadBytes / interval);
@@ -452,6 +462,29 @@ sealed class ResourceMonitor
             }
 
             w.WriteEndArray();
+        }
+    }
+
+    static bool IsRepositoryGroup(string group) => !group.StartsWith('_');
+
+    // Adds the CPU time of each repository's job (Windows), minus that of the processes in the job that belong to
+    // another group, e.g. a compiler server started by the repository that also serves other repositories.
+    void AddGroupJobs(Dictionary<string, GroupSample>? groups, Dictionary<string, (double CpuSeconds, int ProcessStarts)>? jobs)
+    {
+        if (groups is null || jobs is null)
+        {
+            return;
+        }
+
+        foreach ((string name, (double cpu, int starts)) in jobs)
+        {
+            if (!groups.TryGetValue(name, out GroupSample? g))
+            {
+                groups[name] = g = new GroupSample();
+            }
+
+            g.JobCpuSeconds = Math.Max(0, cpu - _foreignJobCpu.GetValueOrDefault(name));
+            g.JobProcessStarts = starts;
         }
     }
 
@@ -514,6 +547,8 @@ sealed class ResourceMonitor
         var others = new List<(string Name, int Pid, double Cores)>();
         var next = new Dictionary<(int Pid, long Start), ProcState>(processes.Count);
         var nextCarried = new Dictionary<(int Pid, long Start), (double Cpu, long IoRead, long IoWrite)>();
+        var nextForeignJobGroups = new Dictionary<(int Pid, long Start), string>();
+        _foreignJobCpu = new Dictionary<string, double>(StringComparer.Ordinal);
         bool primed = _previousProcesses is not null;
         _attributor.BeginSample(byPid);
 
@@ -527,6 +562,25 @@ sealed class ResourceMonitor
             if (group is not null && group != OtherGroup)
             {
                 _platform.ReadIo(p);
+            }
+
+            string? jobGroup = null;
+            if (previous is null && group is not null && group != OtherGroup)
+            {
+                jobGroup = Safe(() => _platform.TrackGroupProcess(p, IsRepositoryGroup(group) ? group : null), null);
+            }
+            else
+            {
+                _foreignJobGroups.TryGetValue(key, out jobGroup);
+            }
+
+            if (jobGroup is not null && jobGroup != group)
+            {
+                nextForeignJobGroups[key] = jobGroup;
+            }
+            else
+            {
+                jobGroup = null;
             }
 
             // A child can exit and be reaped after its parent's counters were read, so the parent's counters may not
@@ -579,6 +633,11 @@ sealed class ResourceMonitor
                 g.NewProcesses++;
             }
 
+            if (jobGroup is not null)
+            {
+                _foreignJobCpu[jobGroup] = _foreignJobCpu.GetValueOrDefault(jobGroup) + cpu;
+            }
+
             _summary.AddProcess(group, p.Name, cpu);
             if (group == CompilerServerGroup && _attributor.IsCompilerServer(p))
             {
@@ -601,6 +660,7 @@ sealed class ResourceMonitor
 
         _previousProcesses = next;
         _carriedDeductions = nextCarried;
+        _foreignJobGroups = nextForeignJobGroups;
         _attributor.EndSample(next.Keys);
         topOther = others.OrderByDescending(o => o.Cores).Take(5).ToList();
         return primed ? groups : null;
@@ -696,6 +756,11 @@ sealed class GroupSample
     public bool HasIo;
     public double IoReadBytes;
     public double IoWriteBytes;
+    // From the repository's job object (Windows), which includes processes that exited between two samples.
+    public double JobCpuSeconds = double.NaN;
+    public int JobProcessStarts;
+
+    public double EffectiveCpuSeconds => double.IsNaN(JobCpuSeconds) ? CpuSeconds : Math.Max(CpuSeconds, JobCpuSeconds);
 }
 
 sealed class Metrics
@@ -925,6 +990,7 @@ sealed class Summary
     double _peakMemPressure = double.NaN;
     double _memPressureSeconds;
     double _memPressureWarnSeconds;
+    double _otherUnattributedCpu;
     readonly Dictionary<string, GroupTotals> _groups = new(StringComparer.Ordinal);
     readonly Dictionary<string, Dictionary<string, double>> _processCpu = new(StringComparer.Ordinal);
     readonly Dictionary<(int Pid, long Start), CompilerServer> _compilerServers = new();
@@ -948,6 +1014,9 @@ sealed class Summary
         public double IoReadBytes;
         public double IoWriteBytes;
         public bool HasIo;
+        public double JobCpuSeconds = double.NaN;
+        public int JobProcessStarts;
+        public double EffectiveCpuSeconds;
     }
 
     public Summary(int cpuCount) => _cpuCount = cpuCount;
@@ -1017,6 +1086,13 @@ sealed class Summary
             return;
         }
 
+        // Busy CPU that is neither the build's (job accounting) nor that of a sampled process outside of the build.
+        if (m.Get("build_cpu_cores") is double buildCores && m.Get("cpu_busy_pct") is double busyPct)
+        {
+            double otherSampled = groups.TryGetValue("_other", out GroupSample? other) ? other.CpuSeconds : 0;
+            _otherUnattributedCpu += Math.Max(0, (busyPct / 100 * _cpuCount - buildCores) * interval - otherSampled);
+        }
+
         foreach ((string name, GroupSample g) in groups)
         {
             if (!_groups.TryGetValue(name, out GroupTotals? t))
@@ -1025,6 +1101,13 @@ sealed class Summary
             }
 
             t.CpuSeconds += g.CpuSeconds;
+            t.EffectiveCpuSeconds += g.EffectiveCpuSeconds;
+            if (!double.IsNaN(g.JobCpuSeconds))
+            {
+                t.JobCpuSeconds = (double.IsNaN(t.JobCpuSeconds) ? 0 : t.JobCpuSeconds) + g.JobCpuSeconds;
+                t.JobProcessStarts += g.JobProcessStarts;
+            }
+
             t.PeakRssBytes = Math.Max(t.PeakRssBytes, g.RssBytes);
             t.ActiveSeconds += interval;
             t.NewProcesses += g.NewProcesses;
@@ -1114,6 +1197,11 @@ sealed class Summary
             ResourceMonitor.WriteNumber(w, "rss_peak_bytes", t.PeakRssBytes);
             ResourceMonitor.WriteNumber(w, "active_s", t.ActiveSeconds);
             w.WriteNumber("new_procs", t.NewProcesses);
+            if (!double.IsNaN(t.JobCpuSeconds))
+            {
+                ResourceMonitor.WriteNumber(w, "job_cpu_s", t.JobCpuSeconds);
+                w.WriteNumber("job_process_starts", t.JobProcessStarts);
+            }
             if (t.HasIo)
             {
                 ResourceMonitor.WriteNumber(w, "io_read_bytes", t.IoReadBytes);
@@ -1262,22 +1350,21 @@ sealed class Summary
             sb.AppendLine();
         }
 
-        var top = _groups.Where(g => g.Value.CpuSeconds > 0).OrderByDescending(g => g.Value.CpuSeconds).Take(15).ToList();
+        var top = _groups.Where(g => g.Value.EffectiveCpuSeconds > 0).OrderByDescending(g => g.Value.EffectiveCpuSeconds).Take(15).ToList();
         if (top.Count > 0)
         {
             sb.AppendLine("  CPU time by repository (peak RSS):");
             foreach ((string name, GroupTotals t) in top)
             {
-                sb.AppendLine($"    {name,-28} {Duration(t.CpuSeconds),10}  ({Bytes(t.PeakRssBytes)})");
+                sb.AppendLine($"    {name,-28} {Duration(t.EffectiveCpuSeconds),10}  ({Bytes(t.PeakRssBytes)})");
             }
 
             if (!double.IsNaN(_buildUnattributedCpu))
             {
                 sb.AppendLine($"    {"(build, not attributed)",-28} {Duration(_buildUnattributedCpu),10}  (build processes that started and exited between samples)");
-                double other = double.IsNaN(_unaccountedCpu) ? 0 : Math.Max(0, _unaccountedCpu - _buildUnattributedCpu);
-                if (other > 0)
+                if (_otherUnattributedCpu > 0)
                 {
-                    sb.AppendLine($"    {"(other, not attributed)",-28} {Duration(other),10}  (busy CPU not seen in any sampled process)");
+                    sb.AppendLine($"    {"(other, not attributed)",-28} {Duration(_otherUnattributedCpu),10}  (busy CPU not seen in any sampled process)");
                 }
             }
             else if (_unaccountedCpu > 0)
@@ -1372,6 +1459,15 @@ abstract class Platform
     public virtual void TrackBuild(int buildPid, int[] excludedPids) { }
 
     public virtual void ReadBuild(Metrics m, double interval) { }
+
+    // Called once for each new build process. Starts tracking the total resource usage of the process and of the
+    // processes it starts under the repository group, if there is one. Returns the repository group whose usage
+    // includes the process, which can differ from its own group (e.g. a compiler server started by a repository).
+    public virtual string? TrackGroupProcess(ProcInfo p, string? repositoryGroup) => null;
+
+    // The CPU time and process starts of each tracked repository group since the last call, including processes that
+    // started and exited between two samples.
+    public virtual Dictionary<string, (double CpuSeconds, int ProcessStarts)>? ReadGroups(bool priming) => null;
 
     static readonly string[] s_virtualNetworkPrefixes = ["veth", "docker", "br-", "virbr", "vEthernet", "cni", "flannel"];
 
@@ -2290,6 +2386,7 @@ sealed partial class WindowsPlatform : Platform
     const uint IOCTL_DISK_PERFORMANCE = 0x00070020;
     const uint PROCESS_TERMINATE = 0x0001;
     const uint PROCESS_SET_QUOTA = 0x0100;
+    const int JobObjectBasicAccountingInformation = 1;
     const int JobObjectBasicAndIoAccountingInformation = 8;
     const int JobObjectExtendedLimitInformation = 9;
     const int JobObjectExtendedLimitInformationSize = 144;
@@ -2297,6 +2394,7 @@ sealed partial class WindowsPlatform : Platform
 
     nint _buffer;
     nint _job;
+    readonly Dictionary<string, GroupJob> _groupJobs = new(StringComparer.Ordinal);
     int _bufferSize;
     SafeFileHandle? _volume;
     bool _volumeOpened;
@@ -2587,26 +2685,20 @@ sealed partial class WindowsPlatform : Platform
             return;
         }
 
-        nint job = CreateJobObjectW(0, null);
+        nint job = CreateJob();
         if (job == 0)
         {
             return;
         }
 
-        // Without BREAKAWAY_OK, processes that are started with CREATE_BREAKAWAY_FROM_JOB would fail to start.
-        byte[] limits = new byte[JobObjectExtendedLimitInformationSize];
-        BitConverter.TryWriteBytes(limits.AsSpan(16), JOB_OBJECT_LIMIT_BREAKAWAY_OK);
         bool tracked = false;
-        if (SetInformationJobObject(job, JobObjectExtendedLimitInformation, limits, limits.Length))
+        foreach (int pid in members)
         {
-            foreach (int pid in members)
+            nint process = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid);
+            if (process != 0)
             {
-                nint process = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid);
-                if (process != 0)
-                {
-                    tracked |= AssignProcessToJobObject(job, process) && pid == buildPid;
-                    CloseHandle(process);
-                }
+                tracked |= AssignProcessToJobObject(job, process) && pid == buildPid;
+                CloseHandle(process);
             }
         }
 
@@ -2647,6 +2739,120 @@ sealed partial class WindowsPlatform : Platform
         {
             m.Add("build_commit_peak_bytes", BitConverter.ToUInt64(limits, 136));
         }
+    }
+
+    // Each repository gets a job object nested in the build's job. Processes are added when they are first seen, and
+    // the processes they start are added automatically, so the job's CPU time includes those that exit between two
+    // samples. A process that is already in a repository's job stays there.
+    public override string? TrackGroupProcess(ProcInfo p, string? repositoryGroup)
+    {
+        if (_job == 0)
+        {
+            return null;
+        }
+
+        uint access = PROCESS_QUERY_LIMITED_INFORMATION | (repositoryGroup is null ? 0 : PROCESS_SET_QUOTA | PROCESS_TERMINATE);
+        nint process = OpenProcess(access, false, p.Pid);
+        if (process == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (!IsProcessInJob(process, _job, out bool inBuild) || !inBuild)
+            {
+                return null;
+            }
+
+            foreach ((string group, GroupJob job) in _groupJobs)
+            {
+                if (IsProcessInJob(process, job.Handle, out bool inGroup) && inGroup)
+                {
+                    return group;
+                }
+            }
+
+            if (repositoryGroup is null)
+            {
+                return null;
+            }
+
+            if (!_groupJobs.TryGetValue(repositoryGroup, out GroupJob? groupJob))
+            {
+                nint handle = CreateJob();
+                if (handle == 0)
+                {
+                    return null;
+                }
+
+                _groupJobs[repositoryGroup] = groupJob = new GroupJob { Handle = handle };
+            }
+
+            return AssignProcessToJobObject(groupJob.Handle, process) ? repositoryGroup : null;
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
+    }
+
+    public override Dictionary<string, (double CpuSeconds, int ProcessStarts)>? ReadGroups(bool priming)
+    {
+        if (_groupJobs.Count == 0)
+        {
+            return null;
+        }
+
+        // JOBOBJECT_BASIC_ACCOUNTING_INFORMATION: TotalUserTime, TotalKernelTime (100 ns), ..., TotalProcesses at 36.
+        var result = new Dictionary<string, (double CpuSeconds, int ProcessStarts)>(StringComparer.Ordinal);
+        byte[] accounting = new byte[48];
+        foreach ((string group, GroupJob job) in _groupJobs)
+        {
+            if (!QueryInformationJobObject(job.Handle, JobObjectBasicAccountingInformation, accounting, accounting.Length, 0))
+            {
+                continue;
+            }
+
+            double cpu = (BitConverter.ToInt64(accounting, 0) + BitConverter.ToInt64(accounting, 8)) / 1e7;
+            int processes = BitConverter.ToInt32(accounting, 36);
+            if (!priming)
+            {
+                result[group] = (Math.Max(0, cpu - job.CpuSeconds), Math.Max(0, processes - job.Processes));
+            }
+
+            job.CpuSeconds = cpu;
+            job.Processes = processes;
+        }
+
+        return result;
+    }
+
+    sealed class GroupJob
+    {
+        public nint Handle;
+        public double CpuSeconds;
+        public int Processes;
+    }
+
+    // Without BREAKAWAY_OK, processes that are started with CREATE_BREAKAWAY_FROM_JOB would fail to start.
+    static nint CreateJob()
+    {
+        nint job = CreateJobObjectW(0, null);
+        if (job == 0)
+        {
+            return 0;
+        }
+
+        byte[] limits = new byte[JobObjectExtendedLimitInformationSize];
+        BitConverter.TryWriteBytes(limits.AsSpan(16), JOB_OBJECT_LIMIT_BREAKAWAY_OK);
+        if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, limits, limits.Length))
+        {
+            CloseHandle(job);
+            return 0;
+        }
+
+        return job;
     }
 
     public override string? ReadCommandLine(ProcInfo p)
@@ -2770,4 +2976,8 @@ sealed partial class WindowsPlatform : Platform
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool AssignProcessToJobObject(nint job, nint process);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsProcessInJob(nint process, nint job, [MarshalAs(UnmanagedType.Bool)] out bool result);
 }
