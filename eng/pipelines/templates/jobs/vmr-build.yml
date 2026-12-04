@@ -738,6 +738,10 @@ jobs:
           xcrun simctl runtime delete all
         displayName: Reclaim disk space from unused simulator runtimes
       - script: |
+          sudo -n mdutil -a -i off || echo "Warning: Failed to disable Spotlight indexing."
+          sudo -n mdutil -a -d || echo "Warning: Failed to disable Spotlight searches."
+        displayName: Disable Spotlight indexing and searches
+      - script: |
           $(sourcesPath)/eng/common/native/install-dependencies.sh ${{ parameters.targetOS }}
         displayName: Install dependencies
     - ${{ if eq(parameters.buildSourceOnly, 'true') }}:
