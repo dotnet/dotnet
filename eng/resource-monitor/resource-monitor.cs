@@ -573,7 +573,9 @@ sealed class ResourceMonitor
             }
 
             JobMembership? membership = null;
-            if (previous is null && group is not null && group != OtherGroup)
+            // Also for new "_other" processes: a worker that inherited a repository's job can outlive its parent before
+            // it is first seen.
+            if (previous is null && group is not null)
             {
                 membership = Safe(() => _platform.TrackGroupProcess(p, IsRepositoryGroup(group) ? group : null), null);
             }
@@ -1515,6 +1517,10 @@ abstract class Platform
 
     static readonly string[] s_virtualNetworkPrefixes = ["veth", "docker", "br-", "virbr", "vEthernet", "cni", "flannel"];
 
+    // Whether the interface is a port of another interface whose counters include its traffic, e.g. a bridge, a bond
+    // or an accelerated networking VF on Azure.
+    protected virtual bool HasNetworkMaster(string name) => false;
+
     public void ReadNetwork(Metrics m, double interval)
     {
         double rx = 0, tx = 0;
@@ -1524,7 +1530,8 @@ abstract class Platform
             // Skip virtual interfaces that forward traffic which is also counted on a physical interface.
             if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel ||
                 nic.OperationalStatus != OperationalStatus.Up ||
-                s_virtualNetworkPrefixes.Any(p => nic.Name.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+                s_virtualNetworkPrefixes.Any(p => nic.Name.StartsWith(p, StringComparison.OrdinalIgnoreCase)) ||
+                ResourceMonitor.Safe(() => HasNetworkMaster(nic.Name), false))
             {
                 continue;
             }
@@ -1689,7 +1696,7 @@ sealed class LinuxPlatform : Platform
             if (path is not null && (mountRoot.Length == 0 || path == mountRoot || path.StartsWith(mountRoot + "/", StringComparison.Ordinal)))
             {
                 string candidate = mountPoint + path[mountRoot.Length..].TrimEnd('/') + "/";
-                if (File.Exists(candidate + "memory.current"))
+                if (Directory.Exists(candidate))
                 {
                     return candidate;
                 }
@@ -1869,6 +1876,8 @@ sealed class LinuxPlatform : Platform
     }
 
     public override bool? IsContainer => File.Exists("/.dockerenv") || File.Exists("/run/.containerenv");
+
+    protected override bool HasNetworkMaster(string name) => Path.Exists("/sys/class/net/" + name + "/master");
 
     static void ReadLoadAverage(Metrics m)
     {
