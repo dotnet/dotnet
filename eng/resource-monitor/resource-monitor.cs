@@ -2804,12 +2804,14 @@ sealed partial class WindowsPlatform : Platform
 
         // A member can start a child after the snapshot but before it is assigned to the job, so the child doesn't
         // inherit the job. Take another snapshot after each pass until all members are assigned; children started
-        // after their parent was assigned are in the job already.
+        // after their parent was assigned are in the job already. Members from earlier passes stay ancestors in later
+        // ones, also when they exited (e.g. a launcher that exited before it was assigned) or their parent did.
         bool tracked = false;
         var seen = new HashSet<(int Pid, long CreateTime)>();
+        var known = new Dictionary<int, long>();
         for (int pass = 0; pass < 5; pass++)
         {
-            List<(int Pid, long CreateTime)>? members = SnapshotBuildTree(buildPid, excludedPids);
+            List<(int Pid, long CreateTime)>? members = SnapshotBuildTree(buildPid, excludedPids, known);
             if (members is null || members.Count == 0)
             {
                 break;
@@ -2824,6 +2826,7 @@ sealed partial class WindowsPlatform : Platform
                 }
 
                 added = true;
+                known[pid] = createTime;
                 nint process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid);
                 if (process != 0)
                 {
@@ -2849,8 +2852,9 @@ sealed partial class WindowsPlatform : Platform
         }
     }
 
-    // The build process and its descendants that are running, parents first.
-    List<(int Pid, long CreateTime)>? SnapshotBuildTree(int buildPid, int[] excludedPids)
+    // The build process and its descendants that are running, parents first. Known members (PID and creation time)
+    // from earlier snapshots are ancestors too, unless their PID was reused.
+    List<(int Pid, long CreateTime)>? SnapshotBuildTree(int buildPid, int[] excludedPids, Dictionary<int, long> known)
     {
         if (!QuerySystemProcessInformation())
         {
@@ -2879,22 +2883,31 @@ sealed partial class WindowsPlatform : Platform
         }
 
         var members = new List<(int Pid, long CreateTime)>();
-        var memberPids = new HashSet<int>();
+        var memberCreateTimes = new Dictionary<int, long>();
         if (createTimes.TryGetValue(buildPid, out long buildCreateTime))
         {
             members.Add((buildPid, buildCreateTime));
-            memberPids.Add(buildPid);
+            memberCreateTimes[buildPid] = buildCreateTime;
         }
 
-        for (bool added = members.Count > 0; added; )
+        foreach ((int pid, long createTime) in known)
+        {
+            if (!createTimes.TryGetValue(pid, out long current) || current == createTime)
+            {
+                memberCreateTimes[pid] = createTime;
+            }
+        }
+
+        for (bool added = memberCreateTimes.Count > 0; added; )
         {
             added = false;
             foreach ((int pid, int ppid, long createTime) in processes)
             {
-                if (!memberPids.Contains(pid) && memberPids.Contains(ppid) && !excludedPids.Contains(pid) && createTimes[ppid] <= createTime)
+                if (!memberCreateTimes.ContainsKey(pid) && memberCreateTimes.TryGetValue(ppid, out long parentCreateTime) &&
+                    parentCreateTime <= createTime && !excludedPids.Contains(pid))
                 {
                     members.Add((pid, createTime));
-                    memberPids.Add(pid);
+                    memberCreateTimes[pid] = createTime;
                     added = true;
                 }
             }
