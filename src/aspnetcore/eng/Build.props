@@ -135,9 +135,17 @@
 
       <!-- BuildNode -->
       <ItemGroup>
-        <NodeJsProjects
-          Include="$(RepoRoot)eng\Npm.Workspace.nodeproj;
-                   $(RepoRoot)eng\Npm.Workspace.FunctionalTests.nodeproj;"
+        <!--
+          Npm.Workspace.nodeproj keeps the default BuildInParallel=true so that it lands in the same MSBuild batch as
+          the native projects and both build concurrently (they don't depend on each other). The functional tests
+          workspace keeps BuildInParallel=false, which puts it into a separate, later batch so that the two npm
+          workspaces never build at the same time.
+        -->
+        <NodeJsProjects Include="$(RepoRoot)eng\Npm.Workspace.nodeproj"
+                        AdditionalProperties="BuildInParallel=false"
+                        RestoreInParallel="false"
+                        Exclude="@(ProjectToExclude)" />
+        <NodeJsProjects Include="$(RepoRoot)eng\Npm.Workspace.FunctionalTests.nodeproj"
                         AdditionalProperties="BuildInParallel=false"
                         BuildInParallel="false"
                         RestoreInParallel="false"
@@ -145,15 +153,20 @@
 
         <ExplicitRequiresDelay Include="$(RepoRoot)eng\Npm.Workspace.FunctionalTests.nodeproj" />
 
-        <ProjectToBuild Condition=" '$(BuildNodeJS)' == 'true'" Include="@(NodeJsProjects)" Exclude="@(ProjectToExclude)" BuildStep="node" />
+        <!-- Build in the same step as the native projects so that the two run concurrently. -->
+        <ProjectToBuild Condition=" '$(BuildNodeJS)' == 'true'" Include="@(NodeJsProjects)" Exclude="@(ProjectToExclude)" BuildStep="native" />
         <ProjectToExclude Condition=" '$(BuildNodeJS)' != 'true'" Include="@(NodeJsProjects)" />
       </ItemGroup>
 
       <!-- BuildJava -->
       <ItemGroup>
+        <!--
+          The Java projects keep the default BuildInParallel=true so that they build concurrently with the managed
+          projects instead of in a separate serial batch before them. Their gradle invocations still run one at a
+          time because Java.Common.targets builds (and packs) project references before invoking gradle.
+        -->
         <JavaProjects Include="$(RepoRoot)src\SignalR\**\*.javaproj"
-                      Exclude="@(ProjectToExclude)"
-                      BuildInParallel="false" />
+                      Exclude="@(ProjectToExclude)" />
 
         <ProjectToBuild Condition=" '$(BuildJava)' == 'true'" Include="@(JavaProjects)" Exclude="@(ProjectToExclude)" BuildStep="managed" />
         <ProjectToExclude Condition=" '$(BuildJava)' != 'true'" Include="@(JavaProjects)" />
