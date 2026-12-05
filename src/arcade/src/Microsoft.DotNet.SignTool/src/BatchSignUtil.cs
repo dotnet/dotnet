@@ -3,6 +3,7 @@
 
 using Microsoft.Build.Framework;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -10,6 +11,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using TaskLoggingHelper = Microsoft.Build.Utilities.TaskLoggingHelper;
 
@@ -235,46 +237,54 @@ internal sealed class BatchSignUtil
             ParallelOptions parallelOptions = new ParallelOptions();
             parallelOptions.MaxDegreeOfParallelism = _repackParallelism;
 
-            // It's possible that there are large containers within this set that, if
-            // repacked in parallel, could cause OOMs. To avoid this, we set a limit on the size of containers
-            // that we will repack in parallel based on the parallelism degree and a 2GB limit.
-            // Repack these in serial later.
-            var largeRepackList = new List<FileSignInfo>();
-            var smallRepackList = new List<FileSignInfo>();
+            // Repacking a container can need memory proportional to its size, so repacking many large
+            // containers at once could cause OOMs. Bound the combined size of the containers being repacked
+            // at the same time by the parallelism degree times the maximum parallel file size (2GB by default).
+            // A container larger than the whole budget is repacked alone. Start the largest containers first,
+            // as they usually take the longest.
+            long sizeBudget = _repackParallelism * _maximumParallelFileSizeInBytes;
+            long sizeInFlight = 0;
+            object sizeLock = new object();
 
-            foreach (var file in repackList)
+            var orderedRepackList = repackList
+                .Select(file => (File: file, Size: Math.Min(new FileInfo(file.FullPath).Length, sizeBudget)))
+                .OrderByDescending(item => item.Size)
+                .ToList();
+
+            _log.LogMessage(MessageImportance.High, $"Repacking {repackCount} containers in parallel, " +
+                $"{orderedRepackList.Count(item => item.Size > _maximumParallelFileSizeInBytes)} of them large.");
+
+            // Hand out the containers in order, one at a time, so that the largest ones start first.
+            Parallel.ForEach(Partitioner.Create(orderedRepackList, EnumerablePartitionerOptions.NoBuffering), parallelOptions, item =>
             {
-                FileInfo fileInfo = new FileInfo(file.FullPath);
-                if (fileInfo.Length > _maximumParallelFileSizeInBytes)
+                lock (sizeLock)
                 {
-                    largeRepackList.Add(file);
+                    while (sizeInFlight > 0 && sizeInFlight + item.Size > sizeBudget)
+                    {
+                        Monitor.Wait(sizeLock);
+                    }
+
+                    sizeInFlight += item.Size;
                 }
-                else
+
+                try
                 {
-                    smallRepackList.Add(file);
+                    repackContainer(item.File);
                 }
-            }
+                finally
+                {
+                    lock (sizeLock)
+                    {
+                        sizeInFlight -= item.Size;
+                        Monitor.PulseAll(sizeLock);
+                    }
+                }
 
-            _log.LogMessage(MessageImportance.High, $"Repacking {smallRepackList.Count} containers in parallel.");
-
-            Parallel.ForEach(smallRepackList, parallelOptions, file =>
-            {
-                repackContainer(file);
-                toRepackSet.Remove(file.FullPath);
+                lock (toRepackSet)
+                {
+                    toRepackSet.Remove(item.File.FullPath);
+                }
             });
-
-            if (largeRepackList.Count == 0)
-            {
-                return;
-            }
-
-            _log.LogMessage(MessageImportance.High, $"Repacking {largeRepackList.Count} large containers in serial.");
-
-            foreach (var file in largeRepackList)
-            {
-                repackContainer(file);
-                toRepackSet.Remove(file.FullPath);
-            }
         }
 
         void repackContainer(FileSignInfo file)
