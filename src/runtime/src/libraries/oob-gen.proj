@@ -11,7 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="$(MSBuildThisFileDirectory)*\gen\**\*.*proj"
                       Exclude="@(ProjectExclusions)"
-                      GlobalPropertiesToRemove="LibrariesRuntimeFlavor;RuntimeFlavor"
+                      GlobalPropertiesToRemove="RuntimeFlavor"
                       SetTargetFramework="TargetFramework=netstandard2.0" />
   </ItemGroup>
 
