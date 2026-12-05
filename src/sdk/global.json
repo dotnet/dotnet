@@ -28,7 +28,7 @@
     "Microsoft.DotNet.Helix.Sdk": "12.0.0-beta.26564.101",
     "Microsoft.Build.NoTargets": "3.7.134",
     "Microsoft.Build.Traversal": "4.1.82",
-    "Microsoft.WixToolset.Sdk": "7.0.2-dotnet.14",
+    "Microsoft.WixToolset.Sdk": "7.0.2-dotnet.15",
     "MSTest.Sdk": "5.0.0-preview.26571.1"
   },
   "test": {

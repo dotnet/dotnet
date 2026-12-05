@@ -5,7 +5,7 @@ are expressed as central `<PackageVersion>` items.
 -->
 <Project>
   <PropertyGroup>
-    <MicrosoftWixToolsetSdkVersion>7.0.2-dotnet.14</MicrosoftWixToolsetSdkVersion>
+    <MicrosoftWixToolsetSdkVersion>7.0.2-dotnet.15</MicrosoftWixToolsetSdkVersion>
     <!-- Heat is unavailable in WiX 7. -->
     <MicrosoftWixToolsetHeatVersion>6.0.3-dotnet.19</MicrosoftWixToolsetHeatVersion>
   </PropertyGroup>
