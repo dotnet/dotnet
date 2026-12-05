@@ -653,6 +653,25 @@
       <FullCommand Condition="'$(MinimalConsoleLogOutput)' == 'true'">$(FullCommand) &gt; $(RepoConsoleLogFile) 2&gt;&amp;1</FullCommand>
     </PropertyGroup>
 
+    <!-- Repositories with lots of slack before their first dependent starts (RepoBuildLowPriority=true) run at
+         below-normal CPU priority so that they yield the CPU to critical-path repositories (i.e. runtime)
+         building concurrently. The priority only matters under contention and is inherited by all child processes.
+         Opt out with /p:RepoBuildLowPriority=false. -->
+    <PropertyGroup Condition="'$(RepoBuildLowPriority)' == 'true'">
+      <FullCommand Condition="'$(BuildOS)' != 'windows'">nice -n 10 $(FullCommand)</FullCommand>
+      <_RepoBuildLowPriorityScript Condition="'$(BuildOS)' == 'windows'">$([MSBuild]::NormalizePath('$(BaseIntermediateOutputPath)', 'RepoBuild.cmd'))</_RepoBuildLowPriorityScript>
+    </PropertyGroup>
+
+    <!-- On Windows, run the command from a script through 'start /belownormal' which avoids having to re-quote it. -->
+    <WriteLinesToFile Condition="'$(_RepoBuildLowPriorityScript)' != ''"
+                      File="$(_RepoBuildLowPriorityScript)"
+                      Lines="@echo off;$([MSBuild]::Escape('$(FullCommand)'))"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+    <PropertyGroup Condition="'$(_RepoBuildLowPriorityScript)' != ''">
+      <FullCommand>start "" /b /wait /belownormal cmd /d /c "$(_RepoBuildLowPriorityScript)"</FullCommand>
+    </PropertyGroup>
+
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(RepoConsoleLogFile)'));
                           $(ArtifactsAssetsDir)" />
 
