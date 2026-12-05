@@ -1222,6 +1222,91 @@ $@"
         });
     }
 
+    [Theory]
+    // Every container exceeds the size budget, so they are repacked one at a time.
+    [InlineData(2, 1)]
+    // Containers above the 40,000 byte budget are repacked alone, smaller ones together.
+    [InlineData(4, 10_000)]
+    // Default budget, all containers are repacked in parallel.
+    [InlineData(8, 0)]
+    public void RepackedContainersDoNotDependOnRepackScheduling(int repackParallelism, long maximumParallelFileSizeInBytes)
+    {
+        var expected = SignContainersAndGetContents("serial", repackParallelism: 1, maximumParallelFileSizeInBytes: 0);
+        var actual = SignContainersAndGetContents("scheduled", repackParallelism, maximumParallelFileSizeInBytes);
+
+        expected.Should().Contain(entry => entry.EndsWith(".dll signed"));
+        actual.Should().Equal(expected);
+    }
+
+    private List<string> SignContainersAndGetContents(string relativePath, int repackParallelism, long maximumParallelFileSizeInBytes)
+    {
+        var containers = new[] { "NestedContainer.1.0.0.nupkg", "test.zip", "PackageWithZip.nupkg", "test.vsix" };
+        var itemsToSign = containers.Select(name => new ItemToSign(GetResourcePath(name, relativePath))).ToList();
+
+        var strongNameSignInfo = new Dictionary<string, List<SignInfo>>()
+        {
+            { "581d91ccdfc4ea9c", new List<SignInfo>{ new SignInfo(certificate: "ArcadeCertTest", strongName: "ArcadeStrongTest") } }
+        };
+
+        var buildEngine = new FakeBuildEngine();
+        var task = new SignToolTask { BuildEngine = buildEngine };
+        var tempDir = Path.Combine(_tmpDir, relativePath, "temp");
+        var signToolArgs = new SignToolArgs(tempDir, microBuildCorePath: "MicroBuildCorePath", testSign: true, dotnetPath: null, msbuildVerbosity: "quiet", tempDir, enclosingDir: "", "", wix3ToolsPath: null, wixToolsPath: null, pkgToolPath: s_pkgToolPath, dotnetTimeout: -1);
+        var signTool = new FakeSignTool(signToolArgs, task.Log);
+        var configuration = new Configuration(signToolArgs.TempDir, itemsToSign, strongNameSignInfo, new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>(), s_fileExtensionSignInfo, null, null, pkgToolPath: s_pkgToolPath, snPath: s_snPath, task.Log);
+        var util = new BatchSignUtil(
+            task.BuildEngine,
+            task.Log,
+            signTool,
+            configuration.GenerateListOfFiles(),
+            new string[] { },
+            configuration._hashToCollisionIdMap,
+            repackParallelism,
+            maximumParallelFileSizeInBytes);
+
+        util.Go(doStrongNameCheck: true);
+
+        task.Log.HasLoggedErrors.Should().BeFalse();
+
+        var contents = new List<string>();
+        foreach (var item in itemsToSign)
+        {
+            using var stream = File.OpenRead(item.FullPath);
+            AddZipContents(signTool, stream, Path.GetFileName(item.FullPath), contents);
+        }
+
+        return contents;
+    }
+
+    private static void AddZipContents(FakeSignTool signTool, Stream stream, string prefix, List<string> contents)
+    {
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        foreach (var entry in archive.Entries.OrderBy(e => e.FullName, StringComparer.Ordinal))
+        {
+            using var entryStream = new MemoryStream();
+            using (var source = entry.Open())
+            {
+                source.CopyTo(entryStream);
+            }
+
+            entryStream.Position = 0;
+            var name = $"{prefix}/{entry.FullName}";
+            var extension = Path.GetExtension(entry.FullName);
+            if (extension is ".zip" or ".nupkg" or ".vsix")
+            {
+                AddZipContents(signTool, entryStream, name, contents);
+            }
+            else if (extension is ".dll" or ".exe")
+            {
+                contents.Add($"{name} {(signTool.VerifySignedPEFile(entryStream) == SigningStatus.Signed ? "signed" : "unsigned")}");
+            }
+            else
+            {
+                contents.Add(name);
+            }
+        }
+    }
+
     [Fact]
     public void NestedContainerWithCollisions()
     {
