@@ -47,18 +47,25 @@
     <!--
       Define one recursive build invocation for each installer target.
       This allows each type of installer to set properties as it needs without interfering with the others.
+      The Debian and RPM packages are independent, so build them in a single MSBuild invocation that can run them in parallel.
+      The other installers are built afterwards, one target at a time, as before.
     -->
     <ItemGroup>
-      <_InstallerBuildProject
+      <_LinuxInstallerBuildProject
         Include="$(MSBuildProjectFile)"
-        Targets="GenerateDeb"
         Properties="_IsIndividualInstallerBuild=true;GenerateDeb=true"
         Condition="'$(GenerateDeb)' == 'true'" />
-      <_InstallerBuildProject
+      <_LinuxInstallerBuildProject
         Include="$(MSBuildProjectFile)"
-        Targets="GenerateRpm"
         Properties="_IsIndividualInstallerBuild=true;GenerateRpm=true"
         Condition="'$(GenerateRpm)' == 'true'" />
+    </ItemGroup>
+    <MSBuild Projects="@(_LinuxInstallerBuildProject)"
+             Targets="_GenerateLinuxInstaller"
+             BuildInParallel="$(BuildInParallel)"
+             Condition="'@(_LinuxInstallerBuildProject)' != ''" />
+
+    <ItemGroup>
       <_InstallerBuildProject
         Include="$(MSBuildProjectFile)"
         Targets="GenerateMsi"
@@ -82,7 +89,8 @@
     </ItemGroup>
     <MSBuild Projects="@(_InstallerBuildProject)"
              Targets="%(_InstallerBuildProject.Targets)"
-             BuildInParallel="$(BuildInParallel)" />
+             BuildInParallel="$(BuildInParallel)"
+             Condition="'@(_InstallerBuildProject)' != ''" />
   </Target>
 
   <!-- When we're actually building an installer, include the installer build targets file. -->
