@@ -657,10 +657,12 @@
          below-normal CPU priority so that they yield the CPU to critical-path repositories (i.e. runtime)
          building concurrently. The priority only matters under contention and is inherited by all child processes.
          Opt out with /p:RepoBuildLowPriority=false.
+         Unix uses the lowest niceness (19): with 10, the deferred low-priority work still took up to ~1.4 cores
+         from runtime's CPU-bound post-bootstrap build, cancelling most of the bootstrap gain.
          TODO: Replace the 'nice' prefix and the Windows wrapper script below with Exec's ProcessPriority parameter
          once https://github.com/dotnet/msbuild/pull/15773 is available in the bootstrap SDK. -->
     <PropertyGroup Condition="'$(RepoBuildLowPriority)' == 'true'">
-      <FullCommand Condition="'$(BuildOS)' != 'windows'">nice -n 10 $(FullCommand)</FullCommand>
+      <FullCommand Condition="'$(BuildOS)' != 'windows'">nice -n 19 $(FullCommand)</FullCommand>
       <_RepoBuildLowPriorityScript Condition="'$(BuildOS)' == 'windows'">$([MSBuild]::NormalizePath('$(BaseIntermediateOutputPath)', 'RepoBuild.cmd'))</_RepoBuildLowPriorityScript>
     </PropertyGroup>
 
