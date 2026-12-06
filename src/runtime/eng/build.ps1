@@ -392,9 +392,10 @@ $env:DOTNETSDK_ALLOW_TARGETING_PACK_CACHING=0
 if ($bootstrap -eq $True) {
 
   # Strip build actions other than -restore and -build from the arguments for the bootstrap build.
-  # Also strip /p:BuildAllConfigurations=true which gets added together with -pack.
+  # Also strip /p:BuildAllConfigurations=true which gets added together with -pack, and
+  # /p:BuildTargetFramework=* (from -framework) as the bootstrap tools need their own target frameworks.
   $bootstrapArguments = $(($arguments -split ' ') | Where-Object {
-      $_ -notmatch '^(--?(sign|publish|pack|test)|/p:(sign|publish|pack|test|testnobuild)=.*|/p:BuildAllConfigurations=true)$'
+      $_ -notmatch '^(--?(sign|publish|pack|test)|/p:(sign|publish|pack|test|testnobuild|BuildTargetFramework)=.*|/p:BuildAllConfigurations=true)$'
   }) -join ' '
 
   # The bootstrap build only needs to restore and build. Explicitly disable the other actions

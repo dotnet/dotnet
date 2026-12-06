@@ -599,7 +599,8 @@ arguments+=("/p:CMakeArgs=\"$cmakeargs\"" ${extraargs[@]+"${extraargs[@]}"})
 
 if [[ "$bootstrap" == "1" ]]; then
   # Strip build actions other than -restore and -build from the arguments for the bootstrap build.
-  # Also strip /p:BuildAllConfigurations=true which gets added together with -pack.
+  # Also strip /p:BuildAllConfigurations=true which gets added together with -pack, and
+  # /p:BuildTargetFramework=* (from --framework) as the bootstrap tools need their own target frameworks.
   bootstrapArguments=()
   for argument in "${arguments[@]}"; do
     add=1
@@ -608,6 +609,9 @@ if [[ "$bootstrap" == "1" ]]; then
         add=0
       fi
     done
+    if [[ "$argument" == /p:BuildTargetFramework=* ]]; then
+      add=0
+    fi
     if [[ $add == 1 ]]; then
       bootstrapArguments+=("$argument")
     fi
