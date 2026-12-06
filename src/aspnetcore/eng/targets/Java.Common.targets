@@ -43,13 +43,6 @@
              BuildInParallel="false" />
   </Target>
 
-  <!-- With NoBuild, Pack doesn't depend on Build, so pack the references first to keep the gradle invocations serialized. -->
-  <Target Name="_PackJavaProjectReferences">
-    <MSBuild Projects="@(ProjectReference)"
-             Targets="Pack"
-             BuildInParallel="false" />
-  </Target>
-
   <Target Name="Build" DependsOnTargets="$(BuildDependsOn)" />
 
   <Target Name="GetBuildInputCacheFile">
@@ -90,10 +83,6 @@
   <PropertyGroup>
     <PackDependsOn Condition="'$(NoBuild)' != 'true'">
       Build;
-      $(PackDependsOn);
-    </PackDependsOn>
-    <PackDependsOn Condition="'$(NoBuild)' == 'true'">
-      _PackJavaProjectReferences;
       $(PackDependsOn);
     </PackDependsOn>
   </PropertyGroup>

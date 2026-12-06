@@ -164,9 +164,13 @@
           The Java projects keep the default BuildInParallel=true so that they build concurrently with the managed
           projects instead of in a separate serial batch before them. Their gradle invocations still run one at a
           time because Java.Common.targets builds (and packs) project references before invoking gradle.
+          With NoBuild, Pack and Test don't consistently go through that reference chain, so keep the original
+          serial batch.
         -->
         <JavaProjects Include="$(RepoRoot)src\SignalR\**\*.javaproj"
-                      Exclude="@(ProjectToExclude)" />
+                      Exclude="@(ProjectToExclude)">
+          <BuildInParallel Condition="'$(NoBuild)' == 'true'">false</BuildInParallel>
+        </JavaProjects>
 
         <ProjectToBuild Condition=" '$(BuildJava)' == 'true'" Include="@(JavaProjects)" Exclude="@(ProjectToExclude)" BuildStep="managed" />
         <ProjectToExclude Condition=" '$(BuildJava)' != 'true'" Include="@(JavaProjects)" />
