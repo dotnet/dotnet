@@ -662,7 +662,9 @@
       <_RepoBuildLowPriorityScript Condition="'$(BuildOS)' == 'windows'">$([MSBuild]::NormalizePath('$(BaseIntermediateOutputPath)', 'RepoBuild.cmd'))</_RepoBuildLowPriorityScript>
     </PropertyGroup>
 
-    <!-- On Windows, run the command from a script through 'start /belownormal' which avoids having to re-quote it. -->
+    <!-- On Windows, run the command from a script through 'start /belownormal' which avoids having to re-quote it.
+         The script is written as UTF-8, so Exec must also use UTF-8 (it then switches cmd to code page 65001)
+         instead of the OEM code page which would misdecode non-ASCII paths and arguments. -->
     <WriteLinesToFile Condition="'$(_RepoBuildLowPriorityScript)' != ''"
                       File="$(_RepoBuildLowPriorityScript)"
                       Lines="@echo off;$([MSBuild]::Escape('$(FullCommand)'))"
@@ -670,6 +672,7 @@
                       WriteOnlyWhenDifferent="true" />
     <PropertyGroup Condition="'$(_RepoBuildLowPriorityScript)' != ''">
       <FullCommand>start "" /b /wait /belownormal cmd /d /c "$(_RepoBuildLowPriorityScript)"</FullCommand>
+      <_RepoBuildExecUseUtf8Encoding>Always</_RepoBuildExecUseUtf8Encoding>
     </PropertyGroup>
 
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(RepoConsoleLogFile)'));
@@ -697,6 +700,7 @@
           EnvironmentVariables="@(EnvironmentVariables);@(BuildEnvironmentVariable)"
           YieldDuringToolExecution="true"
           IgnoreStandardErrorWarningFormat="true"
+          UseUtf8Encoding="$(_RepoBuildExecUseUtf8Encoding)"
           Timeout="$(_RepoBuildTimeoutMilliseconds)"
           StandardOutputImportance="$(RepoStandardOutputImportance)">
       <Output TaskParameter="ExitCode" PropertyName="RepoBuildExitCode" />
