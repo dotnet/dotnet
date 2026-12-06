@@ -271,7 +271,7 @@ public class SignToolTask : Task
                 ItemsToSkipStrongNameCheck?.Select(i => i.ItemSpec).ToArray(),
                 configuration._hashToCollisionIdMap,
                 repackParallelism: RepackParallelism,
-                maximumParallelFileSizeInBytes: MaximumParallelFileSize * 1024L * 1024,
+                maximumParallelFileSizeInBytes: MaximumParallelFileSize * 1024 * 1024,
                 telemetry: telemetry);
 
             if (Log.HasLoggedErrors) return;
