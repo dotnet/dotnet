@@ -526,6 +526,8 @@ Copyright (c) .NET Foundation. All rights reserved.
        _PrepareForReadyToRunCompilation. -->
   <UsingTask Condition="'$(Crossgen2TasksOverriden)' != 'true'" TaskName="RunReadyToRunCompiler" AssemblyFile="$(CrossGenTasksPath)" />
   <Target Name="_CreateR2RImages">
+    <!-- CallTarget instead of DependsOnTargets: targets that hook BeforeTargets="_CreateR2RImages" can add compiler
+         inputs, and DependsOnTargets would run the up-to-date check before those hooks. -->
     <CallTarget Targets="_ComputeOutOfDateReadyToRunCompileList">
       <Output TaskParameter="TargetOutputs" ItemName="_ReadyToRunCompileListToCompile" />
     </CallTarget>
