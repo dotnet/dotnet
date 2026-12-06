@@ -49,7 +49,7 @@ This file should be imported by eng/Versions.props
     <SystemReflectionMetadataLoadContextPackageVersion>12.0.0-alpha.1.26561.116</SystemReflectionMetadataLoadContextPackageVersion>
     <SystemTextJsonPackageVersion>12.0.0-alpha.1.26561.116</SystemTextJsonPackageVersion>
     <!-- dotnet-emsdk dependencies -->
-    <MicrosoftNETRuntimeEmscriptenInternalPackageVersion>12.0.0-alpha.1.26575.1</MicrosoftNETRuntimeEmscriptenInternalPackageVersion>
+    <MicrosoftNETRuntimeEmscriptenInternalPackageVersion>12.0.0-alpha.1.26606.1</MicrosoftNETRuntimeEmscriptenInternalPackageVersion>
     <!-- dotnet-icu dependencies -->
     <MicrosoftNETCoreRuntimeICUTransportPackageVersion>12.0.0-alpha.1.26569.1</MicrosoftNETCoreRuntimeICUTransportPackageVersion>
     <!-- dotnet-llvm-project dependencies -->
