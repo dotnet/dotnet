@@ -46,9 +46,9 @@ internal sealed class BatchSignUtil
         _itemsToSkipStrongNameCheck = itemsToSkipStrongNameCheck ?? Array.Empty<string>();
         _telemetry = telemetry;
         _hashToCollisionIdMap = hashToCollisionIdMap;
-        _repackParallelism = repackParallelism != 0 ? repackParallelism : Environment.ProcessorCount;
-        _maximumParallelFileSizeInBytes = maximumParallelFileSizeInBytes != 0 ?
-            maximumParallelFileSizeInBytes : 2048 / _repackParallelism * 1024 * 1024;
+        _repackParallelism = repackParallelism > 0 ? repackParallelism : Environment.ProcessorCount;
+        _maximumParallelFileSizeInBytes = maximumParallelFileSizeInBytes > 0 ?
+            maximumParallelFileSizeInBytes : 2048L * 1024 * 1024 / _repackParallelism;
     }
 
     internal void Go(bool doStrongNameCheck)

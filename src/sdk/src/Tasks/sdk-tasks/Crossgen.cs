@@ -87,7 +87,8 @@ namespace Microsoft.DotNet.Build.Tasks
 
                 try
                 {
-                    Parallel.For(0, assemblies.Length, parallelOptions, i =>
+                    // Hand out the assemblies one at a time and in order, so that the largest ones start first.
+                    Parallel.ForEach(Partitioner.Create(Enumerable.Range(0, assemblies.Length), EnumerablePartitionerOptions.NoBuffering), parallelOptions, i =>
                         results[i] = Compile(i, assemblies[i], Path.Combine(tempDirPath, i.ToString(CultureInfo.InvariantCulture))));
                 }
                 catch (OperationCanceledException)
@@ -100,7 +101,8 @@ namespace Microsoft.DotNet.Build.Tasks
                     LogResult(result);
                 }
 
-                if (Log.HasLoggedErrors)
+                // Don't touch the inputs if the build was canceled after all compilations finished.
+                if (Log.HasLoggedErrors || _cancellation.IsCancellationRequested)
                 {
                     return false;
                 }
