@@ -656,7 +656,9 @@
     <!-- Repositories with lots of slack before their first dependent starts (RepoBuildLowPriority=true) run at
          below-normal CPU priority so that they yield the CPU to critical-path repositories (i.e. runtime)
          building concurrently. The priority only matters under contention and is inherited by all child processes.
-         Opt out with /p:RepoBuildLowPriority=false. -->
+         Opt out with /p:RepoBuildLowPriority=false.
+         TODO: Replace the 'nice' prefix and the Windows wrapper script below with Exec's ProcessPriority parameter
+         once https://github.com/dotnet/msbuild/pull/15773 is available in the bootstrap SDK. -->
     <PropertyGroup Condition="'$(RepoBuildLowPriority)' == 'true'">
       <FullCommand Condition="'$(BuildOS)' != 'windows'">nice -n 10 $(FullCommand)</FullCommand>
       <_RepoBuildLowPriorityScript Condition="'$(BuildOS)' == 'windows'">$([MSBuild]::NormalizePath('$(BaseIntermediateOutputPath)', 'RepoBuild.cmd'))</_RepoBuildLowPriorityScript>
