@@ -1,0 +1,61 @@
+name: SDK Next
+
+on:
+  workflow_dispatch:
+    inputs:
+      RunWindowsTests:
+        description: Run SDK Next integration tests on Windows
+        type: boolean
+        default: true
+      RunLinuxTests:
+        description: Run SDK Next integration tests on Linux
+        type: boolean
+        default: true
+      RunMacOSTests:
+        description: Run SDK Next integration tests on macOS
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows
+    if: inputs.RunWindowsTests
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: Dotnet.Integration.Test (SDK Next)
+      osName: Windows
+      runsOn: ${{ vars.WINDOWS_RUNNER || 'windows-2025-vs2026' }}
+      testType: Functional
+      testTargetFramework: sdkNext
+      testProjectPath: test/NuGet.Core.FuncTests/Dotnet.Integration.Test/Dotnet.Integration.Test.csproj
+      useDotNetBuild: true
+      timeoutInMinutes: 60
+
+  linux:
+    name: Linux
+    if: inputs.RunLinuxTests
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: Dotnet.Integration.Test (SDK Next)
+      osName: Linux
+      runsOn: ubuntu-latest
+      testType: Functional
+      testTargetFramework: sdkNext
+      testProjectPath: test/NuGet.Core.FuncTests/Dotnet.Integration.Test/Dotnet.Integration.Test.csproj
+      timeoutInMinutes: 60
+
+  macos:
+    name: MacOS
+    if: inputs.RunMacOSTests
+    uses: ./.github/workflows/pr-job.yml
+    with:
+      displayName: Dotnet.Integration.Test (SDK Next)
+      osName: MacOS
+      runsOn: macos-15-intel
+      testType: Functional
+      testTargetFramework: sdkNext
+      testProjectPath: test/NuGet.Core.FuncTests/Dotnet.Integration.Test/Dotnet.Integration.Test.csproj
+      timeoutInMinutes: 60

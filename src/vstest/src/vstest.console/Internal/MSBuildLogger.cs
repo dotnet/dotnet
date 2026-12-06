@@ -41,6 +41,12 @@ internal class MSBuildLogger : ITestLoggerWithParameters
         private set;
     }
 
+    /// <summary>
+    /// Gets the verbosity passed by VSTestTask2. Defaults to <see cref="ConsoleLogger.Verbosity.Normal"/>,
+    /// so informational messages are forwarded when no verbosity is given.
+    /// </summary>
+    internal ConsoleLogger.Verbosity VerbosityLevel { get; private set; } = ConsoleLogger.Verbosity.Normal;
+
     // Default constructor is needed for a logger to be able to activate it.
     public MSBuildLogger() { }
 
@@ -67,6 +73,14 @@ internal class MSBuildLogger : ITestLoggerWithParameters
 
     public void Initialize(TestLoggerEvents events, Dictionary<string, string?> parameters)
     {
+        ValidateArg.NotNull(parameters, nameof(parameters));
+
+        if (parameters.TryGetValue(ConsoleLogger.VerbosityParam, out var verbosity)
+            && Enum.TryParse(verbosity, ignoreCase: true, out ConsoleLogger.Verbosity verbosityLevel))
+        {
+            VerbosityLevel = verbosityLevel;
+        }
+
         Initialize(events, string.Empty);
     }
 
@@ -75,6 +89,12 @@ internal class MSBuildLogger : ITestLoggerWithParameters
         switch (e.Level)
         {
             case TestMessageLevel.Informational:
+                // Same policy as ConsoleLogger: hide informational messages at quiet and minimal verbosity.
+                if (VerbosityLevel is ConsoleLogger.Verbosity.Quiet or ConsoleLogger.Verbosity.Minimal)
+                {
+                    break;
+                }
+
                 SendMessage($"output-info", e.Message);
                 break;
             case TestMessageLevel.Warning:
