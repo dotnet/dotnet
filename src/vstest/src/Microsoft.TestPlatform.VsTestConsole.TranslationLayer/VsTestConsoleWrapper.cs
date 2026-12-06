@@ -91,12 +91,16 @@ public class VsTestConsoleWrapper : IVsTestConsoleWrapper
     /// Initializes a new instance of the <see cref="VsTestConsoleWrapper"/> class.
     /// </summary>
     ///
-    /// <remarks>Defined for testing purposes.</remarks>
+    /// <remarks>
+    /// The specified dotnet host is used only when <paramref name="vstestConsolePath"/> points to a DLL.
+    /// When launching an executable, the runner is started directly.
+    /// </remarks>
     ///
-    /// <param name="vstestConsolePath">Path to the test runner <c>vstest.console.exe</c>.</param>
-    /// <param name="dotnetExePath">Path to dotnet exe, needed for CI builds.</param>
+    /// <param name="vstestConsolePath">Path to the test runner <c>vstest.console.exe</c> or <c>vstest.console.dll</c>.</param>
+    /// <param name="dotnetExePath">Path to the dotnet executable used to launch <c>vstest.console.dll</c>.
+    /// An empty string uses the default dotnet host resolution.</param>
     /// <param name="consoleParameters">The parameters to be passed onto the runner process.</param>
-    internal VsTestConsoleWrapper(
+    public VsTestConsoleWrapper(
         string vstestConsolePath,
         string dotnetExePath,
         ConsoleParameters consoleParameters)

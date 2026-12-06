@@ -57,7 +57,6 @@
 
   <PropertyGroup>
     <CoreLibConfiguration>$(CoreCLRConfiguration)</CoreLibConfiguration>
-    <LibrariesRuntimeFlavor Condition="'$(LibrariesRuntimeFlavor)' == ''">CoreCLR</LibrariesRuntimeFlavor>
     <UseRuntimeCoreLibProjectReference>false</UseRuntimeCoreLibProjectReference>
     <UseRuntimeManagedProjectReferences>true</UseRuntimeManagedProjectReferences>
   </PropertyGroup>
@@ -65,7 +64,7 @@
   <ItemGroup>
     <PublishReadyToRunExclude Include="System.Private.CoreLib.dll" />
     <ProjectReference Include="$(CoreClrProjectRoot)crossgen-corelib.proj"
-                      GlobalPropertiesToRemove="LibrariesRuntimeFlavor;RuntimeFlavor;RuntimeIdentifier;TargetFramework"
+                      GlobalPropertiesToRemove="RuntimeFlavor;RuntimeIdentifier;TargetFramework"
                       OutputItemType="_RuntimeCoreLibFile"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(CoreCLRConfiguration)"
@@ -74,7 +73,7 @@
     <ProjectReference Include="$(CoreLibProject)"
                       Condition="'$(TargetOS)' == 'browser'"
                       AdditionalProperties="BuildAllProjects=true"
-                      GlobalPropertiesToRemove="LibrariesRuntimeFlavor;RuntimeFlavor;RuntimeIdentifier;TargetFramework"
+                      GlobalPropertiesToRemove="RuntimeFlavor;RuntimeIdentifier;TargetFramework"
                       OutputItemType="_WasmCoreLibIL"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(CoreCLRConfiguration)"

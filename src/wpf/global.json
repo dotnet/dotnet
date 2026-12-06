@@ -13,12 +13,12 @@
     "dotnet": "12.0.100-alpha.1.26571.102",
     "runtimes": {
       "dotnet/x64": [
-        "$(MicrosoftNETCorePlatformsVersion)",
-        "$(MicrosoftNETCoreAppRefVersion)"
+        "$(MicrosoftNETCoreAppRefVersion)",
+        "$(MicrosoftNETCorePlatformsVersion)"
       ],
       "dotnet/x86": [
-        "$(MicrosoftNETCorePlatformsVersion)",
-        "$(MicrosoftNETCoreAppRefVersion)"
+        "$(MicrosoftNETCoreAppRefVersion)",
+        "$(MicrosoftNETCorePlatformsVersion)"
       ]
     },
     "vs": {
@@ -26,8 +26,8 @@
     }
   },
   "msbuild-sdks": {
-    "Microsoft.DotNet.Arcade.Sdk": "12.0.0-beta.26575.106",
-    "Microsoft.DotNet.Helix.Sdk": "12.0.0-beta.26575.106",
+    "Microsoft.DotNet.Arcade.Sdk": "12.0.0-beta.26578.109",
+    "Microsoft.DotNet.Helix.Sdk": "12.0.0-beta.26578.109",
     "Microsoft.Build.NoTargets": "3.7.56"
   },
   "native-tools": {

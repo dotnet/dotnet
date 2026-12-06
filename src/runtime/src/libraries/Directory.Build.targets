@@ -26,7 +26,7 @@
 
   <ItemGroup>
     <ProjectReference Update="$(CoreLibProject)"
-                      GlobalPropertiesToRemove="LibrariesRuntimeFlavor;RuntimeFlavor" />
+                      GlobalPropertiesToRemove="RuntimeFlavor" />
   </ItemGroup>
 
   <PropertyGroup>
