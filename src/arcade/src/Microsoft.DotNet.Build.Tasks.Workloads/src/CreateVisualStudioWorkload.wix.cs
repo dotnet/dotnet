@@ -135,9 +135,9 @@ public class CreateVisualStudioWorkload : VisualStudioWorkloadTaskBase
 
     /// <summary>
     /// A set of previously built workload pack MSI payload packages, e.g. <c>Microsoft.NET.Runtime.Emscripten.Node.win-x64.Msi.x64</c>.
-    /// When a package matching a workload pack's ID, version and platform is found, the MSI it contains is used for the
-    /// SWIX project instead of building a new MSI. No MSI item, payload package project or wixpack is produced for those packs.
-    /// This is only supported when <see cref="CreateWorkloadPackGroups"/> is false.
+    /// When set, the MSI for every workload pack and platform is taken from the package matching the pack's ID, version and
+    /// platform instead of building a new MSI, and the task fails if there's no matching package. No MSI item, payload
+    /// package project or wixpack is produced for the packs. This is only supported when <see cref="CreateWorkloadPackGroups"/> is false.
     /// </summary>
     public ITaskItem[] PrebuiltPackMsiPackages
     {
@@ -376,6 +376,27 @@ public class CreateVisualStudioWorkload : VisualStudioWorkloadTaskBase
                 {
                     manifestMsi.WorkloadPackGroups.AddRange(packGroupJsonList);
                 }
+            }
+        }
+
+        if (_prebuiltPackMsiPackages.Count > 0)
+        {
+            foreach (BuildData data in buildData.Values)
+            {
+                foreach (string platform in data.FeatureBands.Keys)
+                {
+                    string payloadPackageId = GetPrebuiltPackMsiPackageId(data.Package, platform);
+                    if (!_prebuiltPackMsiPackages.ContainsKey(GetPrebuiltPackMsiPackageKey(payloadPackageId, data.Package.PackageVersion)))
+                    {
+                        Log.LogError($"No prebuilt MSI package '{payloadPackageId}' with version '{data.Package.PackageVersion}' was found for '{data.Package.PackagePath}'. " +
+                            $"All workload pack MSIs must be provided by {nameof(PrebuiltPackMsiPackages)} when it's set.");
+                    }
+                }
+            }
+
+            if (Log.HasLoggedErrors)
+            {
+                return false;
             }
         }
 
