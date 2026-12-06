@@ -149,13 +149,24 @@ A damaged file blocks the PR. Report the file, the culprit commit and the fix: w
 branch (this keeps VMR-only edits; never force-push). Send flow defects to @dotnet/prodconsvcs (General VMR infra in the Repo
 Ownership table).
 
-## 8. Authentication problems are findings
+## 8. Before closing, approving or merging a code-flow PR
+
+- **An empty code-flow PR is waiting for a human, not abandoned.** After a conflict, or when an opposite flow has merged (Maestro
+  comments `Conflict detected` or `opposite codeflow merged`), Maestro may reset the branch to an `Initial commit for subscription …`
+  with no file changes. The repo owner resolves it (`darc vmr resolve-conflict`) and pushes to the PR. Never recommend closing such a
+  PR. Route it to the repo owner. Closing loses any resolution already pushed (#11113: the resolution landed 40 minutes after the
+  check that called the PR empty).
+- **Re-read the PR right before acting.** Do not act on a report's or an earlier check's view of the PR. Fetch the head SHA, the
+  changed-file count and the commits immediately before any close, approve or merge. Stop if a non-bot commit or a newer Maestro
+  comment appeared since the data the recommendation was based on.
+
+## 9. Authentication problems are findings
 
 If the collector could not read internal data, the report is **partial, not healthy**. Keep the explicit error and its sign-in hint
 in the report. Do not confuse it with a CI job's own private-feed 401, which is a build failure to triage. Run the preflight first: it
 prints authentication problems, with the sign-in command, before anything else.
 
-## 9. Before you report
+## 10. Before you report
 
 - [ ] Fatal classification came from records, not message text
 - [ ] The named diagnostic is the one that terminated the leg, and the name matches the previous finding names
