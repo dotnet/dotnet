@@ -1238,6 +1238,111 @@ $@"
         actual.Should().Equal(expected);
     }
 
+    [Fact]
+    public void RunWithCostBudgetKeepsCombinedCostWithinBudget()
+    {
+        var items = new (string Item, long Cost)[] { ("a", 6), ("b", 5), ("c", 4), ("d", 3), ("e", 2), ("f", 1) };
+        var started = new System.Collections.Concurrent.ConcurrentDictionary<string, System.Threading.ManualResetEventSlim>(
+            items.Select(item => new KeyValuePair<string, System.Threading.ManualResetEventSlim>(item.Item, new System.Threading.ManualResetEventSlim())));
+        var ran = new System.Collections.Concurrent.ConcurrentBag<string>();
+        object inFlightLock = new object();
+        long costInFlight = 0, maxCostInFlight = 0;
+        bool cStartedWhileARan = false;
+
+        BatchSignUtil.RunWithCostBudget(items, parallelism: 4, costBudget: 10, item =>
+        {
+            long cost = items.Single(i => i.Item == item).Cost;
+            lock (inFlightLock)
+            {
+                costInFlight += cost;
+                maxCostInFlight = Math.Max(maxCostInFlight, costInFlight);
+            }
+
+            started[item].Set();
+
+            // Keep every item running for a bit, so that items admitted beyond the budget would overlap.
+            System.Threading.Thread.Sleep(50);
+
+            // "a" (6) and "c" (4) fill the budget together, so "a" doesn't finish before "c" starts.
+            if (item == "a")
+            {
+                cStartedWhileARan = started["c"].Wait(TimeSpan.FromSeconds(30));
+            }
+
+            lock (inFlightLock)
+            {
+                costInFlight -= cost;
+            }
+
+            ran.Add(item);
+        });
+
+        cStartedWhileARan.Should().BeTrue();
+        maxCostInFlight.Should().BeLessThanOrEqualTo(10);
+        ran.Should().BeEquivalentTo(items.Select(item => item.Item));
+    }
+
+    [Fact]
+    public void RunWithCostBudgetRunsOversizedItemsAlone()
+    {
+        var items = new (string Item, long Cost)[] { ("small1", 1), ("large", 100), ("small2", 1), ("small3", 1) };
+        object inFlightLock = new object();
+        var inFlight = new HashSet<string>();
+        var overlappedWithLarge = new List<string>();
+        var ran = new System.Collections.Concurrent.ConcurrentBag<string>();
+
+        BatchSignUtil.RunWithCostBudget(items, parallelism: 4, costBudget: 10, item =>
+        {
+            lock (inFlightLock)
+            {
+                if (item == "large" ? inFlight.Count > 0 : inFlight.Contains("large"))
+                {
+                    overlappedWithLarge.Add(item);
+                }
+
+                inFlight.Add(item);
+            }
+
+            // Give the other workers the chance to start an item while this one runs.
+            System.Threading.Thread.Sleep(100);
+
+            lock (inFlightLock)
+            {
+                inFlight.Remove(item);
+            }
+
+            ran.Add(item);
+        });
+
+        overlappedWithLarge.Should().BeEmpty();
+        ran.Should().BeEquivalentTo(items.Select(item => item.Item));
+    }
+
+    [Fact]
+    public void RunWithCostBudgetReleasesCapacityWhenActionThrows()
+    {
+        var items = new (string Item, long Cost)[] { ("throws", 10), ("waits", 6) };
+        bool waitsRan = false;
+
+        var run = System.Threading.Tasks.Task.Run(() => BatchSignUtil.RunWithCostBudget(items, parallelism: 2, costBudget: 10, item =>
+        {
+            if (item == "throws")
+            {
+                // Let the other worker pick up "waits" and block on the budget before failing.
+                System.Threading.Thread.Sleep(200);
+                throw new InvalidOperationException("repack failed");
+            }
+
+            waitsRan = true;
+        }));
+
+        // Without releasing the capacity of the failed item, "waits" would block forever.
+        Action wait = () => run.Wait(TimeSpan.FromSeconds(30));
+        wait.Should().Throw<AggregateException>()
+            .Which.Flatten().InnerExceptions.Should().ContainSingle(e => e is InvalidOperationException);
+        waitsRan.Should().BeTrue();
+    }
+
     private List<string> SignContainersAndGetContents(string relativePath, int repackParallelism, long maximumParallelFileSizeInBytes)
     {
         var containers = new[] { "NestedContainer.1.0.0.nupkg", "test.zip", "PackageWithZip.nupkg", "test.vsix" };

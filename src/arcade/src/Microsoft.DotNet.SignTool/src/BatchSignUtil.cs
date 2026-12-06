@@ -234,55 +234,36 @@ internal sealed class BatchSignUtil
             }
             _log.LogMessage(MessageImportance.High, $"Repacking {repackCount} containers.");
 
-            ParallelOptions parallelOptions = new ParallelOptions();
-            parallelOptions.MaxDegreeOfParallelism = _repackParallelism;
-
             // Repacking a container can need memory proportional to its size, so repacking many large
             // containers at once could cause OOMs. Bound the combined size of the containers being repacked
             // at the same time by the parallelism degree times the maximum parallel file size (2GB by default).
-            // A container larger than the whole budget is repacked alone. Start the largest containers first,
-            // as they usually take the longest.
             long sizeBudget = _repackParallelism * _maximumParallelFileSizeInBytes;
-            long sizeInFlight = 0;
-            object sizeLock = new object();
+            bool tarGZipIsBufferedInMemory = !RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 
-            var orderedRepackList = repackList
-                .Select(file => (File: file, Size: Math.Min(new FileInfo(file.FullPath).Length, sizeBudget)))
-                .OrderByDescending(item => item.Size)
-                .ToList();
+            var costedRepackList = repackList.Select(file =>
+            {
+                long size = new FileInfo(file.FullPath).Length;
+
+                // Outside of Windows, a tarball is repacked by buffering its whole uncompressed content in memory,
+                // which can be many times its file size. Repack the large ones alone, by charging the whole budget.
+                if (tarGZipIsBufferedInMemory && file.IsTarGZip() && size > _maximumParallelFileSizeInBytes)
+                {
+                    size = sizeBudget;
+                }
+
+                return (Item: file, Cost: size);
+            }).ToList();
 
             _log.LogMessage(MessageImportance.High, $"Repacking {repackCount} containers in parallel, " +
-                $"{orderedRepackList.Count(item => item.Size > _maximumParallelFileSizeInBytes)} of them large.");
+                $"{costedRepackList.Count(item => item.Cost > _maximumParallelFileSizeInBytes)} of them large.");
 
-            // Hand out the containers in order, one at a time, so that the largest ones start first.
-            Parallel.ForEach(Partitioner.Create(orderedRepackList, EnumerablePartitionerOptions.NoBuffering), parallelOptions, item =>
+            RunWithCostBudget(costedRepackList, _repackParallelism, sizeBudget, file =>
             {
-                lock (sizeLock)
-                {
-                    while (sizeInFlight > 0 && sizeInFlight + item.Size > sizeBudget)
-                    {
-                        Monitor.Wait(sizeLock);
-                    }
-
-                    sizeInFlight += item.Size;
-                }
-
-                try
-                {
-                    repackContainer(item.File);
-                }
-                finally
-                {
-                    lock (sizeLock)
-                    {
-                        sizeInFlight -= item.Size;
-                        Monitor.PulseAll(sizeLock);
-                    }
-                }
+                repackContainer(file);
 
                 lock (toRepackSet)
                 {
-                    toRepackSet.Remove(item.File.FullPath);
+                    toRepackSet.Remove(file.FullPath);
                 }
             });
         }
@@ -417,6 +398,52 @@ internal sealed class BatchSignUtil
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="action"/> for each item, with at most <paramref name="parallelism"/> items at a time and
+    /// the combined cost of the running items within <paramref name="costBudget"/>. Items whose cost is at least the
+    /// budget run alone. The most expensive items start first, as they usually take the longest.
+    /// </summary>
+    internal static void RunWithCostBudget<T>(IEnumerable<(T Item, long Cost)> items, int parallelism, long costBudget, Action<T> action)
+    {
+        long costInFlight = 0;
+        object costLock = new object();
+
+        var orderedItems = items
+            .Select(item => (item.Item, Cost: Math.Min(item.Cost, costBudget)))
+            .OrderByDescending(item => item.Cost)
+            .ToList();
+
+        // Hand out the items in order, one at a time, so that the most expensive ones start first.
+        Parallel.ForEach(
+            Partitioner.Create(orderedItems, EnumerablePartitionerOptions.NoBuffering),
+            new ParallelOptions { MaxDegreeOfParallelism = parallelism },
+            item =>
+            {
+                lock (costLock)
+                {
+                    while (costInFlight > 0 && costInFlight + item.Cost > costBudget)
+                    {
+                        Monitor.Wait(costLock);
+                    }
+
+                    costInFlight += item.Cost;
+                }
+
+                try
+                {
+                    action(item.Item);
+                }
+                finally
+                {
+                    lock (costLock)
+                    {
+                        costInFlight -= item.Cost;
+                        Monitor.PulseAll(costLock);
+                    }
+                }
+            });
     }
 
     internal static bool RunWixTool(string toolName, string arguments, string workingDirectory, string wixToolsPath, TaskLoggingHelper log)
