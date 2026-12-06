@@ -114,6 +114,8 @@
     <PropertyGroup>
       <DebianPostinstTemplateFile>$(MSBuildThisFileDirectory)deb/postinst</DebianPostinstTemplateFile>
       <DebianPostinstFile>$(BaseIntermediateOutputPath)debian/postinst</DebianPostinstFile>
+      <!-- The Debian and RPM packages are built in parallel, so each needs its own copy of the generated script. -->
+      <DebianPostinstFile Condition="'$(GenerateRpm)' == 'true'">$(BaseIntermediateOutputPath)rpm/postinst</DebianPostinstFile>
     </PropertyGroup>
 
     <!-- Generate postinst file -->
