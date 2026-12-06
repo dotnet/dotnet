@@ -30,17 +30,23 @@
     All Java projects share a single gradle root, so gradle must never run for two of them at the same time.
     Build the references (and pack them when the overall build packs; Arcade sets __ImportPackTargets then)
     before this project invokes gradle, so that the reference chain serializes all gradle invocations even when
-    the Java projects are scheduled in parallel. With NoBuild, Pack depends on this target directly and only
-    packs the references.
+    the Java projects are scheduled in parallel.
   -->
   <Target Name="ResolveProjectReferences">
     <ItemGroup>
-      <_JavaProjectReferenceTarget Include="Build" Condition="'$(NoBuild)' != 'true'" />
-      <_JavaProjectReferenceTarget Include="Pack" Condition="'$(__ImportPackTargets)' == 'true' or '$(NoBuild)' == 'true'" />
+      <_JavaProjectReferenceTarget Include="Build" />
+      <_JavaProjectReferenceTarget Include="Pack" Condition="'$(__ImportPackTargets)' == 'true'" />
     </ItemGroup>
 
     <MSBuild Projects="@(ProjectReference)"
              Targets="@(_JavaProjectReferenceTarget)"
+             BuildInParallel="false" />
+  </Target>
+
+  <!-- With NoBuild, Pack doesn't depend on Build, so pack the references first to keep the gradle invocations serialized. -->
+  <Target Name="_PackJavaProjectReferences">
+    <MSBuild Projects="@(ProjectReference)"
+             Targets="Pack"
              BuildInParallel="false" />
   </Target>
 
@@ -87,7 +93,7 @@
       $(PackDependsOn);
     </PackDependsOn>
     <PackDependsOn Condition="'$(NoBuild)' == 'true'">
-      ResolveProjectReferences;
+      _PackJavaProjectReferences;
       $(PackDependsOn);
     </PackDependsOn>
   </PropertyGroup>
