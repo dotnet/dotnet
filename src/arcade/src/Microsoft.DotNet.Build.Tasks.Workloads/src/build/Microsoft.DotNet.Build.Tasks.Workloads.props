@@ -7,5 +7,6 @@
 
   <UsingTask TaskName="CreateVisualStudioWorkload" AssemblyFile="$(MicrosoftDotNetBuildTasksWorkloadsAssembly)" Runtime="NET" />
   <UsingTask TaskName="CreateVisualStudioWorkloadSet" AssemblyFile="$(MicrosoftDotNetBuildTasksWorkloadsAssembly)" Runtime="NET" />
+  <UsingTask TaskName="CreateWorkloadPackMsis" AssemblyFile="$(MicrosoftDotNetBuildTasksWorkloadsAssembly)" Runtime="NET" />
 
 </Project>
