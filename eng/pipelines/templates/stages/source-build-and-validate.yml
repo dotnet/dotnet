@@ -170,6 +170,7 @@ stages:
   - stage: VMR_SourceOnly_Validation
     displayName: VMR Source-Only Validation
     dependsOn:
+    # Only build pass 1 vertical outputs are consumed, so don't wait for VMR_Vertical_Build_MultiPass.
     - VMR_Vertical_Build
     - VMR_SourceOnly_Build
     variables:

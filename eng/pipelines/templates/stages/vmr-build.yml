@@ -135,6 +135,8 @@ stages:
     displayName: Publish Assets
     dependsOn:
     - VMR_Vertical_Build
+    - ${{ if in(parameters.scope, 'full') }}:
+      - VMR_Vertical_Build_MultiPass
     - VMR_SourceOnly_Build
     jobs:
     - template: /eng/common/templates-official/job/publish-build-assets.yml

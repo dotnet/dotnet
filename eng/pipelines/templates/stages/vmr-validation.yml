@@ -49,6 +49,7 @@ stages:
   displayName: VMR Validation
   dependsOn:
   - VMR_Vertical_Build
+  - VMR_Vertical_Build_MultiPass
   - VMR_SourceOnly_Build
   variables:
   - template: ../variables/vmr-build.yml

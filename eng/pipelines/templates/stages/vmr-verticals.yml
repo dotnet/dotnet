@@ -614,33 +614,28 @@ stages:
           extraProperties: /p:PgoInstrument=true
           brandingType: ${{ variables.brandingType }}
 
-      ## Build Pass 2 verticals
+#### VERTICAL BUILD (Official, build passes 2 and 3) ####
+# Build pass 2 and 3 verticals run in their own stage so that stages which only consume build pass 1 outputs
+# (e.g. VMR_SourceOnly_Validation) don't wait for the Windows multi-pass chain. Jobs can only depend on jobs
+# in the same stage, so dependencies on build pass 1 jobs are expressed through the stage dependency.
+- ${{ if in(parameters.scope, 'full') }}:
+  - stage: VMR_Vertical_Build_MultiPass
+    displayName: VMR Vertical Build (Pass 2 and 3)
+    dependsOn:
+    - VMR_Vertical_Build
+    variables:
+    - template: ../variables/vmr-build.yml
+      parameters:
+        desiredSigning: ${{ parameters.desiredSigning }}
+        isOfficialBuild: ${{ parameters.isOfficialBuild }}
+        desiredFinalVersionKind: ${{ parameters.desiredFinalVersionKind }}
+    jobs:
 
-      - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
+    ## Build Pass 2 verticals
 
-        # build the cross-OS DACs
-        - template: ../jobs/vmr-build.yml
-          parameters:
-            buildName: Windows
-            isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
-            isCodeqlActive: ${{ parameters.isCodeqlActive }}
-            sign: ${{ variables.signEnabled }}
-            signType: ${{ variables.signType }}
-            signDac: ${{ variables.signDacEnabled }}
-            pool: ${{ parameters.pool_Windows }}
-            targetOS: windows
-            targetArchitecture: x86
-            buildPass: 2
-            reuseBuildArtifactsFrom:
-            - Linux_x64
-            - Linux_Alpine_x64
-            - Linux_arm64
-            - Linux_Alpine_arm64
-            - Linux_arm
-            - Linux_Alpine_arm
-            brandingType: ${{ variables.brandingType }}
+    - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
 
-      # build the ASP.NET Core hosting bundle and VS components
+      # build the cross-OS DACs
       - template: ../jobs/vmr-build.yml
         parameters:
           buildName: Windows
@@ -648,89 +643,120 @@ stages:
           isCodeqlActive: ${{ parameters.isCodeqlActive }}
           sign: ${{ variables.signEnabled }}
           signType: ${{ variables.signType }}
+          signDac: ${{ variables.signDacEnabled }}
           pool: ${{ parameters.pool_Windows }}
           targetOS: windows
-          targetArchitecture: x64
+          targetArchitecture: x86
           buildPass: 2
+          dependOnReusedBuildArtifacts: false
           reuseBuildArtifactsFrom:
-          - Windows_x64
-          - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
-            - Windows_x86
-          - Windows_arm64
+          - Linux_x64
+          - Linux_Alpine_x64
+          - Linux_arm64
+          - Linux_Alpine_arm64
+          - Linux_arm
+          - Linux_Alpine_arm
           brandingType: ${{ variables.brandingType }}
 
-      # build the workloads
-      - template: ../jobs/vmr-build.yml
-        parameters:
-          buildName: Windows_Workloads
-          isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
-          isCodeqlActive: ${{ parameters.isCodeqlActive }}
-          sign: ${{ variables.signEnabled }}
-          signType: ${{ variables.signType }}
-          brandingType: ${{ variables.brandingType }}
-          pool: ${{ parameters.pool_Windows }}
-          targetOS: windows
-          targetArchitecture: x64
-          buildPass: 2
-          extraProperties: /p:BuildWorkloads=true
-          reuseBuildArtifactsFrom:
-          - Windows_x64
-          - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
-            - Windows_x86
-          - Windows_arm64
-          - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
-            - Browser_Shortstack_wasm
-            - Wasi_Shortstack_wasm
-            - Android_Shortstack_arm64
-            - Android_Shortstack_arm
-            - Android_Shortstack_x64
-            - iOS_Shortstack_arm64
-            - iOSSimulator_Shortstack_arm64
-            - tvOS_Shortstack_arm64
-            - tvOSSimulator_Shortstack_arm64
-            - MacCatalyst_Shortstack_arm64
-            - MacCatalyst_Shortstack_x64
+    # build the ASP.NET Core hosting bundle and VS components
+    - template: ../jobs/vmr-build.yml
+      parameters:
+        buildName: Windows
+        isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
+        isCodeqlActive: ${{ parameters.isCodeqlActive }}
+        sign: ${{ variables.signEnabled }}
+        signType: ${{ variables.signType }}
+        pool: ${{ parameters.pool_Windows }}
+        targetOS: windows
+        targetArchitecture: x64
+        buildPass: 2
+        dependOnReusedBuildArtifacts: false
+        reuseBuildArtifactsFrom:
+        - Windows_x64
+        - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
+          - Windows_x86
+        - Windows_arm64
+        brandingType: ${{ variables.brandingType }}
 
-      ## Build Pass 3 verticals
+    # build the workloads
+    - template: ../jobs/vmr-build.yml
+      parameters:
+        buildName: Windows_Workloads
+        isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
+        isCodeqlActive: ${{ parameters.isCodeqlActive }}
+        sign: ${{ variables.signEnabled }}
+        signType: ${{ variables.signType }}
+        brandingType: ${{ variables.brandingType }}
+        pool: ${{ parameters.pool_Windows }}
+        targetOS: windows
+        targetArchitecture: x64
+        buildPass: 2
+        dependOnReusedBuildArtifacts: false
+        extraProperties: /p:BuildWorkloads=true
+        reuseBuildArtifactsFrom:
+        - Windows_x64
+        - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
+          - Windows_x86
+        - Windows_arm64
+        - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
+          - Browser_Shortstack_wasm
+          - Wasi_Shortstack_wasm
+          - Android_Shortstack_arm64
+          - Android_Shortstack_arm
+          - Android_Shortstack_x64
+          - iOS_Shortstack_arm64
+          - iOSSimulator_Shortstack_arm64
+          - tvOS_Shortstack_arm64
+          - tvOSSimulator_Shortstack_arm64
+          - MacCatalyst_Shortstack_arm64
+          - MacCatalyst_Shortstack_x64
 
-      # build the Windows SDK bundles
-      - template: ../jobs/vmr-build.yml
-        parameters:
-          buildName: Windows
-          isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
-          isCodeqlActive: ${{ parameters.isCodeqlActive }}
-          sign: ${{ variables.signEnabled }}
-          signType: ${{ variables.signType }}
-          brandingType: ${{ variables.brandingType }}
-          pool: ${{ parameters.pool_Windows }}
-          targetOS: windows
-          targetArchitecture: x64
-          buildPass: 3
-          reuseBuildArtifactsFrom:
-          - Windows_Workloads_x64_BuildPass2
-          - Windows_x64
-          - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
-            - Windows_x86
-          - Windows_arm64
+    ## Build Pass 3 verticals
 
-      - template: ../jobs/vmr-build.yml
-        parameters:
-          buildName: Windows
-          isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
-          isCodeqlActive: ${{ parameters.isCodeqlActive }}
-          sign: ${{ variables.signEnabled }}
-          signType: ${{ variables.signType }}
-          brandingType: ${{ variables.brandingType }}
-          pool: ${{ parameters.pool_Windows }}
-          targetOS: windows
-          targetArchitecture: arm64
-          buildPass: 3
-          reuseBuildArtifactsFrom:
-          - Windows_Workloads_x64_BuildPass2
-          - Windows_x64
-          - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
-            - Windows_x86
-          - Windows_arm64
+    # build the Windows SDK bundles
+    - template: ../jobs/vmr-build.yml
+      parameters:
+        buildName: Windows
+        isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
+        isCodeqlActive: ${{ parameters.isCodeqlActive }}
+        sign: ${{ variables.signEnabled }}
+        signType: ${{ variables.signType }}
+        brandingType: ${{ variables.brandingType }}
+        pool: ${{ parameters.pool_Windows }}
+        targetOS: windows
+        targetArchitecture: x64
+        buildPass: 3
+        dependOnReusedBuildArtifacts: false
+        dependsOn:
+        - Windows_Workloads_x64_BuildPass2
+        reuseBuildArtifactsFrom:
+        - Windows_Workloads_x64_BuildPass2
+        - Windows_x64
+        - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
+          - Windows_x86
+        - Windows_arm64
+
+    - template: ../jobs/vmr-build.yml
+      parameters:
+        buildName: Windows
+        isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
+        isCodeqlActive: ${{ parameters.isCodeqlActive }}
+        sign: ${{ variables.signEnabled }}
+        signType: ${{ variables.signType }}
+        brandingType: ${{ variables.brandingType }}
+        pool: ${{ parameters.pool_Windows }}
+        targetOS: windows
+        targetArchitecture: arm64
+        buildPass: 3
+        dependOnReusedBuildArtifacts: false
+        dependsOn:
+        - Windows_Workloads_x64_BuildPass2
+        reuseBuildArtifactsFrom:
+        - Windows_Workloads_x64_BuildPass2
+        - Windows_x64
+        - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
+          - Windows_x86
+        - Windows_arm64
 
 #### VERTICAL BUILD (Scouting) ####
 - ${{ if in(parameters.scope, 'scout') }}:

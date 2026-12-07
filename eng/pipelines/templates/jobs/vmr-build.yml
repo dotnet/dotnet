@@ -201,6 +201,12 @@ parameters:
   type: object
   default: []
 
+# Whether the jobs in reuseBuildArtifactsFrom become job dependencies. Set to false when they run in an
+# earlier stage (jobs can only depend on jobs in the same stage) and the stage dependency orders them.
+- name: dependOnReusedBuildArtifacts
+  type: boolean
+  default: true
+
 jobs:
 - job: ${{ parameters.buildName }}_${{ parameters.targetArchitecture }}${{ replace(format('_BuildPass{0}', coalesce(parameters.buildPass, '1')), '_BuildPass1', '') }}
   pool: ${{ parameters.pool }}
@@ -221,10 +227,11 @@ jobs:
         image: ${{ parameters.container.image }}
         options: $(defaultContainerOptions)
 
-  ${{ if or(gt(length(parameters.reuseBuildArtifactsFrom), 0), gt(length(parameters.dependsOn), 0)) }}:
+  ${{ if or(and(parameters.dependOnReusedBuildArtifacts, gt(length(parameters.reuseBuildArtifactsFrom), 0)), gt(length(parameters.dependsOn), 0)) }}:
     dependsOn:
-    - ${{ each dep in parameters.reuseBuildArtifactsFrom }}:
-      - ${{ dep }}
+    - ${{ if parameters.dependOnReusedBuildArtifacts }}:
+      - ${{ each dep in parameters.reuseBuildArtifactsFrom }}:
+        - ${{ dep }}
     - ${{ each dep in parameters.dependsOn }}:
       - ${{ dep }}
   variables:
