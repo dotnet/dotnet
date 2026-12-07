@@ -11,17 +11,17 @@
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="12.0.0-beta.26571.102">
+    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="12.0.0-beta.26607.102">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>8ec277fa3b0baf902dae79a70a3ff6493dcce2e0</Sha>
+      <Sha>f93b171880af79d855aa4279b75c97be7f86627e</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Build.Manifest" Version="12.0.0-beta.26571.102">
+    <Dependency Name="Microsoft.DotNet.Build.Manifest" Version="12.0.0-beta.26607.102">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>8ec277fa3b0baf902dae79a70a3ff6493dcce2e0</Sha>
+      <Sha>f93b171880af79d855aa4279b75c97be7f86627e</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.SignCheckTask" Version="12.0.0-beta.26571.102">
+    <Dependency Name="Microsoft.DotNet.SignCheckTask" Version="12.0.0-beta.26607.102">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>8ec277fa3b0baf902dae79a70a3ff6493dcce2e0</Sha>
+      <Sha>f93b171880af79d855aa4279b75c97be7f86627e</Sha>
     </Dependency>
     <Dependency Name="Microsoft.DotNet.DarcLib" Version="1.1.0-beta.26573.2">
       <Uri>https://github.com/dotnet/arcade-services</Uri>
