@@ -34,21 +34,21 @@
       <Uri>https://github.com/dotnet/binaryen</Uri>
       <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.Python.Transport" Version="10.0.0-alpha.1.26563.2">
+    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.Python.Transport" Version="10.0.0-alpha.1.26603.1">
       <Uri>https://github.com/dotnet/cpython</Uri>
-      <Sha>c86bbf1f262d2ef6ba1e6bea09909f76671272f1</Sha>
+      <Sha>a0c6d45553967078415426157ca1f7add024d399</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Wasm.Python.Transport" Version="10.0.0-alpha.1.26563.2">
+    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Wasm.Python.Transport" Version="10.0.0-alpha.1.26603.1">
       <Uri>https://github.com/dotnet/cpython</Uri>
-      <Sha>c86bbf1f262d2ef6ba1e6bea09909f76671272f1</Sha>
+      <Sha>a0c6d45553967078415426157ca1f7add024d399</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.Wasm.Python.Transport" Version="10.0.0-alpha.1.26563.2">
+    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.Wasm.Python.Transport" Version="10.0.0-alpha.1.26603.1">
       <Uri>https://github.com/dotnet/cpython</Uri>
-      <Sha>c86bbf1f262d2ef6ba1e6bea09909f76671272f1</Sha>
+      <Sha>a0c6d45553967078415426157ca1f7add024d399</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Wasm.Python.Transport" Version="10.0.0-alpha.1.26563.2">
+    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Wasm.Python.Transport" Version="10.0.0-alpha.1.26603.1">
       <Uri>https://github.com/dotnet/cpython</Uri>
-      <Sha>c86bbf1f262d2ef6ba1e6bea09909f76671272f1</Sha>
+      <Sha>a0c6d45553967078415426157ca1f7add024d399</Sha>
     </Dependency>
     <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26573.3">
       <Uri>https://github.com/dotnet/node</Uri>
