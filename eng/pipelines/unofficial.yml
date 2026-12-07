@@ -43,6 +43,11 @@ variables:
   - name: Codeql.Enabled  # we run CodeQL on internal builds only
     value: false
 
+  # With CodeQL disabled the auto-injected init/finalize tasks only cost time (~1 min per job, mostly
+  # language detection over the whole VMR), so skip injecting them.
+  - name: Codeql.SkipTaskAutoInjection
+    value: true
+
 - template: /eng/common/templates-official/variables/pool-providers.yml@self
 - template: /eng/pipelines/templates/variables/vmr-build.yml@self
 
