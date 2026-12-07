@@ -417,6 +417,20 @@ sealed class ResourceMonitor
 
         _summary.Add(interval, machine, disks, groups);
         _summary.AddGroupPeaks(_groupRssMax);
+
+        // Groups whose processes all exited before this sample still get their peak in the timeline. They are added
+        // after the summary so that they don't count as active in this sample.
+        if (groups is not null && _groupRssMax is not null)
+        {
+            foreach ((string name, long bytes) in _groupRssMax)
+            {
+                if (bytes > 0 && !groups.ContainsKey(name))
+                {
+                    groups[name] = new GroupSample { RssMaxBytes = bytes };
+                }
+            }
+        }
+
         ResetPeaks();
 
         w.WriteString("type", "sample");
@@ -735,7 +749,10 @@ sealed class ResourceMonitor
                 continue;
             }
 
-            double cpu = Math.Max(0, p.CpuSeconds - (previous?.CpuSeconds ?? 0));
+            // Only the process's own CPU time has a known priority (and process name): reaped children can have run
+            // at another priority.
+            double ownCpu = Math.Max(0, p.CpuSeconds - (previous?.CpuSeconds ?? 0));
+            double cpu = ownCpu;
             if (_platform.IncludesReapedChildren)
             {
                 cpu += Math.Max(0, p.ChildCpuSeconds - (previous?.ChildCpuSeconds ?? 0) - deduction.Cpu);
@@ -749,10 +766,10 @@ sealed class ResourceMonitor
             g.CpuSeconds += cpu;
             g.RssBytes += p.RssBytes;
             g.Processes++;
-            if (p.Priority is int priority && cpu > 0)
+            if (p.Priority is int priority && ownCpu > 0)
             {
                 g.CpuByPriority ??= new Dictionary<int, double>();
-                g.CpuByPriority[priority] = g.CpuByPriority.GetValueOrDefault(priority) + cpu;
+                g.CpuByPriority[priority] = g.CpuByPriority.GetValueOrDefault(priority) + ownCpu;
             }
             if (previous is null)
             {
@@ -781,9 +798,6 @@ sealed class ResourceMonitor
                 }
             }
 
-            // Only the process's own CPU time: the CPU time of children it reaped can't be attributed to a process name.
-            double ownCpu = Math.Max(0, p.CpuSeconds - (previous?.CpuSeconds ?? 0));
-
             // "_other" can include build processes that outlived their repository's process; keep them out of the
             // lists of processes outside of the build.
             bool listed = group != OtherGroup || membership is not { InBuild: true };
@@ -794,7 +808,7 @@ sealed class ResourceMonitor
 
             if (group == CompilerServerGroup && _attributor.IsCompilerServer(p))
             {
-                _summary.AddCompilerServer(key, () => _platform.ReadCommandLine(p), cpu, p.RssBytes, _clock.Elapsed.TotalSeconds);
+                _summary.AddCompilerServer(key, () => _platform.ReadCommandLine(p), () => _platform.ReadCompilerPath(p), cpu, p.RssBytes, _clock.Elapsed.TotalSeconds);
                 _compilerServers.Add((p.Pid, interval > 0 ? cpu / interval : 0, p.RssBytes));
             }
 
@@ -1360,7 +1374,7 @@ sealed class Summary
         names[name] = names.GetValueOrDefault(name) + cpuSeconds;
     }
 
-    public void AddCompilerServer((int Pid, long Start) key, Func<string?> readCommandLine, double cpuSeconds, long rssBytes, double now)
+    public void AddCompilerServer((int Pid, long Start) key, Func<string?> readCommandLine, Func<string?> readPath, double cpuSeconds, long rssBytes, double now)
     {
         if (!_compilerServers.TryGetValue(key, out CompilerServer? server))
         {
@@ -1368,9 +1382,9 @@ sealed class Summary
             {
                 Pid = key.Pid,
                 CommandLine = ResourceMonitor.Safe(readCommandLine, null),
+                Path = ResourceMonitor.Safe(readPath, null),
                 FirstSeenSeconds = now,
             };
-            server.Path = ResourceMonitor.Safe(() => CompilerPath(server.CommandLine), null);
         }
 
         server.CpuSeconds += cpuSeconds;
@@ -1380,7 +1394,8 @@ sealed class Summary
 
     // The full path of the compiler server's executable or assembly with "." and ".." segments resolved, so that
     // servers that were started through different relative paths to the same compiler can be told apart from servers
-    // of different compilers.
+    // of different compilers. A flattened command line is ambiguous when an unquoted path contains spaces; platforms
+    // that can read the arguments separately use CompilerPathFromArguments instead.
     internal static string? CompilerPath(string? commandLine)
     {
         if (commandLine is null)
@@ -1394,9 +1409,27 @@ sealed class Summary
             return null;
         }
 
-        string path = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
-        return System.IO.Path.IsPathFullyQualified(path) ? System.IO.Path.GetFullPath(path) : path;
+        return NormalizeCompilerPath(match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value);
     }
+
+    internal static string? CompilerPathFromArguments(IEnumerable<string> arguments)
+    {
+        foreach (string argument in arguments)
+        {
+            string name = System.IO.Path.GetFileName(argument);
+            if (name.Equals("VBCSCompiler", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("VBCSCompiler.dll", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("VBCSCompiler.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                return NormalizeCompilerPath(argument);
+            }
+        }
+
+        return null;
+    }
+
+    static string NormalizeCompilerPath(string path) =>
+        System.IO.Path.IsPathFullyQualified(path) ? System.IO.Path.GetFullPath(path) : path;
 
     public void Write(Utf8JsonWriter w, double samplerCpuSeconds)
     {
@@ -1621,7 +1654,7 @@ sealed class Summary
             {
                 double total = t.CpuByPriority?.Values.Sum() ?? 0;
                 double lowered = t.CpuByPriority?.Where(p => _isLoweredPriority(p.Key)).Sum(p => p.Value) ?? 0;
-                string priority = total > 0 && lowered / total >= 0.01 ? $", {100 * lowered / total:0}% of CPU at lowered priority" : "";
+                string priority = total > 0 && lowered / total >= 0.01 ? $", {100 * lowered / total:0}% of sampled CPU at lowered priority" : "";
                 sb.AppendLine($"    {name,-28} {Duration(t.EffectiveCpuSeconds),10}  ({Bytes(t.PeakRssBytes)}{priority})");
             }
 
@@ -1720,6 +1753,8 @@ abstract class Platform
     public virtual bool IsLoweredPriority(int priority) => false;
 
     public virtual string? ReadCommandLine(ProcInfo p) => null;
+
+    public virtual string? ReadCompilerPath(ProcInfo p) => Summary.CompilerPath(ReadCommandLine(p));
 
     public virtual string? ReadCwd(ProcInfo p) => null;
 
@@ -2438,6 +2473,14 @@ sealed class LinuxPlatform : Platform
         string? commandLine = null;
         Try(() => commandLine = File.ReadAllText($"/proc/{p.Pid}/cmdline").Replace('\0', ' ').TrimEnd());
         return commandLine;
+    }
+
+    // The arguments are NUL-separated, so a path with spaces stays intact.
+    public override string? ReadCompilerPath(ProcInfo p)
+    {
+        string? path = null;
+        Try(() => path = Summary.CompilerPathFromArguments(File.ReadAllText($"/proc/{p.Pid}/cmdline").Split('\0', StringSplitOptions.RemoveEmptyEntries)));
+        return path;
     }
 
     public override string? ReadCwd(ProcInfo p)
