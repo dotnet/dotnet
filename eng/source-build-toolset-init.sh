@@ -46,7 +46,14 @@ function source_only_toolset_init() {
       echo "ERROR: Custom SDK '$custom_sdk_dir/dotnet' does not exist or is not executable"
       exit 1
     fi
-    export SDK_VERSION=$("$custom_sdk_dir/dotnet" --version)
+    # Query --list-sdks rather than --version because --version resolves global.json from the current
+    # working directory and fails if the custom SDK is older than the version currently in global.json.
+    SDK_VERSION=$("$custom_sdk_dir/dotnet" --list-sdks | awk 'END {print $1}')
+    if [ -z "$SDK_VERSION" ]; then
+      echo "ERROR: Custom SDK directory '$custom_sdk_dir' does not contain any SDKs"
+      exit 1
+    fi
+    export SDK_VERSION
     export CLI_ROOT="$custom_sdk_dir"
     echo "Using custom bootstrap SDK from '$CLI_ROOT', version '$SDK_VERSION'"
 
