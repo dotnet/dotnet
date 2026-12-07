@@ -103,6 +103,10 @@ stages:
           sourceIndexExcludeRepos: 'winforms wpf windowsdesktop aspnetcore source-build-assets'
           ${{ if in(parameters.scope, 'lite') }}:
             extraProperties: /p:DotNetSkipTestsRequiringMicrosoftArtifacts=true
+            # The stage 2 leg waits for this whole job and then runs the same tests against its own output,
+            # so running them here would only delay stage 2 on the critical path of the lite build.
+            ${{ if containsValue(parameters.verifications, 'source-build-stage2') }}:
+              skipTests: true
 
         - ${{ if containsValue(parameters.verifications, 'source-build-stage2') }}:
 
