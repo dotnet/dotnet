@@ -9,9 +9,13 @@
     <!-- Enable Wixpack generation for all build types (PR, CI, local) -->
     <WixCreateWixPackOutput>true</WixCreateWixPackOutput>
     
-    <!-- Burn bundle stub must remain x86 regardless of payload architecture. -->
+    <!-- Burn bundle stub must remain x86 regardless of payload architecture. WiX 7 validates InstallerPlatform
+         against RuntimeIdentifier and Platform, so override the architecture-specific values inherited from
+         Directory.Build.props/Wix.props. Payload architecture is driven by TargetArchitecture. -->
     <BundlePlatform>x86</BundlePlatform>
     <InstallerPlatform>x86</InstallerPlatform>
+    <RuntimeIdentifier>win-x86</RuntimeIdentifier>
+    <Platform>x86</Platform>
     
     <!-- Suppress WiX warning about bundle upgrades -->
     <NoWarn>$(NoWarn);WIX1098</NoWarn>
