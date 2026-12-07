@@ -625,10 +625,40 @@ if [[ "$bootstrap" == "1" ]]; then
   "$scriptroot/common/build.sh" ${bootstrapArguments[@]+"${bootstrapArguments[@]}"} /p:Subset=bootstrap /p:TrackPrebuiltUsageReportFile="$scriptroot/../artifacts/log/bootstrap-prebuilt-usage.xml" -bl:"$scriptroot/../artifacts/log/$bootstrapConfig/bootstrap.binlog"
 
   # Remove artifacts from the bootstrap build so the product build is a "clean" build.
+  # Native CMake build trees and the generated native version files are kept: native code doesn't consume
+  # the bootstrap's managed output, and the native build system rebuilds anything whose inputs or flags changed.
+  # This lets the product build reuse the object files compiled by the bootstrap build.
   echo "Cleaning up artifacts from bootstrap build..."
+  artifactsObjDir="$scriptroot/../artifacts/obj"
+  nativeObjDir="$scriptroot/../artifacts/bootstrap-native-obj"
+  rm -rf "$nativeObjDir"
+  while IFS= read -r cmakeCache; do
+    nativeBuildDir="$(dirname "$cmakeCache")"
+    # Skip build trees nested in an already moved build tree.
+    if [[ ! -d "$nativeBuildDir" ]]; then
+      continue
+    fi
+    destination="$nativeObjDir/${nativeBuildDir#"$artifactsObjDir"/}"
+    mkdir -p "$(dirname "$destination")"
+    mv "$nativeBuildDir" "$destination"
+  done < <(find "$artifactsObjDir" -mindepth 2 -maxdepth 4 -name CMakeCache.txt -type f 2>/dev/null | sort)
+  for nativeVersionFile in _version.h _version.c NativeVersion.rc runtime_version.h native.sourcelink.json; do
+    if [[ -f "$artifactsObjDir/$nativeVersionFile" ]]; then
+      mkdir -p "$nativeObjDir"
+      mv "$artifactsObjDir/$nativeVersionFile" "$nativeObjDir/"
+    fi
+  done
+
   rm -r "$scriptroot/../artifacts/bin"
   # Remove all directories in obj except for the source-built-upstream-cache directory to avoid breaking SourceBuild.
-  find "$scriptroot/../artifacts/obj" -mindepth 1 -maxdepth 1 ! -name 'source-built-upstream-cache' -exec rm -rf {} +
+  find "$artifactsObjDir" -mindepth 1 -maxdepth 1 ! -name 'source-built-upstream-cache' -exec rm -rf {} +
+
+  if [[ -d "$nativeObjDir" ]]; then
+    for nativeObjEntry in "$nativeObjDir"/*; do
+      mv "$nativeObjEntry" "$artifactsObjDir/"
+    done
+    rm -rf "$nativeObjDir"
+  fi
   arguments+=("/p:UseBootstrap=true")
 fi
 

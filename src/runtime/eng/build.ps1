@@ -428,9 +428,39 @@ if ($bootstrap -eq $True) {
   }
 
   # Remove artifacts from the bootstrap build so the product build is a "clean" build.
+  # Native CMake build trees and the generated native version files are kept: native code doesn't consume
+  # the bootstrap's managed output, and the native build system rebuilds anything whose inputs or flags changed.
+  # This lets the product build reuse the object files compiled by the bootstrap build.
   Write-Host "Cleaning up artifacts from bootstrap build..."
+  $artifactsObjDir = [System.IO.Path]::GetFullPath("$PSScriptRoot/../artifacts/obj")
+  $nativeObjDir = [System.IO.Path]::GetFullPath("$PSScriptRoot/../artifacts/bootstrap-native-obj")
+  if (Test-Path $nativeObjDir) {
+    Remove-Item -Recurse -Force $nativeObjDir
+  }
+  $nativeBuildDirs = @(Get-ChildItem -Path $artifactsObjDir -Filter CMakeCache.txt -File -Recurse -Depth 3 -ErrorAction SilentlyContinue | ForEach-Object { $_.DirectoryName } | Sort-Object)
+  foreach ($nativeBuildDir in $nativeBuildDirs) {
+    # Skip build trees nested in an already moved build tree.
+    if (-not (Test-Path $nativeBuildDir)) {
+      continue
+    }
+    $destination = Join-Path $nativeObjDir $nativeBuildDir.Substring($artifactsObjDir.Length).TrimStart('\', '/')
+    New-Item -ItemType Directory -Force -Path (Split-Path $destination -Parent) | Out-Null
+    Move-Item -Path $nativeBuildDir -Destination $destination
+  }
+  foreach ($nativeVersionFile in @('_version.h', '_version.c', 'NativeVersion.rc', 'runtime_version.h', 'native.sourcelink.json')) {
+    $nativeVersionFilePath = Join-Path $artifactsObjDir $nativeVersionFile
+    if (Test-Path $nativeVersionFilePath) {
+      New-Item -ItemType Directory -Force -Path $nativeObjDir | Out-Null
+      Move-Item -Path $nativeVersionFilePath -Destination $nativeObjDir
+    }
+  }
+
   Remove-Item -Recurse "$PSScriptRoot/../artifacts/bin"
-  Remove-Item -Recurse "$PSScriptRoot/../artifacts/obj"
+  Remove-Item -Recurse $artifactsObjDir
+
+  if (Test-Path $nativeObjDir) {
+    Move-Item -Path $nativeObjDir -Destination $artifactsObjDir
+  }
   $arguments += " /p:UseBootstrap=true"
 }
 
