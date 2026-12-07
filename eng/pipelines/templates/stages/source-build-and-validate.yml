@@ -134,7 +134,7 @@ stages:
         ${{ else }}:
           pool: ${{ parameters.pool_Linux }}
         buildSourceOnly: true
-        ${{ if eq(parameters.useMicrosoftBuildAssetsForTests, true) }}:
+        ${{ if or(eq(parameters.useMicrosoftBuildAssetsForTests, true), eq(leg.skipTests, true)) }}:
           runTests: false
         enablePoison: ${{ leg.enablePoison }}
         buildFromArchive: ${{ leg.buildFromArchive }}
