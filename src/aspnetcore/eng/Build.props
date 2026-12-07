@@ -136,25 +136,24 @@
       <!-- BuildNode -->
       <ItemGroup>
         <!--
-          Npm.Workspace.nodeproj keeps the default BuildInParallel=true so that it lands in the same MSBuild batch as
-          the native projects and both build concurrently (they don't depend on each other). The functional tests
-          workspace keeps BuildInParallel=false, which puts it into a separate, later batch so that the two npm
+          Npm.Workspace.nodeproj builds in the native step so that it runs concurrently with the native projects (they
+          don't depend on each other). The functional tests workspace builds in its own, later step so that the two npm
           workspaces never build at the same time.
         -->
         <NodeJsProjects Include="$(RepoRoot)eng\Npm.Workspace.nodeproj"
                         AdditionalProperties="BuildInParallel=false"
                         RestoreInParallel="false"
+                        BuildStep="native"
                         Exclude="@(ProjectToExclude)" />
         <NodeJsProjects Include="$(RepoRoot)eng\Npm.Workspace.FunctionalTests.nodeproj"
                         AdditionalProperties="BuildInParallel=false"
-                        BuildInParallel="false"
                         RestoreInParallel="false"
+                        BuildStep="node-tests"
                         Exclude="@(ProjectToExclude)" />
 
         <ExplicitRequiresDelay Include="$(RepoRoot)eng\Npm.Workspace.FunctionalTests.nodeproj" />
 
-        <!-- Build in the same step as the native projects so that the two run concurrently. -->
-        <ProjectToBuild Condition=" '$(BuildNodeJS)' == 'true'" Include="@(NodeJsProjects)" Exclude="@(ProjectToExclude)" BuildStep="native" />
+        <ProjectToBuild Condition=" '$(BuildNodeJS)' == 'true'" Include="@(NodeJsProjects)" Exclude="@(ProjectToExclude)" />
         <ProjectToExclude Condition=" '$(BuildNodeJS)' != 'true'" Include="@(NodeJsProjects)" />
       </ItemGroup>
 
