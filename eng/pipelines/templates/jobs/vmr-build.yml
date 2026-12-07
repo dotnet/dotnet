@@ -469,9 +469,9 @@ jobs:
         sbomEnabled: false
 
   steps:
-  # Writing the ~190k file worktree is the slowest part of the checkout on Windows and macOS agents.
+  # Writing the ~190k file worktree is the slowest part of the checkout on Windows agents.
   # Parallel checkout (checkout.workers=0 uses one worker per logical core) makes it 2-2.5x faster.
-  - ${{ if in(parameters.targetOS, 'windows', 'osx', 'maccatalyst', 'ios', 'iossimulator', 'tvos', 'tvossimulator') }}:
+  - ${{ if eq(parameters.targetOS, 'windows') }}:
     - script: git config --global checkout.workers 0
       displayName: Enable parallel git checkout
       continueOnError: true
