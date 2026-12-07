@@ -292,8 +292,9 @@
           EchoOff="true"
           StandardOutputImportance="Low" />
 
-    <!-- For each filesystem entry, execute the 'file' command. We need to both shell-escape and MSBuild-escape the semicolon -->
-    <Exec Command="$(_FindAllPayloadFilesCommand) -exec file {} \%3B"
+    <!-- Execute the 'file' command for each filesystem entry. '+' passes many paths per 'file' invocation,
+         which is much faster than starting one process per entry. -->
+    <Exec Command="$(_FindAllPayloadFilesCommand) -exec file {} +"
           ConsoleToMsBuild="true"
           EchoOff="true"
           StandardOutputImportance="Low"
