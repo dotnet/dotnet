@@ -3,7 +3,6 @@
 
 #nullable disable
 
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -21,7 +20,6 @@ namespace Microsoft.DotNet.Build.Tasks
     public sealed class Crossgen : Task, ICancelableTask
     {
         private readonly CancellationTokenSource _cancellation = new();
-        private readonly ConcurrentDictionary<int, Process> _runningProcesses = new();
 
         /// <summary>
         /// The assemblies to compile. Each assembly is replaced by its ReadyToRun image.
@@ -46,15 +44,7 @@ namespace Microsoft.DotNet.Build.Tasks
         /// </summary>
         public int MaxParallelism { get; set; }
 
-        public void Cancel()
-        {
-            _cancellation.Cancel();
-
-            foreach (Process process in _runningProcesses.Values)
-            {
-                TryKill(process);
-            }
-        }
+        public void Cancel() => _cancellation.Cancel();
 
         public override bool Execute()
         {
@@ -87,9 +77,10 @@ namespace Microsoft.DotNet.Build.Tasks
 
                 try
                 {
-                    // Hand out the assemblies one at a time and in order, so that the largest ones start first.
-                    Parallel.ForEach(Partitioner.Create(Enumerable.Range(0, assemblies.Length), EnumerablePartitionerOptions.NoBuffering), parallelOptions, i =>
-                        results[i] = Compile(i, assemblies[i], Path.Combine(tempDirPath, i.ToString(CultureInfo.InvariantCulture))));
+                    // ForEachAsync takes the assemblies one at a time and in order, so the largest ones start first.
+                    Parallel.ForEachAsync(Enumerable.Range(0, assemblies.Length), parallelOptions, async (i, cancellationToken) =>
+                        results[i] = await CompileAsync(assemblies[i], Path.Combine(tempDirPath, i.ToString(CultureInfo.InvariantCulture)), cancellationToken).ConfigureAwait(false))
+                        .GetAwaiter().GetResult();
                 }
                 catch (OperationCanceledException)
                 {
@@ -135,7 +126,7 @@ namespace Microsoft.DotNet.Build.Tasks
             }
         }
 
-        private CompilationResult Compile(int id, string assembly, string outputDirectory)
+        private async ValueTask<CompilationResult> CompileAsync(string assembly, string outputDirectory, CancellationToken cancellationToken)
         {
             Directory.CreateDirectory(outputDirectory);
 
@@ -153,35 +144,16 @@ namespace Microsoft.DotNet.Build.Tasks
             }
 
             string commandLine = $"{startInfo.FileName} {string.Join(" ", startInfo.ArgumentList.Select(a => a.Contains(' ') ? $"\"{a}\"" : a))}";
-            var output = new List<(bool IsError, string Line)>();
-
-            using var process = new Process { StartInfo = startInfo };
-            process.OutputDataReceived += (_, e) => { if (e.Data != null) { lock (output) { output.Add((false, e.Data)); } } };
-            process.ErrorDataReceived += (_, e) => { if (e.Data != null) { lock (output) { output.Add((true, e.Data)); } } };
 
             try
             {
-                process.Start();
-                _runningProcesses[id] = process;
-                process.BeginOutputReadLine();
-                process.BeginErrorReadLine();
-
-                // Cancel() may have run before the process was registered.
-                if (_cancellation.IsCancellationRequested)
-                {
-                    TryKill(process);
-                }
-
-                process.WaitForExit();
-                return new CompilationResult(assembly, outputDirectory, commandLine, process.ExitCode, output, StartError: null);
+                // Kills crossgen2 when canceled. crossgen2 doesn't start child processes.
+                ProcessTextOutput output = await Process.RunAndCaptureTextAsync(startInfo, cancellationToken).ConfigureAwait(false);
+                return new CompilationResult(assembly, outputDirectory, commandLine, output.ExitStatus.ExitCode, output.StandardOutput, output.StandardError, StartError: null);
             }
             catch (Exception e) when (e is Win32Exception or InvalidOperationException)
             {
-                return new CompilationResult(assembly, outputDirectory, commandLine, -1, output, e.Message);
-            }
-            finally
-            {
-                _runningProcesses.TryRemove(id, out _);
+                return new CompilationResult(assembly, outputDirectory, commandLine, -1, string.Empty, string.Empty, e.Message);
             }
         }
 
@@ -219,18 +191,16 @@ namespace Microsoft.DotNet.Build.Tasks
 
             // Crossgen's error and warning formatting is inconsistent, so stderr lines are logged as errors and
             // stdout lines as messages, without canonical error parsing. Crossgen warnings are not actionable.
-            bool loggedError = false;
-            foreach ((bool isError, string line) in result.Output)
+            foreach (string line in SplitLines(result.StandardOutput))
             {
-                if (isError)
-                {
-                    Log.LogError(line);
-                    loggedError = true;
-                }
-                else
-                {
-                    Log.LogMessage(MessageImportance.Normal, line);
-                }
+                Log.LogMessage(MessageImportance.Normal, line);
+            }
+
+            bool loggedError = false;
+            foreach (string line in SplitLines(result.StandardError))
+            {
+                Log.LogError(line);
+                loggedError = true;
             }
 
             if (result.ExitCode != 0 && !loggedError)
@@ -239,23 +209,15 @@ namespace Microsoft.DotNet.Build.Tasks
             }
         }
 
-        private static void TryKill(Process process)
-        {
-            try
-            {
-                process.Kill(entireProcessTree: true);
-            }
-            catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException)
-            {
-            }
-        }
+        private static string[] SplitLines(string text) => text.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
 
         private sealed record CompilationResult(
             string Assembly,
             string OutputDirectory,
             string CommandLine,
             int ExitCode,
-            List<(bool IsError, string Line)> Output,
+            string StandardOutput,
+            string StandardError,
             string StartError);
     }
 }
