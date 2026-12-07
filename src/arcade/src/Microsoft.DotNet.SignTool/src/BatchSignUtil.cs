@@ -3,7 +3,6 @@
 
 using Microsoft.Build.Framework;
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -407,47 +406,68 @@ internal sealed class BatchSignUtil
     /// <summary>
     /// Runs <paramref name="action"/> for each item, with at most <paramref name="parallelism"/> items at a time and
     /// the combined cost of the running items within <paramref name="costBudget"/>. Items whose cost is at least the
-    /// budget run alone. The most expensive items start first, as they usually take the longest.
+    /// budget run alone. The most expensive items that fit the remaining budget start first, as they usually take the
+    /// longest. After an action throws, no further items start.
     /// </summary>
     internal static void RunWithCostBudget<T>(IEnumerable<(T Item, long Cost)> items, int parallelism, long costBudget, Action<T> action)
     {
         long costInFlight = 0;
+        bool faulted = false;
         object costLock = new object();
 
-        var orderedItems = items
+        var pendingItems = items
             .Select(item => (item.Item, Cost: Math.Min(item.Cost, costBudget)))
             .OrderByDescending(item => item.Cost)
             .ToList();
 
-        // Hand out the items in order, one at a time, so that the most expensive ones start first.
-        Parallel.ForEach(
-            Partitioner.Create(orderedItems, EnumerablePartitionerOptions.NoBuffering),
-            new ParallelOptions { MaxDegreeOfParallelism = parallelism },
-            item =>
+        // Each worker takes the most expensive pending item that fits the remaining budget, so that a worker never
+        // holds a slot waiting for budget while a cheaper item could run.
+        Parallel.For(0, parallelism, new ParallelOptions { MaxDegreeOfParallelism = parallelism }, _ =>
+        {
+            while (true)
             {
+                (T Item, long Cost) item;
                 lock (costLock)
                 {
-                    while (costInFlight > 0 && costInFlight + item.Cost > costBudget)
+                    int index;
+                    while (true)
                     {
+                        if (faulted || pendingItems.Count == 0)
+                        {
+                            return;
+                        }
+
+                        index = pendingItems.FindIndex(pending => costInFlight == 0 || costInFlight + pending.Cost <= costBudget);
+                        if (index >= 0)
+                        {
+                            break;
+                        }
+
                         Monitor.Wait(costLock);
                     }
 
+                    item = pendingItems[index];
+                    pendingItems.RemoveAt(index);
                     costInFlight += item.Cost;
                 }
 
+                bool succeeded = false;
                 try
                 {
                     action(item.Item);
+                    succeeded = true;
                 }
                 finally
                 {
                     lock (costLock)
                     {
                         costInFlight -= item.Cost;
+                        faulted |= !succeeded;
                         Monitor.PulseAll(costLock);
                     }
                 }
-            });
+            }
+        });
     }
 
     internal static bool RunWixTool(string toolName, string arguments, string workingDirectory, string wixToolsPath, TaskLoggingHelper log)

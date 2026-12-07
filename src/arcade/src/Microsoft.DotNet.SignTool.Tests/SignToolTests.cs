@@ -1319,7 +1319,31 @@ $@"
     }
 
     [Fact]
-    public void RunWithCostBudgetReleasesCapacityWhenActionThrows()
+    public void RunWithCostBudgetStartsFittingItemWhileLargerItemWaitsForBudget()
+    {
+        // With "a" (6) running, "b" (5) doesn't fit the budget but "c" (4) does. The second worker must start "c"
+        // instead of blocking on "b".
+        var items = new (string Item, long Cost)[] { ("a", 6), ("b", 5), ("c", 4) };
+        var cStarted = new System.Threading.ManualResetEventSlim();
+        bool cStartedWhileARan = false;
+
+        BatchSignUtil.RunWithCostBudget(items, parallelism: 2, costBudget: 10, item =>
+        {
+            if (item == "c")
+            {
+                cStarted.Set();
+            }
+            else if (item == "a")
+            {
+                cStartedWhileARan = cStarted.Wait(TimeSpan.FromSeconds(5));
+            }
+        });
+
+        cStartedWhileARan.Should().BeTrue();
+    }
+
+    [Fact]
+    public void RunWithCostBudgetStopsAndReleasesWaitersWhenActionThrows()
     {
         var items = new (string Item, long Cost)[] { ("throws", 10), ("waits", 6) };
         bool waitsRan = false;
@@ -1328,7 +1352,7 @@ $@"
         {
             if (item == "throws")
             {
-                // Let the other worker pick up "waits" and block on the budget before failing.
+                // Let the other worker block on the budget before failing.
                 System.Threading.Thread.Sleep(200);
                 throw new InvalidOperationException("repack failed");
             }
@@ -1336,11 +1360,11 @@ $@"
             waitsRan = true;
         }));
 
-        // Without releasing the capacity of the failed item, "waits" would block forever.
+        // The waiting worker must wake up and stop instead of blocking forever, and no further items start.
         Action wait = () => run.Wait(TimeSpan.FromSeconds(30));
         wait.Should().Throw<AggregateException>()
             .Which.Flatten().InnerExceptions.Should().ContainSingle(e => e is InvalidOperationException);
-        waitsRan.Should().BeTrue();
+        waitsRan.Should().BeFalse();
     }
 
     [Theory]
