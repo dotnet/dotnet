@@ -621,6 +621,10 @@ if [[ "$bootstrap" == "1" ]]; then
   # as they can be implied by other switches, i.e. -productBuild and -sourceBuild imply -pack.
   bootstrapArguments+=("/p:Pack=false" "/p:Sign=false" "/p:Publish=false")
 
+  # Don't trim the libraries in the bootstrap build. Its outputs are only consumed by tools that are
+  # NativeAOT compiled or published trimmed, which trim the whole program again.
+  bootstrapArguments+=("/p:ILLinkTrimAssembly=false")
+
   # Set a different path for prebuilt usage tracking for the bootstrap build.
   "$scriptroot/common/build.sh" ${bootstrapArguments[@]+"${bootstrapArguments[@]}"} /p:Subset=bootstrap /p:TrackPrebuiltUsageReportFile="$scriptroot/../artifacts/log/bootstrap-prebuilt-usage.xml" -bl:"$scriptroot/../artifacts/log/$bootstrapConfig/bootstrap.binlog"
 
