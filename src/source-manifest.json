@@ -43,10 +43,10 @@
       "commitSha": "4a90ded7a79ff7f718c79c9034530dc9610c2286"
     },
     {
-      "barId": 344158,
+      "barId": 344383,
       "path": "emsdk",
       "remoteUri": "https://github.com/dotnet/emsdk",
-      "commitSha": "1ca9cd863e0c5221f3769e1a3715741f904f8470"
+      "commitSha": "b9682add7812b6385efffe291354869c761a479f"
     },
     {
       "barId": 344068,
