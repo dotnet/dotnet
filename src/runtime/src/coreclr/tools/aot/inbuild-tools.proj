@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.Build.Traversal">
+
+  <!--
+    Builds the in-build ILCompiler and crossgen2 in parallel. They don't depend on each other.
+    Referenced from eng/Subsets.props.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="ILCompiler\ILCompiler_inbuild.csproj" />
+    <ProjectReference Include="crossgen2\crossgen2_inbuild.csproj" />
+  </ItemGroup>
+
+</Project>
