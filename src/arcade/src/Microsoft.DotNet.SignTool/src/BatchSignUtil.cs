@@ -240,19 +240,8 @@ internal sealed class BatchSignUtil
             long sizeBudget = _repackParallelism * _maximumParallelFileSizeInBytes;
             bool tarGZipIsBufferedInMemory = !RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 
-            var costedRepackList = repackList.Select(file =>
-            {
-                long size = new FileInfo(file.FullPath).Length;
-
-                // Outside of Windows, a tarball is repacked by buffering its whole uncompressed content in memory,
-                // which can be many times its file size. Repack the large ones alone, by charging the whole budget.
-                if (tarGZipIsBufferedInMemory && file.IsTarGZip() && size > _maximumParallelFileSizeInBytes)
-                {
-                    size = sizeBudget;
-                }
-
-                return (Item: file, Cost: size);
-            }).ToList();
+            var costedRepackList = repackList.Select(file => (Item: file, Cost: GetRepackCost(
+                file.FileName, new FileInfo(file.FullPath).Length, _maximumParallelFileSizeInBytes, sizeBudget, tarGZipIsBufferedInMemory))).ToList();
 
             _log.LogMessage(MessageImportance.High, $"Repacking {repackCount} containers in parallel, " +
                 $"{costedRepackList.Count(item => item.Cost > _maximumParallelFileSizeInBytes)} of them large.");
@@ -398,6 +387,21 @@ internal sealed class BatchSignUtil
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Returns the cost charged against the repack budget for a container of the given size.
+    /// </summary>
+    internal static long GetRepackCost(string fileName, long size, long maximumParallelFileSize, long sizeBudget, bool tarGZipIsBufferedInMemory)
+    {
+        // Outside of Windows, a tarball is repacked by buffering its whole uncompressed content in memory,
+        // which can be many times its file size. Repack the large ones alone, by charging the whole budget.
+        if (tarGZipIsBufferedInMemory && FileSignInfo.IsTarGZip(fileName) && size > maximumParallelFileSize)
+        {
+            return sizeBudget;
+        }
+
+        return size;
     }
 
     /// <summary>

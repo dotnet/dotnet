@@ -1343,6 +1343,48 @@ $@"
         waitsRan.Should().BeTrue();
     }
 
+    [Theory]
+    // Outside of Windows, a tar.gz above the per-file threshold is buffered in memory, so it must not overlap other repacks.
+    [InlineData(true, false)]
+    // On Windows, external tar repacks it, so it is charged its size and fits the budget together with the zip.
+    [InlineData(false, true)]
+    public void LargeTarGZipRepackIsChargedTheWholeBudgetWhenBufferedInMemory(bool tarGZipIsBufferedInMemory, bool expectOverlap)
+    {
+        const long maximumParallelFileSize = 2, sizeBudget = 8;
+        var items = new[] { ("large.tar.gz", 3L), ("other.zip", 2L) }
+            .Select(item => (Item: item.Item1, Cost: BatchSignUtil.GetRepackCost(item.Item1, item.Item2, maximumParallelFileSize, sizeBudget, tarGZipIsBufferedInMemory)))
+            .ToArray();
+        var started = items.ToDictionary(item => item.Item, _ => new System.Threading.ManualResetEventSlim());
+        object inFlightLock = new object();
+        var inFlight = new HashSet<string>();
+        bool overlapped = false;
+
+        // A tar.gz at or below the threshold is always charged its size.
+        BatchSignUtil.GetRepackCost("small.tar.gz", 2, maximumParallelFileSize, sizeBudget, tarGZipIsBufferedInMemory).Should().Be(2);
+
+        BatchSignUtil.RunWithCostBudget(items, parallelism: 4, costBudget: sizeBudget, item =>
+        {
+            lock (inFlightLock)
+            {
+                overlapped |= inFlight.Count > 0;
+                inFlight.Add(item);
+            }
+
+            started[item].Set();
+
+            // Wait for the other repack to start. It can only do so if the budget admits both at once.
+            string other = items.Single(i => i.Item != item).Item;
+            started[other].Wait(expectOverlap ? TimeSpan.FromSeconds(30) : TimeSpan.FromMilliseconds(500));
+
+            lock (inFlightLock)
+            {
+                inFlight.Remove(item);
+            }
+        });
+
+        overlapped.Should().Be(expectOverlap);
+    }
+
     private List<string> SignContainersAndGetContents(string relativePath, int repackParallelism, long maximumParallelFileSizeInBytes)
     {
         var containers = new[] { "NestedContainer.1.0.0.nupkg", "test.zip", "PackageWithZip.nupkg", "test.vsix" };
