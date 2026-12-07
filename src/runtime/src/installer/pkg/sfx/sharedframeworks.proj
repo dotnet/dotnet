@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.Build.Traversal">
+
+  <!--
+    Builds the shared framework packs, archives and installers in parallel. They don't depend on each other.
+    @(SharedFrameworkProjectToBuild) is defined in eng/Subsets.props, which is imported by Directory.Build.props.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="@(SharedFrameworkProjectToBuild)" />
+  </ItemGroup>
+
+</Project>
