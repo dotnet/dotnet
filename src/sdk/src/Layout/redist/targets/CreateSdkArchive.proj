@@ -1,0 +1,27 @@
+<!-- Creates a single SDK archive (.zip or .tar.gz). This is a standalone project so that GenerateArchives.targets
+     can create the archives in parallel with each other and with the SDK MSI (see GenerateSdkMsi). -->
+<Project DefaultTargets="Build">
+
+  <UsingTask TaskName="ZipFileCreateFromDirectory" AssemblyFile="$(SdkTasksAssembly)" TaskFactory="TaskHostFactory" Runtime="NET" />
+  <UsingTask TaskName="TarGzFileCreateFromDirectory" AssemblyFile="$(SdkTasksAssembly)" TaskFactory="TaskHostFactory" Runtime="NET" />
+
+  <Target Name="Build" Returns="$(SdkArchiveDestination)">
+    <Error Condition="'$(SdkArchiveFormat)' != 'zip' and '$(SdkArchiveFormat)' != 'tar.gz'"
+           Text="Unsupported SdkArchiveFormat '$(SdkArchiveFormat)'." />
+
+    <ZipFileCreateFromDirectory
+        Condition="'$(SdkArchiveFormat)' == 'zip'"
+        SourceDirectory="$(SdkArchiveSourceDirectory)"
+        DestinationArchive="$(SdkArchiveDestination)"
+        OverwriteDestination="true" />
+
+    <TarGzFileCreateFromDirectory
+        Condition="'$(SdkArchiveFormat)' == 'tar.gz'"
+        SourceDirectory="$(SdkArchiveSourceDirectory)"
+        DestinationArchive="$(SdkArchiveDestination)"
+        OverwriteDestination="true"
+        NormalizeSourceBuildOwnership="$(NormalizeSourceBuildOwnership)"
+        IgnoreExitCode="$(IgnoreTarExitCode)" />
+  </Target>
+
+</Project>

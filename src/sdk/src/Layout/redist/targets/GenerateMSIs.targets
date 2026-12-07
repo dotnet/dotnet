@@ -16,6 +16,8 @@
     </GenerateSdkBundleDependsOn>
     <!-- When building the sdk bundle only, the sdk and template msis are acquired via DownloadBundledComponents. -->
     <GenerateSdkBundleDependsOn Condition="'$(GenerateSdkBundleOnly)' != 'true'">$(GenerateSdkBundleDependsOn);GenerateSdkMsi;GenerateTemplatesMsis</GenerateSdkBundleDependsOn>
+    <!-- The SDK archives (GenerateArchives.targets) and the SDK MSI are independent. Create them in parallel. -->
+    <OverlapSdkArchivesWithSdkMsi Condition="'$(OverlapSdkArchivesWithSdkMsi)' == '' and '$(GenerateSdkBundleOnly)' != 'true'">true</OverlapSdkArchivesWithSdkMsi>
     <_IncrementalLayoutStateDirectory Condition="'$(_IncrementalLayoutStateDirectory)' == ''">$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'incremental-layout'))</_IncrementalLayoutStateDirectory>
     <_TemplatesMsiGenerationInProgressFile>$(_IncrementalLayoutStateDirectory)templates-msi-generation-$(ProductMonikerRid).inprogress</_TemplatesMsiGenerationInProgressFile>
   </PropertyGroup>
@@ -102,17 +104,33 @@
           Returns="@(ChainMsi)"
           Outputs="$(SdkMSIInstallerFile)">
 
-    <MSBuild Projects="$(RepoRoot)src\Layout\pkg\windows\msis\toolset\toolset.wixproj"
-             Properties="InstallerPath=$(SdkMSIInstallerFile);ProductVersion=$(ProductVersion);BundleVersion=$(BundleVersion);
-                         OutputPath=$([System.IO.Path]::GetDirectoryName($(SdkMSIInstallerFile)));
-                         OutputName=$([System.IO.Path]::GetFileNameWithoutExtension($(SdkMSIInstallerFile)));
-                         Version=$(Version);
-                         SdkLayoutDirectoryToHarvest=$(IntermediateSdkInstallerOutputPath.TrimEnd('\'));
-                         DotnetSrc=$(IntermediateSdkInstallerOutputPath.TrimEnd('\'))"/>
+    <ItemGroup>
+      <_SdkMsiProject Include="$(RepoRoot)src\Layout\pkg\windows\msis\toolset\toolset.wixproj"
+                      Properties="InstallerPath=$(SdkMSIInstallerFile);ProductVersion=$(ProductVersion);BundleVersion=$(BundleVersion);
+                                  OutputPath=$([System.IO.Path]::GetDirectoryName($(SdkMSIInstallerFile)));
+                                  OutputName=$([System.IO.Path]::GetFileNameWithoutExtension($(SdkMSIInstallerFile)));
+                                  Version=$(Version);
+                                  SdkLayoutDirectoryToHarvest=$(IntermediateSdkInstallerOutputPath.TrimEnd('\'));
+                                  DotnetSrc=$(IntermediateSdkInstallerOutputPath.TrimEnd('\'))" />
+      <!-- Create the SDK archives deferred by GenerateArchives in parallel with the MSI. -->
+      <_SdkMsiProject Include="@(_SdkArchiveProject)" Condition="'$(_SdkArchivesPending)' == 'true'" />
+    </ItemGroup>
+
+    <MSBuild Projects="@(_SdkMsiProject)" BuildInParallel="true">
+      <Output TaskParameter="TargetOutputs" ItemName="_GenerateSdkMsiOutput" />
+    </MSBuild>
 
     <ItemGroup>
       <ChainMsi Include="$(SdkMSIInstallerFile)" />
     </ItemGroup>
+  </Target>
+
+  <!-- Creates the deferred SDK archives when GenerateSdkMsi was skipped because the MSI is up to date.
+       TargetOutputs (unlike properties set inside the target) aren't inferred for skipped targets. -->
+  <Target Name="_GeneratePendingSdkArchives"
+          AfterTargets="GenerateMsis"
+          Condition="'$(_SdkArchivesPending)' == 'true' and '@(_GenerateSdkMsiOutput)' == ''">
+    <MSBuild Projects="@(_SdkArchiveProject)" BuildInParallel="true" />
   </Target>
 
   <Target Name="GenerateSdkPlaceholderMsi"

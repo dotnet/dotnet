@@ -1,10 +1,6 @@
 <Project>
 
-  <Target Name="GenerateArchives"
-          DependsOnTargets="GenerateInstallerLayout"
-          AfterTargets="AfterBuild"
-          Condition="'$(SkipBuildingArchives)' != 'true'">
-          <!-- Only generate archives when not skipping installer building because it takes so long and hurts the inner loop. -->
+  <Target Name="_GetSdkArchiveProjects" DependsOnTargets="GenerateInstallerLayout">
     <!-- When running in Docker under a Windows host, tar is warning "file changed as we read it" for several files and returning exit code 1.
          So this flag allows that to be ignored. -->
     <PropertyGroup Condition="'$(IgnoreTarExitCode)' == ''">
@@ -12,23 +8,39 @@
       <IgnoreTarExitCode Condition="'$(DOTNET_CORESDK_IGNORE_TAR_EXIT_CODE)' == '1'">true</IgnoreTarExitCode>
     </PropertyGroup>
 
+    <PropertyGroup>
+      <_SdkArchiveCommonProperties>SdkTasksAssembly=$(SdkTasksAssembly);SdkArchiveSourceDirectory=$(RedistInstallerLayoutPath)</_SdkArchiveCommonProperties>
+      <_SdkArchiveBasePath>$(ArtifactsShippingPackagesDir)$(ArtifactNameWithVersionCombinedHostHostFxrFrameworkSdk)</_SdkArchiveBasePath>
+    </PropertyGroup>
+
+    <!-- Each archive is created by its own CreateSdkArchive.proj instance so that the archives can be created in parallel. -->
+    <ItemGroup>
+      <!-- Create .zip files on Windows -->
+      <_SdkArchiveProject Include="$(MSBuildThisFileDirectory)CreateSdkArchive.proj"
+                          Condition=" '$(OSName)' == 'win' "
+                          AdditionalProperties="$(_SdkArchiveCommonProperties);SdkArchiveFormat=zip;SdkArchiveDestination=$(_SdkArchiveBasePath).zip" />
+      <!-- Create .tar.gz files on all platforms -->
+      <_SdkArchiveProject Include="$(MSBuildThisFileDirectory)CreateSdkArchive.proj"
+                          AdditionalProperties="$(_SdkArchiveCommonProperties);SdkArchiveFormat=tar.gz;SdkArchiveDestination=$(_SdkArchiveBasePath).tar.gz;NormalizeSourceBuildOwnership=$([MSBuild]::ValueOrDefault('$(DotNetBuildSourceOnly)', 'false'));IgnoreTarExitCode=$(IgnoreTarExitCode)" />
+    </ItemGroup>
+
     <!-- Ensure output directories are created -->
     <MakeDir Directories="$(ArtifactsShippingPackagesDir);$(ArtifactsNonShippingPackagesDir)" />
+  </Target>
 
-    <!-- Create .zip files on Windows -->
-    <ZipFileCreateFromDirectory
-        Condition=" '$(OSName)' == 'win' "
-        SourceDirectory="$(RedistInstallerLayoutPath)"
-        DestinationArchive="$(ArtifactsShippingPackagesDir)$(ArtifactNameWithVersionCombinedHostHostFxrFrameworkSdk).zip"
-        OverwriteDestination="true" />
+  <Target Name="GenerateArchives"
+          DependsOnTargets="_GetSdkArchiveProjects"
+          AfterTargets="AfterBuild"
+          Condition="'$(SkipBuildingArchives)' != 'true'">
+          <!-- Only generate archives when not skipping installer building because it takes so long and hurts the inner loop. -->
+    <!-- When the SDK MSI is built as well, GenerateSdkMsi creates the archives in parallel with the MSI instead. -->
+    <PropertyGroup Condition="'$(OverlapSdkArchivesWithSdkMsi)' == 'true'">
+      <_SdkArchivesPending>true</_SdkArchivesPending>
+    </PropertyGroup>
 
-    <!-- Create .tar.gz files on all platforms -->
-    <TarGzFileCreateFromDirectory
-        SourceDirectory="$(RedistInstallerLayoutPath)"
-        DestinationArchive="$(ArtifactsShippingPackagesDir)$(ArtifactNameWithVersionCombinedHostHostFxrFrameworkSdk).tar.gz"
-        OverwriteDestination="true"
-        NormalizeSourceBuildOwnership="$(DotNetBuildSourceOnly)"
-        IgnoreExitCode="$(IgnoreTarExitCode)" />
+    <MSBuild Projects="@(_SdkArchiveProject)"
+             BuildInParallel="true"
+             Condition="'$(_SdkArchivesPending)' != 'true'" />
   </Target>
 
 </Project>
