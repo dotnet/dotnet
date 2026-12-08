@@ -39,7 +39,7 @@ Mistakes that were actually made, or nearly made, while analyzing VMR build time
 - `BuildInParallel="true"` only parallelizes within one `MSBuild` task call and up to `-m` nodes. It doesn't make separate batches or separate targets concurrent.
 - runtime `Subsets.props` defaults to `BuildInParallel=false`. Arcade's `BuildStep` batches are serial. Moving items between batches changes ordering assumptions that may not be visible as `ProjectReference`s, e.g. a later subset reads an earlier subset's layout on disk.
 - Projects that share `obj`/`bin` (installers, MSIs) race when built in parallel.
-- `DependsOnTargets` run before `BeforeTargets`. Skipped targets still run output inference. A non-yielding `Exec` blocks its node.
+- `DependsOnTargets` run before `BeforeTargets`. Up-to-date skipped targets still run output inference; condition-false targets don't (no outputs, no `DependsOnTargets`). A non-yielding `Exec` blocks its node.
 - Summing inclusive project or target times double-counts waiting. Use leaf tasks, exclusive time, or interval unions.
 
 ## Toolchains (ILLink, crossgen2, ILCompiler, R2R)
@@ -69,7 +69,7 @@ Mistakes that were actually made, or nearly made, while analyzing VMR build time
 
 ## Dashboard data
 
-- It contains only scheduled `main` builds of definition 278 (full scope). PR, manual and 303 runs need `collect.ps1 -BuildId` or `comparison.js`.
+- It contains only scheduled `main` builds of definition 278 (full scope). PR and manual runs of definition 278 can be compared with `collect.ps1 -BuildId` (or `comparison.js` on its output). The collector rejects definition 303 (`dotnet-unified-build-full`) runs, and they aren't in `data.js`: download their `BuildLogs` artifacts directly and analyze them with `scripts/binlog-timeline.cs` and the monitor JSONL.
 - `builds[]` is ordered oldest first. Select by `buildId` or `finishTime`, not by index.
 - Underused-window activities and expensive tasks exist only for the ~3 newest builds (inner binlogs are large).
 - Triage verdicts (`contention`, `waiting`, ...) are correlations. Only an inner-binlog comparison proves what a repo did differently.

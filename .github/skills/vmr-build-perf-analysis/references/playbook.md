@@ -20,7 +20,7 @@
 2. **Lite PR CI covers** Windows_x64, Ubuntu BuildTests, the SB CentOS Stream Online/Offline legs and the Shortstack legs. **Only the full run (303, `/azp run dotnet-unified-build-full`) covers** macOS PKG/tarballs, Alpine/arm64, PreviousSourceBuiltSdk and other distros, pass 2/3, workloads and Linux installers. Ask before queuing it.
 3. **Baseline:** the same job in recent scheduled runs (the noise band), or the same job of a PR run on the base commit. Prefer the same `cpu_model`. Never use queue time.
 4. **Metric:** the in-job duration of the affected unit (the repo's `RepoBuild` window, a step, a task), plus its effect on the job's critical path. Report both: "runtime −89 s (M, n=1, same CPU model); Windows_x64 Build step −1.5 min, within noise band".
-5. **Automate the comparison** with `./collect.ps1 -BuildId <prBuild> [-BaselineBuildId <id>]` in the vmr-telemetry repo, which produces a paste-ready markdown table, or with `node comparison.js --data data.js --selected <id> --baseline <id> --markdown out.md`.
+5. **Automate the comparison** (definition 278 runs only; for 303 runs analyze the downloaded artifacts with `scripts/binlog-timeline.cs`) with `./collect.ps1 -BuildId <prBuild> [-BaselineBuildId <id>]` in the vmr-telemetry repo, which produces a paste-ready markdown table, or with `node comparison.js --data data.js --selected <id> --baseline <id> --markdown out.md`.
 6. **Verify the outputs are unchanged** when the gain comes from skipping or parallelizing work. Compare package or archive listings, file sizes and R2R status against the baseline.
 7. After merge, confirm in the next scheduled runs (dashboard trend). The band needs several runs before it reflects the change.
 

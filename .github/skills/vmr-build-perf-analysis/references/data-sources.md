@@ -100,7 +100,8 @@ Without Node, take the text from the first `{` to the last `}` and parse it as J
   - Jobs whose extracted `schemaVersion` is below the current one are re-extracted.
 - **Compare any def-278 build** (PR, manual or failed) against a baseline. Defaults to the newest suitable scheduled build:
   - `./collect.ps1 -BuildId <id> [-BaselineBuildId <id>]` writes `comparisons/comparison-<id>-vs-<base>.md` and `.json`, sized to paste into a PR comment.
-  - Or offline: `node comparison.js --data data.js --selected <id|build.json> --baseline <id|build.json> [--markdown out.md] [--json out.json]`.
+  - Or offline: `node comparison.js --data data.js --selected <id|build.json> --baseline <id|build.json> [--markdown out.md] [--json out.json]`. Build IDs must be in `data.js`; otherwise pass a `comparisons/build-<id>.json` written by comparison mode.
+- **Definition 303 runs aren't supported**: `collect.ps1 -BuildId` throws for any build that isn't definition 278, and `data.js` never contains them. Download the job's `BuildLogs` artifact (see below) and use `scripts/binlog-timeline.cs` plus `resource-usage.jsonl` directly.
 - The extractor `tools/RepoTimeline.cs` is a file-based app using `MSBuild.StructuredLogger`. It reads `RepoBuild` targets from the root binlog and aligns them to monitor samples (see [pitfalls](pitfalls.md#clocks-and-timestamps)).
 
 ## AzDO REST API

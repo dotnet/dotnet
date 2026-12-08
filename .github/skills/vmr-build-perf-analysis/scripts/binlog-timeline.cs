@@ -207,12 +207,13 @@ if (opt.From is double from && opt.To is double to)
     Console.WriteLine($"  start  tasks{Header()}  busiest tasks");
     for (double s = from; s < to; s += opt.Bucket)
     {
-        DateTime a = buildStart.AddSeconds(s), b = buildStart.AddSeconds(s + opt.Bucket);
+        double len = Math.Min(opt.Bucket, to - s);
+        DateTime a = buildStart.AddSeconds(s), b = buildStart.AddSeconds(s + len);
         var byName = tasks
             .Select(t => (t.Name, Overlap: Math.Max(0, (Min(t.End, b) - Max(t.Start, a)).TotalSeconds)))
             .Where(x => x.Overlap > 0)
             .GroupBy(x => x.Name)
-            .Select(g => (Name: g.Key, Conc: g.Sum(x => x.Overlap) / opt.Bucket))
+            .Select(g => (Name: g.Key, Conc: g.Sum(x => x.Overlap) / len))
             .OrderByDescending(g => g.Conc)
             .ToList();
         Console.WriteLine($"{s,7:F0} {byName.Sum(g => g.Conc),6:F2}{Overlay(a, b)}  {string.Join(", ", byName.Take(4).Select(g => $"{g.Name} {g.Conc:F2}"))}");

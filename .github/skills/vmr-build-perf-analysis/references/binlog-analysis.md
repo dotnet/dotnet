@@ -54,7 +54,7 @@ Run [`scripts/binlog-timeline.cs`](../scripts/binlog-timeline.cs) with `--from/-
 - **runtime** `eng/Subsets.props` defaults `ProjectToBuild` to `BuildInParallel=false`, so subsets build serially in item order. Only a few groups (host tools, host and packs tests) are parallel. Runtime doesn't use `BuildStep`. To find the real order without building, run `dotnet msbuild Build.proj -getItem:ProjectToBuild -p:Configuration=Release -p:TargetOS=windows -p:TargetArchitecture=x64` from `src/runtime` with the VMR's `.dotnet`. Add `-p:DotNetBuild=true` to match VMR builds.
 - `Microsoft.Build.Traversal` batches on `BuildInParallel`, `Targets`, `SetConfiguration`, `SetPlatform` and `SetTargetFramework`. `ResolveProjectReferences` batches on reference metadata. Differing metadata silently creates serial batches. Collapsing them gave no measurable gain in one investigation.
 - `BuildInParallel=true` is unsafe when projects share `obj`/`bin`, e.g. multiple MSI or installer projects writing the same intermediate dirs.
-- `DependsOnTargets` run before `BeforeTargets` hooks. Skipped targets (up to date, or condition false) still run output inference.
+- `DependsOnTargets` run before `BeforeTargets` hooks. Targets skipped as up to date still run output inference, so their output items and properties exist. Targets skipped because their condition is false do not: they produce nothing, and their `DependsOnTargets` don't run.
 - A non-yielding long `Exec` holds its node. `YieldDuringToolExecution="true"` frees it for other projects.
 
 ## Known hot spots (re-measure; they move)

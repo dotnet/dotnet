@@ -37,7 +37,7 @@ All CI files come from the job's `<jobName>_BuildLogs_Attempt<N>` artifact in `d
 - **Sampling.** Monitor samples are 15 s averages. Memory peaks (2 s) are lower bounds. A missing field means "not measured", not zero. `_build-unattributed` and `_unattributed` are dashboard constructs, not monitor groups.
 - **Compiler server.** `_compiler-server` CPU is shared by every repo and must not be charged to one. Two servers at once usually means different compiler paths.
 - **MSBuild order.** Batches run sequentially in first-appearance order, and `BuildInParallel=true` only parallelizes within one `MSBuild` task call. Runtime subsets default to `BuildInParallel=false`.
-- **Noise.** Agent CPU models differ by 1.35–1.6× on unrelated steps, and queue time is pool saturation, not build cost. Compare like with like and stay inside the p10–p90 band before claiming a win.
+- **Noise.** Agent CPU models differ by 1.35–1.6× on unrelated steps, and queue time is pool saturation, not build cost. Compare like with like. A result inside the p10–p90 band is "no measurable change"; claim a win only when it falls outside the band.
 - **Process.** Do not queue CI (`/azp run`, new pipeline runs) without explicit approval, and never force-push codeflow PRs. Reviewers reject complexity for small gains, so don't re-propose ideas listed as ruled out in the [playbook](references/playbook.md#ruled-out-or-rejected).
 
 ## References
