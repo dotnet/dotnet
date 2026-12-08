@@ -159,7 +159,9 @@ string Overlay(DateTime start, DateTime end)
     }
 
     (double busy, double cores) = monitor.Average(ToUtc(start), ToUtc(end));
-    return double.IsNaN(busy) ? "     -       -" : opt.Group is null ? $" {busy,4:F0}%" : $" {busy,4:F0}% {cores,5:F1}c";
+    string machine = double.IsNaN(busy) ? "     -" : $" {busy,4:F0}%";
+    string group = double.IsNaN(cores) ? "      -" : $" {cores,5:F1}c";
+    return opt.Group is null ? machine : machine + group;
 }
 
 string Header() => monitor is null ? "" : opt.Group is null ? "  cpu%" : $"  cpu% {opt.Group}";
@@ -279,17 +281,26 @@ sealed class Monitor
                 m.CpuCount = r.TryGetProperty("cpu_count", out JsonElement c) ? c.GetInt32() : 0;
                 m.CpuModel = r.TryGetProperty("cpu_model", out JsonElement cm) ? cm.GetString() ?? "?" : "?";
             }
-            else if (type == "sample" && r.TryGetProperty("cpu_busy_pct", out JsonElement busy))
+            else if (type == "sample")
             {
-                double cores = 0;
-                if (group is not null && r.TryGetProperty("groups", out JsonElement groups) && groups.TryGetProperty(group, out JsonElement g))
+                double busy = r.TryGetProperty("cpu_busy_pct", out JsonElement cpu) && cpu.ValueKind == JsonValueKind.Number
+                    ? cpu.GetDouble() : double.NaN;
+                double cores = double.NaN;
+                if (group is not null && r.TryGetProperty("groups", out JsonElement groups) && groups.ValueKind == JsonValueKind.Object)
                 {
-                    // Windows Job Object CPU includes processes that started and exited between samples.
-                    cores = g.TryGetProperty("job_cpu_cores", out JsonElement job) ? job.GetDouble()
-                        : g.TryGetProperty("cpu_cores", out JsonElement cc) ? cc.GetDouble() : 0;
+                    if (!groups.TryGetProperty(group, out JsonElement g))
+                    {
+                        cores = 0;
+                    }
+                    else if (g.ValueKind == JsonValueKind.Object)
+                    {
+                        // Windows Job Object CPU includes processes that started and exited between samples.
+                        cores = g.TryGetProperty("job_cpu_cores", out JsonElement job) && job.ValueKind == JsonValueKind.Number ? job.GetDouble()
+                            : g.TryGetProperty("cpu_cores", out JsonElement cc) && cc.ValueKind == JsonValueKind.Number ? cc.GetDouble() : double.NaN;
+                    }
                 }
 
-                m.Samples.Add((r.GetProperty("ts").GetDateTimeOffset().UtcDateTime, r.GetProperty("interval_s").GetDouble(), busy.GetDouble(), cores));
+                m.Samples.Add((r.GetProperty("ts").GetDateTimeOffset().UtcDateTime, r.GetProperty("interval_s").GetDouble(), busy, cores));
             }
         }
 
@@ -299,20 +310,28 @@ sealed class Monitor
     // Overlap-weighted averages of machine CPU busy % and the group's cores over [start, end).
     public (double Busy, double Cores) Average(DateTime start, DateTime end)
     {
-        double weight = 0, busy = 0, cores = 0;
+        double busyWeight = 0, coresWeight = 0, busy = 0, cores = 0;
         foreach (var s in Samples)
         {
             DateTime sampleStart = s.Ts.AddSeconds(-s.Interval);
             double overlap = ((s.Ts < end ? s.Ts : end) - (sampleStart > start ? sampleStart : start)).TotalSeconds;
             if (overlap > 0)
             {
-                weight += overlap;
-                busy += overlap * s.Busy;
-                cores += overlap * s.Cores;
+                if (!double.IsNaN(s.Busy))
+                {
+                    busyWeight += overlap;
+                    busy += overlap * s.Busy;
+                }
+
+                if (!double.IsNaN(s.Cores))
+                {
+                    coresWeight += overlap;
+                    cores += overlap * s.Cores;
+                }
             }
         }
 
-        return weight > 0 ? (busy / weight, cores / weight) : (double.NaN, double.NaN);
+        return (busyWeight > 0 ? busy / busyWeight : double.NaN, coresWeight > 0 ? cores / coresWeight : double.NaN);
     }
 }
 

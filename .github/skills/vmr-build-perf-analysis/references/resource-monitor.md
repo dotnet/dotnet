@@ -184,4 +184,4 @@ for line in open('resource-usage.jsonl'):
 for g, m in cores.most_common(12): print(f'{g:20} {m:7.1f} CPU-min')
 ```
 
-To overlay samples on a binlog window, use [`scripts/binlog-timeline.cs`](../scripts/binlog-timeline.cs) `--monitor <jsonl> --group <repo>`.
+To overlay samples on a binlog window, use [`scripts/binlog-timeline.cs`](../scripts/binlog-timeline.cs) `--monitor <jsonl> --group <repo>`. Machine and group averages use only intervals where each measurement is available; `-` means no data, while an absent group in a successfully sampled group map counts as zero.
