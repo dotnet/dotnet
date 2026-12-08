@@ -24,6 +24,8 @@
     <ProjectReference Include="$(RepoProjectsDir)scenario-tests.proj" Condition="'$(RunScenarioTests)' == 'true'" />
     <ProjectReference Include="Microsoft.DotNet.Tests\Microsoft.DotNet.Tests.csproj" />
     <ProjectReference Include="Microsoft.DotNet.Reproducibility.Tests\Microsoft.DotNet.Reproducibility.Tests.csproj" />
+    <ProjectReference Include="Microsoft.DotNet.VmrTools.Tests\Microsoft.DotNet.VmrTools.Tests.csproj"
+                      Condition="'$(DotNetBuildSourceOnly)' != 'true'" />
 
     <!-- Source-build specific tests. -->
     <ProjectReference Include="Microsoft.DotNet.SourceBuild.Tests\Microsoft.DotNet.SourceBuild.Tests.csproj"

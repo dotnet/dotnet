@@ -52,7 +52,7 @@ public class Program
     public static readonly Option<string?> Token = new("--token", "-k")
     {
         Description = "The token used to authenticate to the target repository. " +
-            "Use a GitHub PAT for github.com URLs and an Azure DevOps PAT for dev.azure.com URLs. " +
+            "Use a GitHub PAT for github.com URLs and an Azure DevOps PAT or Entra access token for dev.azure.com URLs. " +
             "Falls back to the GIT_TOKEN environment variable.",
         Arity = ArgumentArity.ZeroOrOne,
         DefaultValueFactory = _ => Environment.GetEnvironmentVariable("GIT_TOKEN")
@@ -128,7 +128,7 @@ public class Program
                     throw new ArgumentException(
                         "A token is required. Pass --token or set the GIT_TOKEN environment variable.");
                 }
-                GitClient client = GitClient.Create(repoUri, token);
+                using GitClient client = GitClient.Create(repoUri, token);
 
                 var creator = new PRCreator(client, pipeline, result.GetValue(Identifier));
 

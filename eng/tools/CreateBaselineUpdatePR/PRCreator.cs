@@ -8,9 +8,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Collections.Generic;
-using Microsoft.DotNet.DarcLib;
-using Microsoft.DotNet.DarcLib.Helpers;
-using Microsoft.DotNet.DarcLib.Models;
 
 public partial class PRCreator
 {
@@ -62,31 +59,16 @@ public partial class PRCreator
         string targetBranch,
         string desiredPath)
     {
-        string? commitSha = await _gitClient.Repo.GetLastCommitShaAsync(_gitClient.RepoUri, targetBranch)
+        string commitSha = await _gitClient.GetLastCommitShaAsync(targetBranch)
             ?? throw new InvalidOperationException(
                 $"Could not resolve target branch '{targetBranch}' in {_gitClient.RepoUri}.");
 
-        List<GitFile> files;
-        try
-        {
-            files = await _gitClient.Repo.GetFilesAtCommitAsync(_gitClient.RepoUri, commitSha, desiredPath);
-        }
-        catch (DependencyFileNotFoundException)
-        {
-            // The desired path may not exist yet (no baseline directory). Treat as empty tree.
-            return [];
-        }
-
+        IReadOnlyList<RepositoryFile> files = await _gitClient.GetFilesAtCommitAsync(commitSha, desiredPath);
         string prefix = desiredPath.Replace('\\', '/').TrimEnd('/') + "/";
         return [.. files.Select(f =>
         {
             string relativePath = f.FilePath.StartsWith(prefix, StringComparison.Ordinal) ? f.FilePath[prefix.Length..] : f.FilePath;
-            // Decode base64 blobs (DarcLib's GitHub client returns text files with
-            // ContentEncoding.Base64) so the in-memory tree is uniformly plain UTF-8 text.
-            string content = f.ContentEncoding == ContentEncoding.Base64
-                ? Encoding.UTF8.GetString(Convert.FromBase64String(f.Content))
-                : f.Content;
-            return new TreeFile(relativePath, content);
+            return new TreeFile(relativePath, f.Content);
         })];
     }
 
@@ -258,17 +240,15 @@ public partial class PRCreator
         string title,
         string targetBranch)
     {
-        // Use a deterministic head branch name so re-runs reuse the same PR. DarcLib's
-        // SearchPullRequestsAsync requires a head branch on both GitHub and AzDO, so
-        // looking up the PR by branch is the cleanest cross-provider option.
+        // Use a deterministic head branch name so re-runs reuse the same PR.
         string newBranchName = BuildHeadBranchName(targetBranch);
         int? existingPullRequestId = await GetExistingPullRequestAsync(newBranchName, targetBranch);
 
         // Choose the "base" tree for the diff:
         //   - Create path: the target branch's tree. The commit lands on a fresh branch
         //     reset to target by EnsureHeadBranchAsync, so target-relative diff is correct.
-        //   - Update path: the existing PR head's tree. DarcLib's CommitFilesWithNoCloningAsync
-        //     bases new commits on the current branch HEAD, so the diff MUST be computed
+        //   - Update path: the existing PR head's tree. New commits are based on the
+        //     current branch HEAD, so the diff MUST be computed
         //     against PR head — otherwise stale modifications from prior runs (files no
         //     longer in modifiedTreeItems, or files that should revert to target's content)
         //     would silently persist on the PR branch.
@@ -278,10 +258,8 @@ public partial class PRCreator
 
         // Compute the actual set of file changes and bail early if nothing differs.
         // NOTE: We do not merge the target branch into an existing PR branch before pushing
-        // (the original Octokit-based tool did, via Repository.Merging.Create). DarcLib's
-        // IRemoteGitRepo abstraction doesn't expose a server-side merge, and adding per-provider
-        // escapes for it isn't justified for this use case. Consequence: a long-lived baseline
-        // PR may show "behind target" in the PR UI. In practice these PRs merge quickly.
+        // (the original Octokit-based tool did, via Repository.Merging.Create). Consequently,
+        // a long-lived baseline PR may show "behind target" in the PR UI.
         List<GitFile> commitFiles = ComputeChangeSet(baseTreeItems, modifiedTreeItems, originalFilesDirectory);
         if (!ShouldMakeUpdates(commitFiles))
         {
@@ -309,19 +287,7 @@ public partial class PRCreator
         // delete the deterministic head branch that backs the active PR. Failing the
         // pipeline cleanly on transient errors is recoverable; clobbering an open PR's
         // branch is not.
-        IEnumerable<int> ids = await _gitClient.Repo.SearchPullRequestsAsync(
-            _gitClient.RepoUri, headBranch, PrStatus.Open);
-
-        // SearchPullRequestsAsync filters by source branch. Verify the target branch also matches.
-        foreach (int id in ids)
-        {
-            PullRequest pr = await _gitClient.Repo.GetPullRequestAsync(_gitClient.BuildPullRequestApiUrl(id));
-            if (string.Equals(pr.BaseBranch, targetBranch, StringComparison.Ordinal))
-            {
-                return id;
-            }
-        }
-        return null;
+        return await _gitClient.FindOpenPullRequestAsync(headBranch, targetBranch);
     }
 
     private static bool ShouldMakeUpdates(List<GitFile> changes)
@@ -331,24 +297,14 @@ public partial class PRCreator
             Log.LogInformation("No changes to commit. Skipping PR creation/updates.");
             return false;
         }
-        
+
         return true;
     }
 
     private async Task UpdatePullRequestAsync(string branchName, List<GitFile> commitFiles, string commitMessage, string title, string body, int pullRequestId)
     {
-        await _gitClient.Repo.CommitFilesWithNoCloningAsync(commitFiles, _gitClient.RepoUri, branchName, commitMessage);
-
-        string apiUrl = _gitClient.BuildPullRequestApiUrl(pullRequestId);
-        // Explicitly include Title in the update payload. DarcLib's AzureDevOpsClient
-        // forwards null Title into a GitPullRequest sent through GitHttpClient.UpdatePullRequestAsync,
-        // which serializes nulls and may either clear the PR title or reject the request.
-        var pullRequestUpdate = new PullRequest
-        {
-            Title = title,
-            Description = body
-        };
-        await _gitClient.Repo.UpdatePullRequestAsync(apiUrl, pullRequestUpdate);
+        await _gitClient.CommitFilesAsync(commitFiles, branchName, commitMessage);
+        await _gitClient.UpdatePullRequestAsync(pullRequestId, title, body);
 
         Log.LogInformation($"Updated existing pull request #{pullRequestId}. URL: {_gitClient.BuildPullRequestHtmlUrl(pullRequestId)}");
     }
@@ -356,7 +312,7 @@ public partial class PRCreator
     private async Task CreatePullRequestAsync(string newBranchName, List<GitFile> commitFiles, string commitMessage, string targetBranch, string title, string body, string originalFilesDirectory)
     {
         await EnsureHeadBranchAsync(newBranchName, targetBranch);
-        await _gitClient.Repo.CommitFilesWithNoCloningAsync(commitFiles, _gitClient.RepoUri, newBranchName, commitMessage);
+        await _gitClient.CommitFilesAsync(commitFiles, newBranchName, commitMessage);
 
         // Safety net: never open a no-diff PR. Even though ComputeChangeSet found differences,
         // the commit can still land an empty tree (byte-identical to target) — most commonly when
@@ -366,28 +322,16 @@ public partial class PRCreator
         if (!await CommitIntroducesTargetChangesAsync(commitFiles, targetBranch, originalFilesDirectory))
         {
             Log.LogInformation("No effective changes after commit; skipping PR creation.");
-            await _gitClient.Repo.DeleteBranchAsync(_gitClient.RepoUri, newBranchName);
+            await _gitClient.DeleteBranchAsync(newBranchName);
             return;
         }
 
-        var newPullRequest = new PullRequest
-        {
-            Title = title,
-            Description = body,
-            BaseBranch = targetBranch,
-            HeadBranch = newBranchName
-        };
-        PullRequest pullRequest = await _gitClient.Repo.CreatePullRequestAsync(_gitClient.RepoUri, newPullRequest);
-
-        // DarcLib returns the provider's API URL (e.g. https://api.github.com/repos/<o>/<r>/pulls/<id>),
-        // which isn't user-friendly. Convert to the human-facing HTML URL via the same helper the
-        // update path uses, so both code paths log a clickable browser link.
-        int pullRequestId = ParsePullRequestIdFromUrl(pullRequest.Url);
+        int pullRequestId = await _gitClient.CreatePullRequestAsync(newBranchName, targetBranch, title, body);
         Log.LogInformation($"Created pull request. URL: {_gitClient.BuildPullRequestHtmlUrl(pullRequestId)}");
     }
 
     // Determines whether committing `commitFiles` actually changed the repository tree, by checking
-    // each file against the current target branch content. CommitFilesWithNoCloningAsync writes
+    // each file against the current target branch content. CommitFilesAsync writes
     // these files on top of the head branch, which EnsureHeadBranchAsync had just reset to
     // `targetBranch`, so the head tree equals the target tree with `commitFiles` applied. If none
     // of the files change the current target content, the commit is empty and a PR would show no
@@ -415,8 +359,8 @@ public partial class PRCreator
                     return true;
                 }
             }
-            // file.Content is the value GitFile's constructor stored — i.e. exactly the bytes that
-            // will be committed (GitFile folds Environment.NewLine to '\n' and ensures a trailing
+            // file.Content is exactly the text that will be committed (GitFile folds
+            // Environment.NewLine to '\n' and ensures a trailing
             // '\n'; note that on the Linux CI agent Environment.NewLine is "\n", so CRLF is left
             // intact). Comparing it against the current target blob therefore detects a real change
             // and, conversely, only reports "no change" when the commit would genuinely be empty.
@@ -429,26 +373,10 @@ public partial class PRCreator
         return false;
     }
 
-    // Both GitHub (.../pulls/<id>) and AzDO (.../pullRequests/<id>) API URLs end with the PR id,
-    // and our BuildPullRequestApiUrl overrides produce the same shape. Pull the trailing integer
-    // segment off rather than parsing the full URI per provider.
-    private static int ParsePullRequestIdFromUrl(string url)
-    {
-        string trimmed = url.TrimEnd('/');
-        int lastSlash = trimmed.LastIndexOf('/');
-        string idSegment = lastSlash >= 0 ? trimmed[(lastSlash + 1)..] : trimmed;
-        if (!int.TryParse(idSegment, out int id))
-        {
-            throw new InvalidOperationException(
-                $"Could not parse pull request id from URL '{url}'.");
-        }
-        return id;
-    }
-
-    // Diff (originalTreeItems, modifiedTreeItems) → list of DarcLib GitFiles to commit.
+    // Diff (originalTreeItems, modifiedTreeItems) → list of GitFiles to commit.
     // Paths in the input lists are relative to `originalFilesDirectory`; output paths are
     // repo-relative. This is the boundary at which the in-memory TreeFile representation
-    // is converted to DarcLib's commit-side model.
+    // is converted to the commit-side model.
     private static List<GitFile> ComputeChangeSet(List<TreeFile> originalTreeItems, List<TreeFile> modifiedTreeItems, string originalFilesDirectory)
     {
         var originalByPath = originalTreeItems.ToDictionary(f => f.RelativePath, StringComparer.Ordinal);
@@ -459,16 +387,16 @@ public partial class PRCreator
 
         foreach (var (path, modifiedItem) in modifiedByPath)
         {
-            // Build the file exactly as it will be committed. DarcLib's GitFile constructor folds
+            // Build the file exactly as it will be committed. GitFile folds
             // Environment.NewLine to '\n' and always appends a trailing '\n' (so empty content
             // becomes "\n"); the committed bytes can therefore differ from the raw content. Detect
             // changes by comparing the original against the modified content in that same committed
             // form, otherwise a 0-byte baseline (whose committed form is "\n") is perpetually
             // re-written to "\n", producing a spurious no-op diff on every run. Real whitespace/
             // line-ending differences are still captured because both sides are normalized identically.
-            GitFile candidate = new(prefix + path, modifiedItem.Content);
-            if (!originalByPath.TryGetValue(path, out var originalItem)
-                || new GitFile(prefix + path, originalItem.Content).Content != candidate.Content)
+            bool exists = originalByPath.TryGetValue(path, out var originalItem);
+            GitFile candidate = new(prefix + path, modifiedItem.Content, exists ? GitFileOperation.Edit : GitFileOperation.Add);
+            if (originalItem is null || new GitFile(prefix + path, originalItem.Content).Content != candidate.Content)
             {
                 changes.Add(candidate);
             }
@@ -478,7 +406,7 @@ public partial class PRCreator
         {
             if (!modifiedByPath.ContainsKey(path))
             {
-                changes.Add(new GitFile(prefix + path, "", ContentEncoding.Utf8, operation: GitFileOperation.Delete));
+                changes.Add(new GitFile(prefix + path, "", GitFileOperation.Delete));
             }
         }
 
@@ -487,35 +415,25 @@ public partial class PRCreator
 
     private async Task EnsureHeadBranchAsync(string headBranch, string targetBranch)
     {
-        if (await _gitClient.Repo.DoesBranchExistAsync(_gitClient.RepoUri, headBranch))
+        if (await _gitClient.DoesBranchExistAsync(headBranch))
         {
             // Orphan branch from a previously-closed PR. Delete it so the upcoming
-            // CreateBranchAsync starts fresh from targetBranch. If deletion fails we MUST
-            // surface the error: silently swallowing it would let the no-op CreateBranchAsync
-            // (both GitHub's POST git/refs and DarcLib's AzDO client treat an existing ref
-            // as success) pass the post-create DoesBranchExistAsync probe, and the next
-            // CommitFilesWithNoCloningAsync would commit on top of stale content.
-            await _gitClient.Repo.DeleteBranchAsync(_gitClient.RepoUri, headBranch);
+            // CreateBranchAsync starts fresh from targetBranch. If deletion fails, surface
+            // the error rather than committing on top of stale content.
+            await _gitClient.DeleteBranchAsync(headBranch);
         }
 
         Log.LogInformation($"Creating branch '{headBranch}' from '{targetBranch}'.");
-        await _gitClient.Repo.CreateBranchAsync(_gitClient.RepoUri, headBranch, targetBranch);
+        await _gitClient.CreateBranchAsync(headBranch, targetBranch);
 
-        // Verify creation actually took. DarcLib's AzDO CreateBranchAsync silently
-        // returns success even when GetLastCommitShaAsync failed to resolve the base
-        // branch (it sends a request with a null newObjectId, which the server accepts
-        // as a no-op). If we don't fail here, the subsequent CommitFilesWithNoCloningAsync gives
-        // a confusing "couldn't find remote ref" error.
-        //
         // The verification must tolerate GitHub's read-after-write eventual consistency: a single
         // immediate DoesBranchExistAsync probe frequently returns false for a branch that was in
         // fact created, which previously failed this step spuriously. Poll a few times before
-        // giving up. In the genuine AzDO no-op case the branch never appears, so this still throws;
-        // in the GitHub read-after-write-lag case it appears within a retry or two.
+        // giving up.
         bool branchExists = false;
         for (int attempt = 1; attempt <= BranchCreationVerificationAttempts; attempt++)
         {
-            if (await _gitClient.Repo.DoesBranchExistAsync(_gitClient.RepoUri, headBranch))
+            if (await _gitClient.DoesBranchExistAsync(headBranch))
             {
                 branchExists = true;
                 break;
@@ -534,8 +452,7 @@ public partial class PRCreator
         if (!branchExists)
         {
             throw new InvalidOperationException(
-                $"Branch '{headBranch}' was not created on '{_gitClient.RepoUri}' from base '{targetBranch}'. " +
-                "This usually indicates the base branch could not be resolved on the remote.");
+                $"Branch '{headBranch}' created from '{targetBranch}' was not visible on '{_gitClient.RepoUri}'.");
         }
         Log.LogInformation($"Branch '{headBranch}' exists on remote.");
     }
@@ -580,10 +497,7 @@ public partial class PRCreator
     }
 
     // In-memory representation of a baseline file fetched from / staged for the target tree.
-    // Kept distinct from DarcLib's GitFile because (a) GitFile.Content semantics depend on
-    // ContentEncoding (base64 vs UTF-8), and (b) the GitFile constructor normalizes newlines
-    // and appends trailing '\n', both of which would corrupt content used for in-memory
-    // comparisons. DarcLib GitFiles are only constructed at the commit boundary
-    // (ComputeChangeSet → CommitFilesWithNoCloningAsync).
+    // Kept distinct from GitFile because the latter normalizes newlines and appends a
+    // trailing '\n' when constructing commit content.
     private sealed record TreeFile(string RelativePath, string Content);
 }
