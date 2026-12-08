@@ -311,11 +311,12 @@
       <_CliRootResources Include="$(OutputPath)**\Microsoft.TestPlatform.*.resources.dll"
                          Exclude="$(OutputPath)**\*TestHostRuntimeProvider*.resources.dll;$(OutputPath)**\*BlameDataCollector*.resources.dll" />
       <_CliRootResources Include="$(OutputPath)**\Microsoft.VisualStudio.TestPlatform.*.resources.dll"
-                         Exclude="$(OutputPath)**\*Html*.resources.dll;$(OutputPath)**\*Trx*.resources.dll" />
+                         Exclude="$(OutputPath)**\*Html*.resources.dll;$(OutputPath)**\*Trx*.resources.dll;$(OutputPath)**\*TestIds*.resources.dll" />
       <_CliRootResources Include="$(OutputPath)**\vstest.console.resources.dll" />
       <_CliExtensionResources Include="$(OutputPath)**\Microsoft.TestPlatform.TestHostRuntimeProvider.resources.dll;
                                        $(OutputPath)**\Microsoft.TestPlatform.Extensions.BlameDataCollector.resources.dll;
                                        $(OutputPath)**\Microsoft.VisualStudio.TestPlatform.Extensions.Html.TestLogger.resources.dll;
+                                       $(OutputPath)**\Microsoft.VisualStudio.TestPlatform.Extensions.TestIds.TestLogger.resources.dll;
                                        $(OutputPath)**\Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger.resources.dll" />
       <TfmSpecificPackageFile Include="@(_CliRootResources)">
         <PackagePath>contentFiles\any\$(_CliContentTfm)\%(_CliRootResources.RecursiveDir)%(_CliRootResources.Filename)%(_CliRootResources.Extension)</PackagePath>
@@ -323,45 +324,8 @@
         <PackageCopyToOutput>true</PackageCopyToOutput>
         <PackageFlatten>false</PackageFlatten>
       </TfmSpecificPackageFile>
-      <TfmSpecificPackageFile Include="$(OutputPath)**\Microsoft.TestPlatform.TestHostRuntimeProvider.resources.dll">
-        <PackagePath>contentFiles\any\$(_CliContentTfm)\Extensions\%(RecursiveDir)</PackagePath>
-        <BuildAction>None</BuildAction>
-        <PackageCopyToOutput>true</PackageCopyToOutput>
-        <PackageFlatten>false</PackageFlatten>
-      </TfmSpecificPackageFile>
-      <TfmSpecificPackageFile Include="$(OutputPath)**\Microsoft.TestPlatform.Extensions.BlameDataCollector.resources.dll">
-        <PackagePath>contentFiles\any\$(_CliContentTfm)\Extensions\%(RecursiveDir)</PackagePath>
-        <BuildAction>None</BuildAction>
-        <PackageCopyToOutput>true</PackageCopyToOutput>
-        <PackageFlatten>false</PackageFlatten>
-      </TfmSpecificPackageFile>
-      <TfmSpecificPackageFile Include="$(OutputPath)**\Microsoft.VisualStudio.TestPlatform.*.resources.dll"
-                              Exclude="$(OutputPath)**\*Html*.resources.dll;$(OutputPath)**\*Trx*.resources.dll;$(OutputPath)**\*TestIds*.resources.dll">
-        <PackagePath>contentFiles\any\$(_CliContentTfm)\%(RecursiveDir)</PackagePath>
-        <BuildAction>None</BuildAction>
-        <PackageCopyToOutput>true</PackageCopyToOutput>
-        <PackageFlatten>false</PackageFlatten>
-      </TfmSpecificPackageFile>
-      <TfmSpecificPackageFile Include="$(OutputPath)**\Microsoft.VisualStudio.TestPlatform.Extensions.TestIds.TestLogger.resources.dll">
-        <PackagePath>contentFiles\any\$(_CliContentTfm)\Extensions\%(RecursiveDir)</PackagePath>
-        <BuildAction>None</BuildAction>
-        <PackageCopyToOutput>true</PackageCopyToOutput>
-        <PackageFlatten>false</PackageFlatten>
-      </TfmSpecificPackageFile>
-      <TfmSpecificPackageFile Include="$(OutputPath)**\Microsoft.VisualStudio.TestPlatform.Extensions.Html.TestLogger.resources.dll">
-        <PackagePath>contentFiles\any\$(_CliContentTfm)\Extensions\%(RecursiveDir)</PackagePath>
-        <BuildAction>None</BuildAction>
-        <PackageCopyToOutput>true</PackageCopyToOutput>
-        <PackageFlatten>false</PackageFlatten>
-      </TfmSpecificPackageFile>
-      <TfmSpecificPackageFile Include="$(OutputPath)**\Microsoft.VisualStudio.TestPlatform.Extensions.Trx.TestLogger.resources.dll">
-        <PackagePath>contentFiles\any\$(_CliContentTfm)\Extensions\%(RecursiveDir)</PackagePath>
-        <BuildAction>None</BuildAction>
-        <PackageCopyToOutput>true</PackageCopyToOutput>
-        <PackageFlatten>false</PackageFlatten>
-      </TfmSpecificPackageFile>
-      <TfmSpecificPackageFile Include="$(OutputPath)**\vstest.console.resources.dll">
-        <PackagePath>contentFiles\any\$(_CliContentTfm)\%(RecursiveDir)</PackagePath>
+      <TfmSpecificPackageFile Include="@(_CliExtensionResources)">
+        <PackagePath>contentFiles\any\$(_CliContentTfm)\Extensions\%(_CliExtensionResources.RecursiveDir)%(_CliExtensionResources.Filename)%(_CliExtensionResources.Extension)</PackagePath>
         <BuildAction>None</BuildAction>
         <PackageCopyToOutput>true</PackageCopyToOutput>
         <PackageFlatten>false</PackageFlatten>
