@@ -34,6 +34,10 @@
       <_SourceBuiltArtifactsTarball Include="$(ExternalTarballsDir)$(SourceBuiltArtifactsTarballName).*$(ArchiveExtension)" />
     </ItemGroup>
 
+    <!-- Untar would extract all matches into the same folder, mixing package sets. -->
+    <Error Condition="'@(_SourceBuiltArtifactsTarball->Count())' != '1'"
+           Text="Expected exactly one $(SourceBuiltArtifactsTarballName).*$(ArchiveExtension) tarball at $(ExternalTarballsDir) but found @(_SourceBuiltArtifactsTarball->Count()): @(_SourceBuiltArtifactsTarball, ', ')" />
+
     <Untar SourceFiles="@(_SourceBuiltArtifactsTarball)"
            DestinationFolder="$(PreviouslySourceBuiltPackagesPath)" />
   </Target>
