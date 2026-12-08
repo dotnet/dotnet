@@ -2,12 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
-using Maestro.Common;
-using Microsoft.DotNet.DarcLib.Helpers;
-using Microsoft.DotNet.DarcLib.VirtualMonoRepo;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
-
+using Microsoft.DotNet.Vmr;
 
 namespace ChangeValidation;
 
@@ -19,16 +14,11 @@ internal static class Validation
 
     internal static async Task<int> Main(string[] args)
     {
-        var pm = new ProcessManager(NullLogger<ProcessManager>.Instance, "git");
-
-        var repoRoot = pm.FindGitRoot(AppContext.BaseDirectory);
+        var repoRoot = VmrGit.FindRoot(AppContext.BaseDirectory);
         LogInfo($"Repository root: {repoRoot}");
 
-        var serviceProvider = RegisterServices(repoRoot);
-
-        List<IValidationStep> validationSteps = CreateValidationSteps(serviceProvider);
-
-        PrInfo prInfo = await SetupPrInfo(pm, repoRoot);
+        List<IValidationStep> validationSteps = CreateValidationSteps(repoRoot);
+        PrInfo prInfo = await SetupPrInfo(repoRoot);
 
         return await RunValidationSteps(validationSteps, prInfo) ? 0 : 1;
     }
@@ -78,7 +68,7 @@ internal static class Validation
         }
     }
 
-    private static async Task<PrInfo> SetupPrInfo(IProcessManager pm, string repoPath)
+    private static async Task<PrInfo> SetupPrInfo(string repoPath)
     {
         string? rawTargetBranch = Environment.GetEnvironmentVariable("SYSTEM_PULLREQUEST_TARGETBRANCH");
         string? rawSourceBranch = Environment.GetEnvironmentVariable("SYSTEM_PULLREQUEST_SOURCEBRANCH");
@@ -101,15 +91,15 @@ internal static class Validation
 
         // HEAD is the PR ref checked out by the pipeline (source or merge commit).
         // Compute the merge-base between HEAD and the target branch to get only PR changes.
-        string mergeBaseCommit = (await pm.ExecuteGit(repoPath, ["merge-base", "HEAD", targetBranch])).StandardOutput.Trim();
+        string mergeBaseCommit = (await VmrGit.RunAsync(repoPath, ["merge-base", "HEAD", targetBranch])).Trim();
         LogInfo($"Merge base commit: {mergeBaseCommit}");
 
         LogInfo($"Computing diff between {mergeBaseCommit} and HEAD...");
-        var diffOutput = (await pm.ExecuteGit(repoPath, ["diff", "--name-only", mergeBaseCommit, "HEAD"])).StandardOutput.Trim();
+        var diffOutput = await VmrGit.RunAsync(repoPath, ["diff", "--name-only", "-z", mergeBaseCommit, "HEAD"]);
 
         var changedFiles = diffOutput
-            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
-            .Select(f => f.Replace('\\', '/').Trim())
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(f => f.Replace('\\', '/'))
             .ToImmutableList();
 
         LogInfo($"Found modifications to {changedFiles.Count} file(s) in PR head branch");
@@ -117,26 +107,12 @@ internal static class Validation
         return new PrInfo(targetBranch, changedFiles, mergeBaseCommit);
     }
 
-    private static ServiceProvider RegisterServices(string repoRoot)
-    {
-        return new ServiceCollection()
-            .AddCodeflow("tmp", vmrPath: repoRoot)
-            .AddSingleton<IRemoteTokenProvider, NullRemoteTokenProvider>()
-            .BuildServiceProvider();
-    }
-
-    private static List<IValidationStep> CreateValidationSteps(IServiceProvider serviceProvider)
+    private static List<IValidationStep> CreateValidationSteps(string repoRoot)
     {
         return [
-            ActivatorUtilities.CreateInstance<ToolingFilesValidation>(serviceProvider),
-            ActivatorUtilities.CreateInstance<SubmoduleValidation>(serviceProvider),
-            ActivatorUtilities.CreateInstance<ExclusionFileValidation>(serviceProvider)
+            new ToolingFilesValidation(),
+            new SubmoduleValidation(repoRoot),
+            new ExclusionFileValidation(repoRoot)
             ];
-    }
-
-    private class NullRemoteTokenProvider : IRemoteTokenProvider
-    {
-        public string? GetTokenForRepository(string repoUri) => null;
-        public Task<string?> GetTokenForRepositoryAsync(string repoUri) => Task.FromResult<string?>(null);
     }
 }

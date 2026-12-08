@@ -1,19 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.DotNet.Vmr;
 using Microsoft.Extensions.FileSystemGlobbing;
 using Microsoft.Extensions.FileSystemGlobbing.Abstractions;
-using Microsoft.DotNet.DarcLib;
-using Microsoft.DotNet.DarcLib.VirtualMonoRepo;
-using Microsoft.DotNet.DarcLib.Models.VirtualMonoRepo;
-using System.Linq;
-using System.Collections.Generic;
-using System.Text;
-using Newtonsoft.Json.Linq;
-using Newtonsoft.Json;
-using Microsoft.DotNet.DarcLib.Helpers;
 using static ChangeValidation.Validation;
 
 namespace ChangeValidation;
@@ -21,21 +11,11 @@ namespace ChangeValidation;
 internal class ExclusionFileValidation : IValidationStep
 {
     private static readonly int maxDisplayedFiles = 20;
-    private readonly IVmrDependencyTracker _dependencyTracker;
-    private readonly IProcessManager _processManager;
-    private readonly IVmrInfo _vmrInfo;
-    private readonly ILocalGitRepoFactory _localGitRepoFactory;
+    private readonly string _repoRoot;
 
-    public ExclusionFileValidation(
-        IVmrDependencyTracker dependencyTracker,
-        IProcessManager processManager,
-        ILocalGitRepoFactory localGitRepoFactory,
-        IVmrInfo vmrInfo)
+    public ExclusionFileValidation(string repoRoot)
     {
-        _dependencyTracker = dependencyTracker;
-        _processManager = processManager;
-        _localGitRepoFactory = localGitRepoFactory;
-        _vmrInfo = vmrInfo;
+        _repoRoot = repoRoot;
     }
 
     public string DisplayName => "Exclusion File Validation";
@@ -43,14 +23,15 @@ internal class ExclusionFileValidation : IValidationStep
     public async Task<bool> Validate(PrInfo prInfo)
     {
         LogInfo($"Starting exclusion file validation against target branch: {prInfo.TargetBranch}");
-        LogInfo($"VMR path: {_vmrInfo.VmrPath}");
+        LogInfo($"VMR path: {_repoRoot}");
 
-        ILocalGitRepo vmr = _localGitRepoFactory.Create(_vmrInfo.VmrPath);
-
-        var newExclusionRules = await GetExclusionPatterns(); // We are already checked to the PR Head commit, just parse exclusions from file
+        string currentMappings = await File.ReadAllTextAsync(Path.Combine(_repoRoot, VmrMetadata.SourceMappingsPath));
+        var newExclusionRules = GetExclusionPatterns(currentMappings);
         LogInfo($"Found {newExclusionRules.Count} exclusion rules from PR head.");
 
-        var originalExclusionRules = await GetExclusionPatternsFromBranch(vmr, prInfo.TargetBranch);
+        string originalMappings = await VmrGit.RunAsync(
+            _repoRoot, ["show", $"{prInfo.TargetBranch}:{VmrMetadata.SourceMappingsPath}"]);
+        var originalExclusionRules = GetExclusionPatterns(originalMappings);
         LogInfo($"Found {originalExclusionRules.Count} exclusion rules from target branch.");
 
         var newExcludedFiles = FindMatchingFiles(newExclusionRules);
@@ -70,7 +51,7 @@ internal class ExclusionFileValidation : IValidationStep
         foreach (var file in excludedFilesInPr.Take(maxDisplayedFiles).ToList())
         {
             LogError($"This PR modifies the file `{file}`, which is part of the excluded files" +
-                $" defined in {VmrInfo.DefaultRelativeSourceMappingsPath}. If these changes are" +
+                $" defined in {VmrMetadata.SourceMappingsPath}. If these changes are" +
                 $" necessary, please contact @dotnet/product-construction.");
         }
 
@@ -82,7 +63,7 @@ internal class ExclusionFileValidation : IValidationStep
 
         foreach (var file in filesMatchingNewExclusionRules.Take(maxDisplayedFiles).ToList())
         {
-            LogError($"The new exclusion rules defined in {VmrInfo.DefaultRelativeSourceMappingsPath} " +
+            LogError($"The new exclusion rules defined in {VmrMetadata.SourceMappingsPath} " +
                 $"include the VMR file `{file}`. If this file is not needed in the VMR, consider " +
                 $"deleting it as part of the PR.");
         }
@@ -97,31 +78,10 @@ internal class ExclusionFileValidation : IValidationStep
         return !excludedFilesInPr.Any() && !filesMatchingNewExclusionRules.Any();
     }
 
-    private async Task<List<string>> GetExclusionPatternsFromBranch(ILocalGitRepo vmr, string branchName)
+    private static List<string> GetExclusionPatterns(string json)
     {
-        string originalRef = await vmr.GetCheckedOutBranchAsync();
-        LogInfo($"Current checked out ref: {originalRef}");
-        try
-        {
-            LogInfo($"Checking out branch {branchName} to get exclusion patterns.");
-            await vmr.CheckoutAsync(branchName);
-            LogInfo($"Successfully checked out {branchName}.");
-            return await GetExclusionPatterns();
-        }
-        finally
-        {
-            LogInfo($"Restoring checkout to {originalRef}.");
-            await vmr.CheckoutAsync(originalRef);
-        }
-    }
-
-    private async Task<List<string>> GetExclusionPatterns()
-    {
-        await _dependencyTracker.RefreshMetadataAsync();
-
-        var sourceMappings = _dependencyTracker.Mappings;
-
-        var exclusionPatterns = sourceMappings.SelectMany(mapping => GetVmrGlobFromSourceMapping(mapping))
+        var exclusionPatterns = VmrMetadata.ParseSourceMappings(json)
+            .SelectMany(mapping => GetVmrGlobFromSourceMapping(mapping))
             .Distinct()
             .ToList();
 
@@ -130,8 +90,8 @@ internal class ExclusionFileValidation : IValidationStep
 
         return exclusionPatterns;
     }
-    
-    private List<string> GetVmrGlobFromSourceMapping(SourceMapping mapping)
+
+    private static List<string> GetVmrGlobFromSourceMapping(SourceMapping mapping)
     {
         return mapping.Exclude.Select(exclusion => "src/" + mapping.Name + "/" + NormalizePath(exclusion)).ToList();
     }
@@ -145,7 +105,7 @@ internal class ExclusionFileValidation : IValidationStep
             matcher.AddInclude(pattern);
         }
 
-        var directoryInfo = new DirectoryInfo(_vmrInfo.VmrPath);
+        var directoryInfo = new DirectoryInfo(_repoRoot);
         var directoryWrapper = new DirectoryInfoWrapper(directoryInfo);
         var result = matcher.Execute(directoryWrapper);
 
@@ -155,7 +115,7 @@ internal class ExclusionFileValidation : IValidationStep
 
         return res;
     }
-    
+
     internal static string NormalizePath(string path)
     {
         return path.Replace('\\', '/');
