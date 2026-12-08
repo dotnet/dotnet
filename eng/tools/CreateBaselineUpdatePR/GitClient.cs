@@ -1,40 +1,67 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Microsoft.DotNet.DarcLib;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 
 namespace CreateBaselineUpdatePR;
 
-/// <summary>
-/// Wraps a DarcLib <see cref="IRemoteGitRepo"/> together with helpers for
-/// constructing provider-specific PR URLs that DarcLib's own APIs require.
-/// </summary>
-public abstract class GitClient
+public sealed record RepositoryFile(string FilePath, string Content);
+
+public enum GitFileOperation
 {
-    public IRemoteGitRepo Repo { get; }
+    Add,
+    Edit,
+    Delete,
+}
+
+public sealed class GitFile
+{
+    public GitFile(string filePath, string content, GitFileOperation operation = GitFileOperation.Add)
+    {
+        FilePath = filePath;
+        Content = NormalizeContent(content);
+        Operation = operation;
+    }
+
+    public string FilePath { get; }
+    public string Content { get; }
+    public GitFileOperation Operation { get; }
+
+    public static string NormalizeContent(string content)
+    {
+        content = content.Replace(Environment.NewLine, "\n");
+        return content.EndsWith('\n') ? content : content + "\n";
+    }
+}
+
+public abstract class GitClient : IDisposable
+{
+    private readonly bool _ownsHttpClient;
+
+    protected GitClient(string repoUri, HttpClient? httpClient = null)
+    {
+        RepoUri = repoUri;
+        HttpClient = httpClient ?? new HttpClient();
+        _ownsHttpClient = httpClient is null;
+    }
 
     public string RepoUri { get; }
 
-    protected GitClient(IRemoteGitRepo repo, string repoUri)
-    {
-        Repo = repo;
-        RepoUri = repoUri;
-    }
+    protected HttpClient HttpClient { get; }
 
-    /// <summary>
-    /// Returns an API-style URL for the given pull request, suitable for use with
-    /// DarcLib's <c>UpdatePullRequestAsync</c> / <c>GetPullRequestAsync</c>.
-    /// </summary>
-    public abstract string BuildPullRequestApiUrl(int pullRequestId);
-
-    /// <summary>
-    /// Returns a human-friendly HTML URL for the given pull request.
-    /// </summary>
+    public abstract Task<string?> GetLastCommitShaAsync(string branch);
+    public abstract Task<IReadOnlyList<RepositoryFile>> GetFilesAtCommitAsync(string commit, string path);
+    public abstract Task<int?> FindOpenPullRequestAsync(string headBranch, string targetBranch);
+    public abstract Task<bool> DoesBranchExistAsync(string branch);
+    public abstract Task CreateBranchAsync(string branch, string targetBranch);
+    public abstract Task DeleteBranchAsync(string branch);
+    public abstract Task CommitFilesAsync(IReadOnlyList<GitFile> files, string branch, string message);
+    public abstract Task<int> CreatePullRequestAsync(string headBranch, string targetBranch, string title, string body);
+    public abstract Task UpdatePullRequestAsync(int pullRequestId, string title, string body);
     public abstract string BuildPullRequestHtmlUrl(int pullRequestId);
 
-    /// <summary>
-    /// Creates a <see cref="GitClient"/> appropriate for the given repository URL.
-    /// </summary>
     public static GitClient Create(string repoUri, string token)
     {
         ArgumentException.ThrowIfNullOrEmpty(repoUri);
@@ -51,5 +78,62 @@ public abstract class GitClient
         }
 
         throw new ArgumentException($"Unsupported repository URL '{repoUri}'.", nameof(repoUri));
+    }
+
+    protected static string Escape(string value) => Uri.EscapeDataString(value);
+
+    protected static string EscapePath(string path) =>
+        string.Join("/", path.Split('/').Select(Escape));
+
+    protected static string NormalizePath(string path)
+    {
+        path = path.Replace('\\', '/').Trim('/');
+        return path.StartsWith("./", StringComparison.Ordinal) ? path[2..] : path;
+    }
+
+    protected static string RequiredString(JsonElement element, string property) =>
+        element.GetProperty(property).GetString()
+        ?? throw new InvalidOperationException($"The API response did not contain '{property}'.");
+
+    protected async Task<HttpResponseMessage> SendAsync(
+        HttpMethod method,
+        string uri,
+        object? body = null,
+        bool allowNotFound = false)
+    {
+        using var request = new HttpRequestMessage(method, uri);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        HttpResponseMessage response = await HttpClient.SendAsync(request);
+        if (response.IsSuccessStatusCode || (allowNotFound && response.StatusCode == HttpStatusCode.NotFound))
+        {
+            return response;
+        }
+
+        string detail = await response.Content.ReadAsStringAsync();
+        if (detail.Length > 2048)
+        {
+            detail = detail[..2048];
+        }
+        HttpStatusCode status = response.StatusCode;
+        response.Dispose();
+        throw new HttpRequestException($"{method} {uri} failed with {(int)status} ({status}): {detail}", null, status);
+    }
+
+    protected async Task<JsonDocument> SendJsonAsync(HttpMethod method, string uri, object? body = null)
+    {
+        using HttpResponseMessage response = await SendAsync(method, uri, body);
+        return await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+    }
+
+    public void Dispose()
+    {
+        if (_ownsHttpClient)
+        {
+            HttpClient.Dispose();
+        }
     }
 }
