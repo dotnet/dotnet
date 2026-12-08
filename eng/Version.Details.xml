@@ -11,17 +11,17 @@
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="12.0.0-beta.26607.102">
+    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="12.0.0-beta.26608.101">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>f93b171880af79d855aa4279b75c97be7f86627e</Sha>
+      <Sha>89bf6a9de2a5f017cda702e7d0f92b6d333e8861</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Build.Manifest" Version="12.0.0-beta.26607.102">
+    <Dependency Name="Microsoft.DotNet.Build.Manifest" Version="12.0.0-beta.26608.101">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>f93b171880af79d855aa4279b75c97be7f86627e</Sha>
+      <Sha>89bf6a9de2a5f017cda702e7d0f92b6d333e8861</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.SignCheckTask" Version="12.0.0-beta.26607.102">
+    <Dependency Name="Microsoft.DotNet.SignCheckTask" Version="12.0.0-beta.26608.101">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>f93b171880af79d855aa4279b75c97be7f86627e</Sha>
+      <Sha>89bf6a9de2a5f017cda702e7d0f92b6d333e8861</Sha>
     </Dependency>
   </ToolsetDependencies>
 </Dependencies>
