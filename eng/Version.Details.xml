@@ -23,9 +23,5 @@
       <Uri>https://github.com/dotnet/dotnet</Uri>
       <Sha>f93b171880af79d855aa4279b75c97be7f86627e</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.DarcLib" Version="1.1.0-beta.26573.2">
-      <Uri>https://github.com/dotnet/arcade-services</Uri>
-      <Sha>dfab4e838620111edc0731d498741c16b4f0d03d</Sha>
-    </Dependency>
   </ToolsetDependencies>
 </Dependencies>
