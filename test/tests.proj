@@ -23,6 +23,9 @@
   <ItemGroup>
     <!-- Shared tests - applicable to unified-build and source-build. -->
     <ProjectReference Include="Microsoft.DotNet.Tests\Microsoft.DotNet.Tests.csproj" />
+    <ProjectReference Include="Microsoft.DotNet.VmrTools.Tests\Microsoft.DotNet.VmrTools.Tests.csproj"
+                      Condition="'$(DotNetBuildSourceOnly)' != 'true'" />
+
     <!-- Source-build specific tests. -->
     <ProjectReference Include="Microsoft.DotNet.SourceBuild.Tests\Microsoft.DotNet.SourceBuild.Tests.csproj"
                       Condition="'$(DotNetBuildSourceOnly)' == 'true'" />
