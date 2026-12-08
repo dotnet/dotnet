@@ -4,13 +4,9 @@
   <ProductDependencies>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="System.CommandLine" Version="2.0.15">
+    <Dependency Name="System.CommandLine" Version="2.0.16">
       <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
-      <Sha>8e0f8ed2312954727f8919d7d1c2f78b483b4ee7</Sha>
-    </Dependency>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="10.0.0-beta.26380.110">
-      <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>51ecbbf20ee54a61e50d53be03c1fcbec3983a0a</Sha>
+      <Sha>70751fcf866e05a69b085a8d9e233b5da81aef80</Sha>
     </Dependency>
     <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="10.0.0-beta.26530.118">
       <Uri>https://github.com/dotnet/dotnet</Uri>
