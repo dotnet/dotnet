@@ -18,6 +18,36 @@
 
     <ItemGroup>
       <TraceDataCollectorArtifacts Include="$(MSBuildThisFileDirectory)\**\*.*" />
+    </ItemGroup>
+
+    <!-- Respect SatelliteResourceLanguages (matching .NET SDK's _FilterSatelliteResourcesForPublish,
+         which runs before this target). Leave all localized satellites intact when unset. -->
+    <ItemGroup Condition="'$(SatelliteResourceLanguages)' != ''">
+      <_MsCoverageSatelliteResourceLanguages Include="$(SatelliteResourceLanguages)" />
+    </ItemGroup>
+
+    <PropertyGroup Condition="'@(_MsCoverageSatelliteResourceLanguages)' != ''">
+      <_MsCoverageSatelliteResourceLanguagesWithDelimiters>;@(_MsCoverageSatelliteResourceLanguages);</_MsCoverageSatelliteResourceLanguagesWithDelimiters>
+      <_MsCoverageSatelliteResourceLanguagesWithDelimiters>$([System.String]::Copy('$(_MsCoverageSatelliteResourceLanguagesWithDelimiters)').ToLowerInvariant())</_MsCoverageSatelliteResourceLanguagesWithDelimiters>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'@(_MsCoverageSatelliteResourceLanguages)' != ''">
+      <_MsCoverageSatelliteArtifacts Include="@(TraceDataCollectorArtifacts)"
+                                     Condition="'%(TraceDataCollectorArtifacts.RecursiveDir)' != '' and $([System.String]::Copy('%(TraceDataCollectorArtifacts.Filename)%(TraceDataCollectorArtifacts.Extension)').ToLowerInvariant().EndsWith('.resources.dll'))">
+        <_Culture>$([System.String]::Copy('%(TraceDataCollectorArtifacts.RecursiveDir)').TrimEnd('\').TrimEnd('/'))</_Culture>
+      </_MsCoverageSatelliteArtifacts>
+      <_MsCoverageSatelliteArtifacts>
+        <_Culture>$([System.IO.Path]::GetFileName('%(_MsCoverageSatelliteArtifacts._Culture)').ToLowerInvariant())</_Culture>
+      </_MsCoverageSatelliteArtifacts>
+      <_MsCoverageSatelliteArtifactsToRemove Include="@(_MsCoverageSatelliteArtifacts)"
+                                             Condition="'%(_MsCoverageSatelliteArtifacts._Culture)' != '' and !$([System.String]::Copy('$(_MsCoverageSatelliteResourceLanguagesWithDelimiters)').Contains(';%(_MsCoverageSatelliteArtifacts._Culture);'))" />
+      <TraceDataCollectorArtifacts Remove="@(_MsCoverageSatelliteArtifactsToRemove)" />
+      <_MsCoverageSatelliteArtifacts Remove="@(_MsCoverageSatelliteArtifacts)" />
+      <_MsCoverageSatelliteArtifactsToRemove Remove="@(_MsCoverageSatelliteArtifactsToRemove)" />
+      <_MsCoverageSatelliteResourceLanguages Remove="@(_MsCoverageSatelliteResourceLanguages)" />
+    </ItemGroup>
+
+    <ItemGroup>
       <!-- The collector host discovers collectors recursively next to the test assembly and resolves
            their dependencies in the collector's directory. Keep the complete native/resource layout,
            but never overwrite the application's assemblies with the collector's private dependencies. -->
