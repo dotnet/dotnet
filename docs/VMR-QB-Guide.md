@@ -221,7 +221,6 @@ When you identify a failure, ping the appropriate team. This table is derived fr
 | command-line-api | [@dotnet/system-commandline](https://github.com/orgs/dotnet/teams/system-commandline) |
 | deployment-tools | [@dotnet/deployment-tools-admins](https://github.com/orgs/dotnet/teams/deployment-tools-admins) |
 | efcore | [@dotnet/efteam](https://github.com/orgs/dotnet/teams/efteam) |
-| emsdk | [@dotnet/dnr-codeflow](https://github.com/orgs/dotnet/teams/dnr-codeflow) |
 | fsharp | [@dotnet/fsharp](https://github.com/orgs/dotnet/teams/fsharp) |
 | msbuild | [@dotnet/msbuild](https://github.com/orgs/dotnet/teams/msbuild) |
 | nuget-client | [@dotnet/nuget-team](https://github.com/orgs/dotnet/teams/nuget-team) |

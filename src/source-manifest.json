@@ -43,12 +43,6 @@
       "commitSha": "a0a531fdbc193fa7740ca953abd9544a9ebb0f0a"
     },
     {
-      "barId": 342043,
-      "path": "emsdk",
-      "remoteUri": "https://github.com/dotnet/emsdk",
-      "commitSha": "9884ca1f755945d7989a53120314c2e91c44403c"
-    },
-    {
       "barId": 344066,
       "path": "fsharp",
       "remoteUri": "https://github.com/dotnet/fsharp",
