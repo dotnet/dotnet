@@ -6,25 +6,25 @@
       <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
       <Sha>2ab2854867733112c84ac12c4273d7970ac3afdf</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Build.Manifest" Version="10.0.0-beta.26529.119">
+    <Dependency Name="Microsoft.DotNet.Build.Manifest" Version="10.0.0-beta.26569.110">
       <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
-      <Sha>2ab2854867733112c84ac12c4273d7970ac3afdf</Sha>
+      <Sha>70751fcf866e05a69b085a8d9e233b5da81aef80</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.NET.Sdk" Version="10.0.115-servicing.26529.108">
+    <Dependency Name="Microsoft.NET.Sdk" Version="10.0.116-servicing.26569.110">
       <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
-      <Sha>8e0f8ed2312954727f8919d7d1c2f78b483b4ee7</Sha>
+      <Sha>70751fcf866e05a69b085a8d9e233b5da81aef80</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.NETCore.App.Ref" Version="10.0.15">
+    <Dependency Name="Microsoft.NETCore.App.Ref" Version="10.0.16">
       <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
-      <Sha>8e0f8ed2312954727f8919d7d1c2f78b483b4ee7</Sha>
+      <Sha>70751fcf866e05a69b085a8d9e233b5da81aef80</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.NETCore.Platforms" Version="10.0.15-servicing.26529.108">
+    <Dependency Name="Microsoft.NETCore.Platforms" Version="10.0.16-servicing.26569.110">
       <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
-      <Sha>8e0f8ed2312954727f8919d7d1c2f78b483b4ee7</Sha>
+      <Sha>70751fcf866e05a69b085a8d9e233b5da81aef80</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.SignCheckTask" Version="10.0.0-beta.26529.119">
+    <Dependency Name="Microsoft.DotNet.SignCheckTask" Version="10.0.0-beta.26569.110">
       <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
-      <Sha>2ab2854867733112c84ac12c4273d7970ac3afdf</Sha>
+      <Sha>70751fcf866e05a69b085a8d9e233b5da81aef80</Sha>
     </Dependency>
   </ToolsetDependencies>
 </Dependencies>
