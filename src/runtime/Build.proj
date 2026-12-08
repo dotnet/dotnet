@@ -4,10 +4,17 @@
     <AddTransitiveProjectReferencesInStaticGraph>false</AddTransitiveProjectReferencesInStaticGraph>
   </PropertyGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(BuildSubsetLanesInParallel)' != 'true'">
     <ProjectReference Include="$(RepoTasksDir)tasks.proj" BuildInParallel="false" />
     <!-- Subsets.props which defines @(ProjectToBuild) is already imported in Directory.Build.props. -->
     <ProjectReference Include="@(ProjectToBuild)" />
+  </ItemGroup>
+
+  <!-- See BuildSubsetLanesInParallel in eng/Subsets.props. The lanes build one after the other. -->
+  <ItemGroup Condition="'$(BuildSubsetLanesInParallel)' == 'true'">
+    <ProjectReference Include="$(RepositoryEngineeringDir)SubsetLanes.proj" AdditionalProperties="_SubsetLane=pre" BuildInParallel="false" />
+    <ProjectReference Include="$(RepositoryEngineeringDir)SubsetLanes.proj" AdditionalProperties="_SubsetLane=parallel" BuildInParallel="false" />
+    <ProjectReference Include="$(RepositoryEngineeringDir)SubsetLanes.proj" AdditionalProperties="_SubsetLane=post" BuildInParallel="false" />
   </ItemGroup>
 
   <Import Project="$(RepositoryEngineeringDir)SubsetValidation.targets" />
