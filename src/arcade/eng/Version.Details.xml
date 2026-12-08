@@ -20,13 +20,13 @@
       <Uri>https://github.com/dotnet/templating</Uri>
       <Sha>43b5827697e501c442eb75ffff832cd4df2514fe</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="10.0.0-beta.26528.9">
+    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="10.0.0-beta.26577.3">
       <Uri>https://github.com/dotnet/arcade</Uri>
-      <Sha>8e2b32008e4016ac8d333a42d1bc27c5dd29525f</Sha>
+      <Sha>65c499e0d476a6fc4bc78cdca4df9f6e9308b6f2</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Helix.Sdk" Version="10.0.0-beta.26528.9">
+    <Dependency Name="Microsoft.DotNet.Helix.Sdk" Version="10.0.0-beta.26577.3">
       <Uri>https://github.com/dotnet/arcade</Uri>
-      <Sha>8e2b32008e4016ac8d333a42d1bc27c5dd29525f</Sha>
+      <Sha>65c499e0d476a6fc4bc78cdca4df9f6e9308b6f2</Sha>
     </Dependency>
     <Dependency Name="Microsoft.DotNet.ProductConstructionService.Client" Version="1.1.0-beta.25424.1">
       <Uri>https://github.com/dotnet/arcade-services</Uri>
