@@ -5,15 +5,12 @@
     <OutputType>Exe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <!-- Suppress CS8002 because DarcLib assemblies are not signed -->
-    <NoWarn>$(NoWarn);CS8002</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" />
-    <PackageReference Include="Microsoft.Extensions.Logging" />
-    <PackageReference Include="Microsoft.DotNet.DarcLib" />
+    <ProjectReference Include="..\VmrCommon\VmrCommon.csproj" />
+    <InternalsVisibleTo Include="Microsoft.DotNet.VmrTools.Tests" />
   </ItemGroup>
 
 </Project>

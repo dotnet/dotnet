@@ -1,10 +1,10 @@
 {
   "repositories": [
     {
-      "barId": 343486,
+      "barId": 344537,
       "path": "arcade",
       "remoteUri": "https://github.com/dotnet/arcade",
-      "commitSha": "cbe6b2dfc62f4b98b04a87c4ec59ea823b7ca258"
+      "commitSha": "7946ca21ea5d4c40977e6decdd8fdeb09c135963"
     },
     {
       "barId": 343948,
@@ -37,10 +37,10 @@
       "commitSha": "12f34151e3aca5ed2324795a123b7609c231bf7b"
     },
     {
-      "barId": 344244,
+      "barId": 344500,
       "path": "efcore",
       "remoteUri": "https://github.com/dotnet/efcore",
-      "commitSha": "4a90ded7a79ff7f718c79c9034530dc9610c2286"
+      "commitSha": "a8ec3fdce418291c2d80abffb5193ab0b9147f05"
     },
     {
       "barId": 344591,
@@ -73,10 +73,10 @@
       "commitSha": "1cf2776703aad88a6245258d4289c8c83c6530a1"
     },
     {
-      "barId": 343804,
+      "barId": 344512,
       "path": "runtime",
       "remoteUri": "https://github.com/dotnet/runtime",
-      "commitSha": "11f0f5c808947d43fdd895244a8fc156247104bb"
+      "commitSha": "b959b66e4f53477a9623cb741a556278d17df111"
     },
     {
       "barId": 341705,
