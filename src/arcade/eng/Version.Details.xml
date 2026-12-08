@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Dependencies>
-  <Source Uri="https://github.com/dotnet/dotnet" Mapping="arcade" Sha="12e343eaf3c221b80dbf44ab64ccae194d71312b" BarId="341172" />
+  <Source Uri="https://github.com/dotnet/dotnet" Mapping="arcade" Sha="351fa15b371ee83cb0c02d63d66a864943460240" BarId="342946" />
   <ProductDependencies>
   </ProductDependencies>
   <ToolsetDependencies>
@@ -114,9 +114,9 @@
       <Uri>https://github.com/dotnet/runtime</Uri>
       <Sha>6aa72daa24f66c01c3d7b6a32519e9d21396deec</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DncEng.SecretManager" Version="1.1.0-beta.26567.1">
+    <Dependency Name="Microsoft.DncEng.SecretManager" Version="1.1.0-beta.26574.1">
       <Uri>https://github.com/dotnet/dnceng</Uri>
-      <Sha>a8fe06508e3318b2c1c94234b81053326bd33e4c</Sha>
+      <Sha>39d1b470c473485c86dfeb6c38d55ab2b0d96491</Sha>
     </Dependency>
     <!-- Dependencies required for source build to lift to the previously-source-built version. -->
     <Dependency Name="Microsoft.Build" Version="17.12.50">
