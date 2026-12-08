@@ -22,7 +22,8 @@
         DestinationArchive="$(ArtifactsShippingPackagesDir)$(ArtifactNameWithVersionCombinedHostHostFxrFrameworkSdk).zip"
         OverwriteDestination="true" />
 
-    <!-- Create .tar.gz files on all platforms -->
+    <!-- Create .tar.gz files on all platforms. This uses tar instead of MSBuild's TarDirectory task because consumers extract
+         members by name, for example `tar -x ./packs ./sdk`, which requires the "./" entry name prefix that TarDirectory can't write. -->
     <TarGzFileCreateFromDirectory
         SourceDirectory="$(RedistInstallerLayoutPath)"
         DestinationArchive="$(ArtifactsShippingPackagesDir)$(ArtifactNameWithVersionCombinedHostHostFxrFrameworkSdk).tar.gz"

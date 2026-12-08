@@ -5,9 +5,14 @@
     <RemoveDir Directories="$(RedistInstallerLayoutPath)" />
     <MakeDir Directories="$(RedistInstallerLayoutPath)" />
 
-    <ExtractArchiveToDirectory SourceArchive="%(BundledLayoutComponent.DownloadDestination)"
-                               DestinationDirectory="$(RedistInstallerLayoutPath)/%(BundledLayoutComponent.RelativeLayoutPath)"
-                               DirectoriesToCopy="%(BundledLayoutComponent.DirectoriesToCopy)" />
+    <Unzip SourceFiles="%(BundledLayoutComponent.DownloadDestination)"
+           DestinationFolder="$(RedistInstallerLayoutPath)/%(BundledLayoutComponent.RelativeLayoutPath)"
+           Include="%(BundledLayoutComponent.ExtractInclude)"
+           Condition="'$([System.IO.Path]::GetExtension(`%(BundledLayoutComponent.DownloadDestination)`))' == '.zip'" />
+    <Untar SourceFiles="%(BundledLayoutComponent.DownloadDestination)"
+           DestinationFolder="$(RedistInstallerLayoutPath)/%(BundledLayoutComponent.RelativeLayoutPath)"
+           Include="%(BundledLayoutComponent.ExtractInclude)"
+           Condition="'$([System.IO.Path]::GetExtension(`%(BundledLayoutComponent.DownloadDestination)`))' != '.zip'" />
 
     <ItemGroup>
       <!-- Use lowercase package name in package path -->

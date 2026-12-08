@@ -208,8 +208,13 @@
           Inputs="@(IntermediateSymbol)"
           Outputs="$(UnifiedSymbolsTarball)">
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(UnifiedSymbolsTarball)'))" />
-    <Exec Command="tar --numeric-owner --owner=2001 --group=2001 -czf $(UnifiedSymbolsTarball) *"
-          WorkingDirectory="$(IntermediateSymbolsRootDir)" />
+    <TarDirectory SourceDirectory="$(IntermediateSymbolsRootDir)"
+                  DestinationFile="$(UnifiedSymbolsTarball)"
+                  Overwrite="true"
+                  Compression="GZip"
+                  Format="Gnu"
+                  OwnerId="2001"
+                  GroupId="2001" />
 
     <Message Importance="High" Text="Packaged all symbols in '$(UnifiedSymbolsTarball)'" />
   </Target>
@@ -230,8 +235,13 @@
                             SdkSymbolsLayoutPath="$(IntermediateSdkSymbolsLayout)"
                             FailOnMissingPDBs="false" />
 
-    <Exec Command="tar --numeric-owner --owner=2001 --group=2001 -czf $(SdkSymbolsTarball) *"
-          WorkingDirectory="$(IntermediateSdkSymbolsLayout)" />
+    <TarDirectory SourceDirectory="$(IntermediateSdkSymbolsLayout)"
+                  DestinationFile="$(SdkSymbolsTarball)"
+                  Overwrite="true"
+                  Compression="GZip"
+                  Format="Gnu"
+                  OwnerId="2001"
+                  GroupId="2001" />
 
     <Message Importance="High" Text="Packaged sdk symbols in '$(SdkSymbolsTarball)'" />
 
@@ -278,7 +288,13 @@
     </PropertyGroup>
 
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(PrebuiltsTarball)'))" />
-    <Exec Command="tar --numeric-owner --owner=2001 --group=2001 -zcf $(PrebuiltsTarball) -C $(PrebuiltsTarballWorkingDir) ." />
+    <TarDirectory SourceDirectory="$(PrebuiltsTarballWorkingDir)"
+                  DestinationFile="$(PrebuiltsTarball)"
+                  Overwrite="true"
+                  Compression="GZip"
+                  Format="Gnu"
+                  OwnerId="2001"
+                  GroupId="2001" />
 
     <Message Text="Tarball '$(PrebuiltsTarball)' was successfully created from '$(PrebuiltsTarballWorkingDir)'" Importance="High" />
 

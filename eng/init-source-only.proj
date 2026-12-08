@@ -13,6 +13,11 @@
   <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
 
+  <PropertyGroup>
+    <!-- Untar glob that matches the shared components symbols tarball inside the shared components prereqs archive. -->
+    <_SharedComponentsSymbolsTarballArchivePattern>assets/*/$(SourceBuiltSymbolsAllTarballName)-*$(ArchiveExtension)</_SharedComponentsSymbolsTarballArchivePattern>
+  </PropertyGroup>
+
   <Target Name="Build"
           DependsOnTargets="
       ValidateSourceOnlySigning;
@@ -25,9 +30,12 @@
           Condition="'$(CustomPreviouslySourceBuiltPackagesPath)' == ''"
           Inputs="$(ExternalTarballsDir)"
           Outputs="$(PreviouslySourceBuiltPackagesPath)">
-    <MakeDir Directories="$(PreviouslySourceBuiltPackagesPath)" />
-    <Exec Command="tar -xzf $(ExternalTarballsDir)$(SourceBuiltArtifactsTarballName).*$(ArchiveExtension)"
-          WorkingDirectory="$(PreviouslySourceBuiltPackagesPath)" />
+    <ItemGroup>
+      <_SourceBuiltArtifactsTarball Include="$(ExternalTarballsDir)$(SourceBuiltArtifactsTarballName).*$(ArchiveExtension)" />
+    </ItemGroup>
+
+    <Untar SourceFiles="@(_SourceBuiltArtifactsTarball)"
+           DestinationFolder="$(PreviouslySourceBuiltPackagesPath)" />
   </Target>
 
   <Target Name="ValidateSourceOnlySigning">
@@ -45,8 +53,8 @@
 
     <!-- Guard against multiple matches from the SharedComponentsPrereqsArchivePathItem glob.
          If more than one archive is present, @(SharedComponentsPrereqsArchivePathItem) stringifies
-         to a semicolon-separated list, which would be split into multiple shell commands by the
-         unquoted tar invocations in UnpackSharedComponentsPrereqsArchive. Only validate when the
+         to a semicolon-separated list, which would make the Untar invocations in
+         UnpackSharedComponentsPrereqsArchive extract multiple archives. Only validate when the
          archive path would actually be consumed (not when CustomSharedComponentsArtifactsPath is set). -->
     <Error Condition="'$(CustomSharedComponentsArtifactsPath)' == '' and '@(SharedComponentsPrereqsArchivePathItem->Count())' != '0' and '@(SharedComponentsPrereqsArchivePathItem->Count())' != '1'"
            Text="Multiple $(SourceBuiltSharedComponentsTarballName).*$(ArchiveExtension) tarballs exist at $(ExternalTarballsDir). Expecting only one." />
@@ -79,16 +87,19 @@
           Inputs="$(SharedComponentsPrereqsArchiveFile)"
           Outputs="$(BaseIntermediateOutputPath)UnpackSharedComponentsPrereqsArchive.complete">
 
-    <MakeDir Directories="$(SharedComponentsArtifactsPath)" />
     <MakeDir Directories="$(BaseIntermediateOutputPath)" />
 
     <!-- Extract everything except the assets directory to the shared components packages path -->
-    <Exec Command="tar -xzf $(SharedComponentsPrereqsArchiveFile) --exclude='assets'"
-          WorkingDirectory="$(SharedComponentsArtifactsPath)" />
+    <Untar SourceFiles="$(SharedComponentsPrereqsArchiveFile)"
+           DestinationFolder="$(SharedComponentsArtifactsPath)"
+           Exclude="assets;assets/**" />
 
-    <!-- Extract only the assets directory directly to the artifacts directory -->
-    <Exec Command="tar -xzf $(SharedComponentsPrereqsArchiveFile) assets"
-          WorkingDirectory="$(ArtifactsDir)" />
+    <!-- Extract only the assets directory directly to the artifacts directory. The symbols tarball is
+         extracted separately by ExtractSharedComponentsSymbols. -->
+    <Untar SourceFiles="$(SharedComponentsPrereqsArchiveFile)"
+           DestinationFolder="$(ArtifactsDir)"
+           Include="assets/**"
+           Exclude="$(_SharedComponentsSymbolsTarballArchivePattern)" />
 
     <Touch Files="$(BaseIntermediateOutputPath)UnpackSharedComponentsPrereqsArchive.complete" AlwaysCreate="true">
       <Output TaskParameter="TouchedFiles" ItemName="FileWrites" />
@@ -101,23 +112,31 @@
           Outputs="$(BaseIntermediateOutputPath)ExtractSharedComponentsSymbols.complete">
     <MakeDir Directories="$(BaseIntermediateOutputPath)" />
 
+    <PropertyGroup>
+      <_SharedComponentsSymbolsTarballDir>$(BaseIntermediateOutputPath)SharedComponentsSymbolsTarball/</_SharedComponentsSymbolsTarballDir>
+    </PropertyGroup>
+
     <!-- Identify the shared components symbols tarball by its exact filename derived from the source.
          A wildcard match in ArtifactsAssetsDir is unsafe because that location may also contain the
          current repo's symbols tarball (produced later by RepackageSymbols and possibly still present
-         from a previous build invocation). -->
+         from a previous build invocation). Instead, place it in a dedicated, empty directory in obj. -->
+    <RemoveDir Directories="$(_SharedComponentsSymbolsTarballDir)" />
 
-    <!-- Prereqs archive case: list the matching member(s) inside the archive to resolve the filename. -->
-    <Exec Command="tar -tzf $(SharedComponentsPrereqsArchiveFile) --wildcards 'assets/*/$(SourceBuiltSymbolsAllTarballName)-*$(ArchiveExtension)'"
-          ConsoleToMSBuild="true"
-          EchoOff="true"
-          Condition="'$(SharedComponentsPrereqsArchiveFile)' != '' and '$(CustomSharedComponentsArtifactsPath)' == ''">
-      <Output TaskParameter="ConsoleOutput" ItemName="_ArchiveSymbolsTarballPaths" />
-    </Exec>
+    <!-- Prereqs archive case: extract only the matching member(s) from the archive. UnpackSharedComponentsPrereqsArchive
+         doesn't extract them to ArtifactsAssetsDir. -->
+    <Untar SourceFiles="$(SharedComponentsPrereqsArchiveFile)"
+           DestinationFolder="$(_SharedComponentsSymbolsTarballDir)"
+           Include="$(_SharedComponentsSymbolsTarballArchivePattern)"
+           Condition="'$(SharedComponentsPrereqsArchiveFile)' != '' and '$(CustomSharedComponentsArtifactsPath)' == ''" />
 
-    <!-- Resolve the exact path of the symbols tarball in ArtifactsAssetsDir from the resolved filename. -->
+    <!-- Custom artifacts path case: move the symbols tarball that CopyCustomSharedComponentAssets copied to ArtifactsAssetsDir
+         out of it, so it doesn't get confused with the current repo's symbols tarball that is later produced into ArtifactsAssetsDir. -->
+    <Move SourceFiles="@(_SharedComponentsSymbolsSourceTarball->'$(ArtifactsAssetsDir)%(Filename)%(Extension)')"
+          DestinationFolder="$(_SharedComponentsSymbolsTarballDir)"
+          Condition="'@(_SharedComponentsSymbolsSourceTarball)' != ''" />
+
     <ItemGroup>
-      <_SourceBuiltSymbolsAllTarball Include="@(_SharedComponentsSymbolsSourceTarball->'$(ArtifactsAssetsDir)%(Filename)%(Extension)')" />
-      <_SourceBuiltSymbolsAllTarball Include="@(_ArchiveSymbolsTarballPaths->'$(ArtifactsAssetsDir)%(Filename)%(Extension)')" />
+      <_SourceBuiltSymbolsAllTarball Include="$(_SharedComponentsSymbolsTarballDir)**/$(SourceBuiltSymbolsAllTarballName)-*$(ArchiveExtension)" />
     </ItemGroup>
 
     <PropertyGroup>
@@ -127,20 +146,13 @@
     <Error Condition="'$(_SourceBuiltSymbolsAllTarballCount)' != '1'"
            Text="Expected exactly one shared components symbols tarball; found $(_SourceBuiltSymbolsAllTarballCount): @(_SourceBuiltSymbolsAllTarball, ';')" />
 
-    <!-- Move the symbols tarball out of ArtifactsAssetsDir to the obj directory so it doesn't get
-         confused with the current repo's symbols tarball that is later produced into ArtifactsAssetsDir. -->
-    <Move SourceFiles="@(_SourceBuiltSymbolsAllTarball)"
-          DestinationFolder="$(BaseIntermediateOutputPath)" />
-
     <PropertyGroup>
       <_SharedComponentsSymbolsDir>$(IntermediateSymbolsRootDir)shared-components</_SharedComponentsSymbolsDir>
     </PropertyGroup>
 
-    <MakeDir Directories="$(_SharedComponentsSymbolsDir)" />
-
-    <!-- Extract all symbols from the moved symbols tarball using its exact path (no wildcard). -->
-    <Exec Command="tar -xzf @(_SourceBuiltSymbolsAllTarball->'$(BaseIntermediateOutputPath)%(Filename)%(Extension)')"
-          WorkingDirectory="$(_SharedComponentsSymbolsDir)" />
+    <!-- Extract all symbols from the symbols tarball using its exact path. -->
+    <Untar SourceFiles="@(_SourceBuiltSymbolsAllTarball)"
+           DestinationFolder="$(_SharedComponentsSymbolsDir)" />
     <!-- Remove all directories except those from shared components. We also want to keep those from the Arcade bootstrap
          repos, specifically SBRP, because SBRP is built in each feature band branch and so there may be differences between 
          the packages between those branches. Each SBRP assembly would have its own PDB so these are kept separated. -->
@@ -183,9 +195,9 @@
       <SourceBuiltPrebuiltsTarballFile Include="$(ExternalTarballsDir)$(SourceBuiltPrebuiltsTarballName).*$(ArchiveExtension)" />
     </ItemGroup>
 
-    <Exec Command="tar -xzf %(SourceBuiltPrebuiltsTarballFile.FullPath)"
-          WorkingDirectory="$(PrebuiltPackagesPath)"
-          Condition="'@(SourceBuiltPrebuiltsTarballFile)' != ''" />
+    <Untar SourceFiles="@(SourceBuiltPrebuiltsTarballFile)"
+           DestinationFolder="$(PrebuiltPackagesPath)"
+           Condition="'@(SourceBuiltPrebuiltsTarballFile)' != ''" />
   </Target>
 
   <Target Name="UnpackTarballs"

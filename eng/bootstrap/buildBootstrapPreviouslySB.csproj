@@ -85,8 +85,7 @@
 
     <!-- Unpack existing archive -->
     <Message Text="  Unpacking existing tarball from %(PrevSBArchive.Identity)" Importance="High" />
-    <MakeDir Directories="$(UnpackedTarPath)" />
-    <Exec Command="tar -xzf %(PrevSBArchive.Identity) -C $(UnpackedTarPath)" />
+    <Untar SourceFiles="@(PrevSBArchive)" DestinationFolder="$(UnpackedTarPath)" />
 
     <!-- Delete existing archive -->
     <Message Text="  Deleting existing tarball: %(PrevSBArchive.Identity)" Importance="High" />
@@ -100,7 +99,17 @@
 
     <!-- Repack tarball with new bootstrap name -->
     <Message Text="  Repacking tarball to $(NewTarballName)" Importance="High" />
-    <Exec Command="tar --numeric-owner --owner=2001 --group=2001 -czf $(NewTarballName) *.nupkg *.props *.xml" WorkingDirectory="$(UnpackedTarPath)" />
+    <ItemGroup>
+      <_BootstrapTarballFile Include="$(UnpackedTarPath)*.nupkg;$(UnpackedTarPath)*.props;$(UnpackedTarPath)*.xml" />
+    </ItemGroup>
+    <TarFiles SourceFiles="@(_BootstrapTarballFile)"
+              SourceFilesRoot="$(UnpackedTarPath)"
+              DestinationFile="$(NewTarballName)"
+              Overwrite="true"
+              Compression="GZip"
+              Format="Gnu"
+              OwnerId="2001"
+              GroupId="2001" />
   </Target>
 
   <Target Name="CopyDownloadedPackage">

@@ -537,9 +537,9 @@ public class WorkloadMetadataLayoutTests : SdkTest
             string assembly = typeof(GetDnxShimLayout).Assembly.Location;
             string builtIn = Path.Combine(Path.GetDirectoryName(typeof(Project).Assembly.Location)!, "Microsoft.Build.Tasks.Core.dll");
             string usingTasks = string.Join(Environment.NewLine,
-                new[] { "GetWorkloadUserLocalLayout", "GetDnxShimLayout", "PruneEmptyLayoutDirectories", "CompleteIncrementalLayout", "CopyPreservingRelativeSymlinks", "ExtractArchiveToDirectory" }
+                new[] { "GetWorkloadUserLocalLayout", "GetDnxShimLayout", "PruneEmptyLayoutDirectories", "CompleteIncrementalLayout", "CopyPreservingRelativeSymlinks" }
                     .Select(name => $"<UsingTask TaskName=\"{name}\" AssemblyFile=\"{Escape(assembly)}\" />")
-                    .Concat(new[] { "Copy", "Delete", "WriteLinesToFile", "ReadLinesFromFile", "Error", "Exec", "RemoveDir", "MakeDir" }
+                    .Concat(new[] { "Copy", "Delete", "WriteLinesToFile", "ReadLinesFromFile", "Error", "Exec", "RemoveDir", "MakeDir", "Unzip", "Untar" }
                         .Select(name => $"<UsingTask TaskName=\"Microsoft.Build.Tasks.{name}\" AssemblyFile=\"{Escape(builtIn)}\" />")));
             string aggregateSetup = aggregate ? $$"""
                 <ItemGroup>

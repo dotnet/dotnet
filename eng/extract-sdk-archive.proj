@@ -11,8 +11,9 @@
           Outputs="$(BaseIntermediateOutputPath)ExtractSdkArchive.complete">
     <MakeDir Directories="$(DotNetSdkExtractDir)" />
 
-    <Exec Condition="'$(ArchiveExtension)' == '.tar.gz'"
-          Command="tar -xzf $(SdkTarballPath) -C $(DotNetSdkExtractDir)" />
+    <Untar Condition="'$(ArchiveExtension)' == '.tar.gz'"
+           SourceFiles="$(SdkTarballPath)"
+           DestinationFolder="$(DotNetSdkExtractDir)" />
     <Unzip Condition="'$(ArchiveExtension)' == '.zip'"
            SourceFiles="$(SdkTarballPath)"
            DestinationFolder="$(DotNetSdkExtractDir)" />
