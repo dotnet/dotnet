@@ -11,8 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="@(NetCoreAppLibrarySourceProject)" />
-    <ProjectReference Update="$(CoreLibProject)"
-                      GlobalPropertiesToRemove="RuntimeFlavor" />
+    <ProjectReference Update="$(CoreLibProject)" />
   </ItemGroup>
 
 </Project>
