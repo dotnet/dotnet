@@ -5,13 +5,6 @@
           AfterTargets="AfterBuild"
           Condition="'$(SkipBuildingArchives)' != 'true'">
           <!-- Only generate archives when not skipping installer building because it takes so long and hurts the inner loop. -->
-    <!-- When running in Docker under a Windows host, tar is warning "file changed as we read it" for several files and returning exit code 1.
-         So this flag allows that to be ignored. -->
-    <PropertyGroup Condition="'$(IgnoreTarExitCode)' == ''">
-      <IgnoreTarExitCode>false</IgnoreTarExitCode>
-      <IgnoreTarExitCode Condition="'$(DOTNET_CORESDK_IGNORE_TAR_EXIT_CODE)' == '1'">true</IgnoreTarExitCode>
-    </PropertyGroup>
-
     <!-- Ensure output directories are created -->
     <MakeDir Directories="$(ArtifactsShippingPackagesDir);$(ArtifactsNonShippingPackagesDir)" />
 
@@ -22,14 +15,20 @@
         DestinationArchive="$(ArtifactsShippingPackagesDir)$(ArtifactNameWithVersionCombinedHostHostFxrFrameworkSdk).zip"
         OverwriteDestination="true" />
 
-    <!-- Create .tar.gz files on all platforms. This uses tar instead of MSBuild's TarDirectory task because consumers extract
-         members by name, for example `tar -x ./packs ./sdk`, which requires the "./" entry name prefix that TarDirectory can't write. -->
-    <TarGzFileCreateFromDirectory
+    <!-- Create .tar.gz files on all platforms. Entry names are "./"-prefixed like `tar -C dir .` because consumers extract
+         members by name, for example `tar -x ./packs ./sdk`. Source-only builds record a fixed numeric owner. -->
+    <PropertyGroup>
+      <_SdkArchiveOwnerId Condition="'$(DotNetBuildSourceOnly)' == 'true'">2001</_SdkArchiveOwnerId>
+    </PropertyGroup>
+    <TarDirectory
         SourceDirectory="$(RedistInstallerLayoutPath)"
-        DestinationArchive="$(ArtifactsShippingPackagesDir)$(ArtifactNameWithVersionCombinedHostHostFxrFrameworkSdk).tar.gz"
-        OverwriteDestination="true"
-        NormalizeSourceBuildOwnership="$(DotNetBuildSourceOnly)"
-        IgnoreExitCode="$(IgnoreTarExitCode)" />
+        DestinationFile="$(ArtifactsShippingPackagesDir)$(ArtifactNameWithVersionCombinedHostHostFxrFrameworkSdk).tar.gz"
+        Overwrite="true"
+        Compression="GZip"
+        Format="Gnu"
+        EntryNamePrefix="./"
+        OwnerId="$(_SdkArchiveOwnerId)"
+        GroupId="$(_SdkArchiveOwnerId)" />
   </Target>
 
 </Project>

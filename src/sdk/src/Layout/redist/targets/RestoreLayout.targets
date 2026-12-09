@@ -47,10 +47,9 @@
     <AspNetTargetingPackArchiveFileName>aspnetcore-targeting-pack-$(MicrosoftAspNetCoreAppRefPackageVersion)-$(AspNetCoreArchiveRid)$(ArchiveExtension)</AspNetTargetingPackArchiveFileName>
     <AspNetCoreSharedFxArchiveFileName>aspnetcore-runtime-$(MicrosoftAspNetCoreAppRuntimePackageVersion)-$(AspNetCoreArchiveRid)$(ArchiveExtension)</AspNetCoreSharedFxArchiveFileName>
 
-    <!-- Untar/Unzip Include patterns that extract only a shared framework directory from its runtime archive. The directory
-         is listed in addition to its contents because Unzip only normalizes the directory separators of multiple patterns. -->
-    <AspNetCoreSharedFxExtractInclude>shared/Microsoft.AspNetCore.App;shared/Microsoft.AspNetCore.App/**</AspNetCoreSharedFxExtractInclude>
-    <WinFormsAndWpfSharedFxExtractInclude>shared/Microsoft.WindowsDesktop.App;shared/Microsoft.WindowsDesktop.App/**</WinFormsAndWpfSharedFxExtractInclude>
+    <!-- Untar/Unzip Include patterns that extract only a shared framework directory from its runtime archive. -->
+    <AspNetCoreSharedFxExtractInclude>shared/Microsoft.AspNetCore.App/**</AspNetCoreSharedFxExtractInclude>
+    <WinFormsAndWpfSharedFxExtractInclude>shared/Microsoft.WindowsDesktop.App/**</WinFormsAndWpfSharedFxExtractInclude>
 
     <!-- URLs -->
     <InternalBuild Condition="$(SYSTEM_TEAMPROJECT) == 'internal'">true</InternalBuild>

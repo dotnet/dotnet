@@ -293,6 +293,7 @@
                   Overwrite="true"
                   Compression="GZip"
                   Format="Gnu"
+                  EntryNamePrefix="./"
                   OwnerId="2001"
                   GroupId="2001" />
 
