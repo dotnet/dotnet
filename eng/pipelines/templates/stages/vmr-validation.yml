@@ -41,7 +41,7 @@ parameters:
   type: object
   default:
     name: Azure Pipelines
-    vmImage: $(poolImage_Mac_Hosted)
+    vmImage: $(poolImage_MacHosted)
     os: macOS
 
 stages:
