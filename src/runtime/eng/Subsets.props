@@ -786,6 +786,15 @@
     <ProjectToBuild Update="$(LibrariesProjectRoot)pretest.proj;
                             $(LibrariesProjectRoot)tests.proj"
                     SubsetLane="post" />
+    <!--
+      On Windows, build the native libraries after the CoreCLR native build in the clr lane: running both C++ builds
+      concurrently starves the native libraries build and delays sfx/oob, which are bound by their dependency chain rather than
+      by CPU. Nothing in the libs lane consumes the native libraries during Build on Windows. Elsewhere, oob-src.proj builds the
+      runtime.<rid>.runtime.native.System.IO.Ports package, which packs the native library during Build, so keep it in the libs lane.
+    -->
+    <ProjectToBuild Update="$(SharedNativeRoot)libs\build-native.proj"
+                    SubsetLane="clr"
+                    Condition="'$(TargetsWindows)' == 'true'" />
   </ItemGroup>
 
 </Project>

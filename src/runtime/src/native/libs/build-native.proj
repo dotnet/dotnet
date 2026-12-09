@@ -114,6 +114,8 @@
           $(NativeBinDir)System.Globalization.Native.pdb;
           $(NativeBinDir)System.Globalization.Native.so;
           $(NativeBinDir)System.Globalization.Native.dylib" />
+      <!-- System.Net.Quic bin-places msquic into $(NativeBinDir) and into all of the destinations below itself. -->
+      <ExcludeNativeLibrariesRuntimeFiles Include="$(NativeBinDir)msquic.*" />
 
       <NativeAsset Include="$(NativeBinDir)*.dll" Exclude="@(ExcludeNativeLibrariesRuntimeFiles)" />
       <NativeAsset Include="$(NativeBinDir)*.pdb" Exclude="@(ExcludeNativeLibrariesRuntimeFiles)" />
