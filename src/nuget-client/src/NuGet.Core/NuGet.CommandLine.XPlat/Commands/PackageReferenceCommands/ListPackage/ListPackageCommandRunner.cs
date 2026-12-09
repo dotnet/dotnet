@@ -97,8 +97,28 @@ namespace NuGet.CommandLine.XPlat
             ListPackageArgs listPackageArgs)
         {
             //Open project to evaluate properties for the assets
-            //file and the name of the project
-            Project project = _msbuildUtility.GetProject(projectPath).Project;
+            //file and the name of the project.
+            // This is read-only, so don't expand false-conditioned items (e.g. the SDK's default **/* globs, which
+            // otherwise walk the whole project directory), and unload the project so evaluations don't accumulate
+            // in the global project collection across every project in a solution.
+            Project project = _msbuildUtility.GetProject(projectPath, ProjectLoadSettings.DoNotEvaluateElementsWithFalseCondition).Project;
+            try
+            {
+                await GetProjectMetadataAsync(project, projectPath, listPackageReportModel, listPackageArgs);
+            }
+            finally
+            {
+                ProjectCollection.GlobalProjectCollection.UnloadProject(project);
+            }
+        }
+
+        [RequiresUnreferencedCode("In-process MSBuild execution loads task assemblies and loggers via reflection and is not trim-safe.")]
+        private async Task GetProjectMetadataAsync(
+            Project project,
+            string projectPath,
+            ListPackageReportModel listPackageReportModel,
+            ListPackageArgs listPackageArgs)
+        {
             var projectName = project.GetPropertyValue(ProjectName);
             ListPackageProjectModel projectModel = listPackageReportModel.CreateProjectReportData(projectPath: projectPath, projectName);
 
