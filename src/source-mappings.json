@@ -36,10 +36,6 @@
       "defaultRemote": "https://github.com/dotnet/efcore"
     },
     {
-      "name": "emsdk",
-      "defaultRemote": "https://github.com/dotnet/emsdk"
-    },
-    {
       "name": "fsharp",
       "defaultRemote": "https://github.com/dotnet/fsharp"
     },
