@@ -14,6 +14,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using FluentAssertions;
 using Microsoft.Internal.NuGet.Testing.SignedPackages;
 using Moq;
@@ -546,6 +547,89 @@ namespace NuGet.XPlat.FuncTest
             Assert.Equal("1.0.0", result.Item2.Projects.First().TargetFrameworkPackages.First().TopLevelPackages.First().ResolvedVersion);
             Assert.Equal(2, result.Item2.Projects[0].TargetFrameworkPackages[0].TopLevelPackages.First().Vulnerabilities.First().Severity);
             Assert.Equal("https://test/", result.Item2.Projects[0].TargetFrameworkPackages[0].TopLevelPackages.First().Vulnerabilities.First().AdvisoryUrl.ToString());
+        }
+
+        [Fact]
+        public async Task GetReportDataAsync_WithSolutionFilePassed_UnloadsProjects()
+        {
+            // Arrange
+            var mockRenderer = new Mock<IReportRenderer>();
+            var mockLogger = new Mock<ILogger>();
+
+            using var pathContext = new SimpleTestPathContext();
+            var solution = SetupTestSolution(pathContext);
+            SetupAssetsAndProps(solution.Projects[0]);
+            string projectPath = solution.Projects[0].ProjectPath;
+
+            var listPackageArgs = new ListPackageArgs(
+                path: solution.SolutionPath,
+                packageSources: new List<PackageSource> { new PackageSource(pathContext.PackageSource) },
+                frameworks: new List<string>(),
+                ReportType.Default,
+                mockRenderer.Object,
+                includeTransitive: true,
+                prerelease: false,
+                highestPatch: false,
+                highestMinor: false,
+                auditSources: null,
+                mockLogger.Object,
+                CancellationToken.None
+            );
+
+            var listPackageCommandRunner = new ListPackageCommandRunner(new MSBuildAPIUtility(mockLogger.Object, virtualProjectBuilder: null));
+
+            // Act
+            var result = await listPackageCommandRunner.GetReportDataAsync(listPackageArgs);
+
+            // Assert
+            Assert.Equal(1, result.Item2.Projects.Single().TargetFrameworkPackages.Single().TopLevelPackages.Count);
+            // Evaluations must not accumulate in the global project collection across the projects in a solution.
+            Assert.Empty(Microsoft.Build.Evaluation.ProjectCollection.GlobalProjectCollection.GetLoadedProjects(projectPath));
+        }
+
+        [Fact]
+        public async Task GetReportDataAsync_WithItemsWithFalseCondition_DoesNotEvaluateThem()
+        {
+            // Arrange
+            var mockRenderer = new Mock<IReportRenderer>();
+            var mockLogger = new Mock<ILogger>();
+
+            using var pathContext = new SimpleTestPathContext();
+            var project = SetupTestProject(pathContext);
+            SetupAssetsAndProps(project);
+
+            // Like the SDK's default **/* item globs when EnableDefaultItems is false, which can walk an entire directory
+            // tree. This include fails if evaluated, so list must not evaluate items whose condition is false.
+            var projectXml = XDocument.Load(project.ProjectPath);
+            projectXml.Root.Add(
+                new XElement(projectXml.Root.Name.Namespace + "ItemGroup",
+                    new XAttribute("Condition", "false"),
+                    new XElement(projectXml.Root.Name.Namespace + "None",
+                        new XAttribute("Include", "$([System.IO.File]::ReadAllText('does-not-exist.txt'))"))));
+            projectXml.Save(project.ProjectPath);
+
+            var listPackageArgs = new ListPackageArgs(
+                path: project.ProjectPath,
+                packageSources: new List<PackageSource> { new PackageSource(pathContext.PackageSource) },
+                frameworks: new List<string>(),
+                ReportType.Default,
+                mockRenderer.Object,
+                includeTransitive: true,
+                prerelease: false,
+                highestPatch: false,
+                highestMinor: false,
+                auditSources: null,
+                mockLogger.Object,
+                CancellationToken.None
+            );
+
+            var listPackageCommandRunner = new ListPackageCommandRunner(new MSBuildAPIUtility(mockLogger.Object, virtualProjectBuilder: null));
+
+            // Act
+            var result = await listPackageCommandRunner.GetReportDataAsync(listPackageArgs);
+
+            // Assert
+            Assert.Equal(1, result.Item2.Projects.Single().TargetFrameworkPackages.Single().TopLevelPackages.Count);
         }
 
         [Fact]
