@@ -41,10 +41,17 @@ Mistakes that were actually made, or nearly made, while analyzing VMR build time
 - Projects that share `obj`/`bin` (installers, MSIs) race when built in parallel.
 - `DependsOnTargets` run before `BeforeTargets`. Up-to-date skipped targets still run output inference; condition-false targets don't (no outputs, no `DependsOnTargets`). A non-yielding `Exec` blocks its node.
 - Summing inclusive project or target times double-counts waiting. Use leaf tasks, exclusive time, or interval unions.
+- **Duplicate project instances.** The same project built twice with different global properties is wasted work, and when the instances run in parallel they race on the shared `obj`/`bin`. A property that one caller sets, such as a runtime subset flag like `ClrCdacSubset`, can leak into a `ProjectReference` and create a second instance. Detect duplicates by grouping an inner binlog's project instances by path and diffing their global properties. Fix them with `GlobalPropertiesToRemove`/`RemoveProperties`; in runtime, `NativeBuildPartitionPropertiesToRemove` serves this purpose.
+- **Hidden ordering when parallelizing serial steps.** Serial item order often hides real dependencies:
+  - A shared generated file, such as runtime's native `_version.h`, is written by whichever step runs first. Move its generation into its own project that consumers reference, so there is one instance and no race.
+  - A task assembly that is built in the same build but loaded at evaluation time (`UsingTask AssemblyFile=...`) forces a build step before everything else. Make the dependency explicit instead, for example by compiling the task from source or loading it only in the targets that run it.
+  - Prefer `ProjectReference`s to manual ordering. MSBuild then builds a shared dependency (CoreLib, ILLink, a task project) exactly once, whenever the first consumer needs it.
 
 ## Toolchains (ILLink, crossgen2, ILCompiler, R2R)
 
-- Runtime's low-CPU sfx/oob phases are dominated by ILLink **reference-closure** targets, not compilation. Changes to `src/runtime/eng/illink.targets` have regressed them by about +40–50 s per leg before.
+- Runtime's low-CPU sfx/oob phases are dominated by ILLink **reference-closure** targets, not compilation. Each library trims inside its own build (`CompileDependsOn`), so its dependents wait for the trim.
+  - dotnet/runtime#136495 made each trim also wait for the implementation closure of its references. That made `sfx.proj` +54–69 s (~30%) slower per leg without any extra builds (dotnet/runtime#138938).
+  - The phase was already chain-bound before that change: the trim ran inside `CoreCompile`. Don't attribute the whole chain to one change.
 - **Chain-bound vs CPU-bound:** a low-CPU window is not automatically "free CPU". Compute leaf-task concurrency per 10–20 s bucket (`scripts/binlog-timeline.cs --from/--to`). runtime sfx ran at ~1–2 concurrent tasks (mostly `ILLink`) on 8 cores while the machine was 66–84% busy with other repos. More `-m` nodes won't help there; only shortening the dependency chain or overlapping it with other work will.
 - Bootstrap trimming feeds NativeAOT ILCompiler and crossgen2, so it's not a free skip.
 - crossgen2 uses min(24, cores) threads by default. Parallelizing two crossgen or ILCompiler steps on an 8-core agent doesn't double throughput.
@@ -76,7 +83,7 @@ Mistakes that were actually made, or nearly made, while analyzing VMR build time
 
 ## CI, artifacts and local environment
 
-- **Don't queue CI** (`/azp run`, new runs, retries) or push to someone else's PR without explicit approval. Pushing to a PR triggers CI too.
+- Pushing a new commit to a PR cancels its in-progress CI run, along with that run's measurements. Push fixes in batches, or wait until the legs you need have finished.
 - Artifacts expire after about 4 weeks. Copy anything you need for a write-up.
 - Download single files with `format=file&subPath=...`, not 400–550 MB zips. `Invoke-WebRequest` has truncated large downloads; use `curl.exe -sSL`. Every repo's inner binlog is named `Build.binlog`, so rename on download.
 - Disk space: inner binlogs are 30–120 MB each and a local VMR build needs a lot of space. Delete downloads when you are done.
@@ -85,8 +92,6 @@ Mistakes that were actually made, or nearly made, while analyzing VMR build time
 
 ## Ownership, scope and review
 
-- `eng/common/` is Arcade-owned and overwritten on sync. Change it in dotnet/arcade.
-- Changes under `src/<repo>/` belong upstream: open them in that repo, or make sure its owners agree. Then they flow in through codeflow. VMR-only changes (`repo-projects/`, `eng/` outside `eng/common`, pipelines) are fine for orchestration.
-- Never force-push codeflow PRs ("Source code updates from ...").
+- Changes under `src/<repo>/` belong upstream: open them in that repo, or make sure its owners agree. Then they flow in through codeflow. VMR-only changes (`repo-projects/`, `eng/`, pipelines) are fine for orchestration.
 - **Reviewers reject complexity for small gains.** Parallel AOT tool publishing and parallel archive and MSI creation were closed for this reason. The bar is roughly ≥1–3 min on the critical leg for anything non-trivial. Check the [ruled-out list](playbook.md#ruled-out-or-rejected) before proposing.
 - For pipeline or YAML changes, diff the expanded YAML with the preview API (old vs new, lite vs full) instead of reasoning about templates.

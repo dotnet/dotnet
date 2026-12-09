@@ -10,6 +10,13 @@
    - Inner binlogs: tasks ≥30 s, concurrency per window (`scripts/binlog-timeline.cs`).
 5. Find the commit range between the two `sourceVersion`s (`src/source-manifest.json` diff shows which repos changed), and tie the slowdown to a change in the inner binlog: a new target, a task that got longer, or more invocations.
 
+### Measuring a suspected upstream change
+
+1. Find the VMR commit where the change arrived, i.e. the codeflow PR merge that moved `src/source-manifest.json` past the upstream commit. Then pick the scheduled builds (by `sourceVersion`) just before and just after it, at least two on each side.
+2. Compare the same project windows (e.g. `sfx.proj`), the cumulative time of the suspect targets, and instance and task counts. If the counts are unchanged but the time grew, the change added waiting, not work.
+3. As a parallelism indicator, report the share of the window with at most one leaf task of interest running. For runtime libs that means `Csc`/`ILLink`; see [task concurrency](binlog-analysis.md#task-concurrency-per-window).
+4. Scheduled builds from before the resource monitor have no `resource-usage.jsonl`, so their CPU model is unknown. State that, and the n, as a caveat.
+
 ## Measuring a perf PR
 
 1. **Pick the leg that the change affects and that is critical.** Map changed files to jobs:
@@ -17,7 +24,7 @@
    - sdk tail → Windows_x64, Linux_x64
    - SB-only code → `SB_*`
    - installers, PKG, pass 2/3, workloads → full scope only
-2. **Lite PR CI covers** Windows_x64, Ubuntu BuildTests, the SB CentOS Stream Online/Offline legs and the Shortstack legs. **Only the full run (303, `/azp run dotnet-unified-build-full`) covers** macOS PKG/tarballs, Alpine/arm64, PreviousSourceBuiltSdk and other distros, pass 2/3, workloads and Linux installers. Ask before queuing it.
+2. **Lite PR CI covers** Windows_x64, Ubuntu BuildTests, the SB CentOS Stream Online/Offline legs and the Shortstack legs. **Only the full run (303, `/azp run dotnet-unified-build-full`) covers** macOS PKG/tarballs, Alpine/arm64, PreviousSourceBuiltSdk and other distros, pass 2/3, workloads and Linux installers.
 3. **Baseline:** the same job in recent scheduled runs (the noise band), or the same job of a PR run on the base commit. Prefer the same `cpu_model`. Never use queue time.
 4. **Metric:** the in-job duration of the affected unit (the repo's `RepoBuild` window, a step, a task), plus its effect on the job's critical path. Report both: "runtime −89 s (M, n=1, same CPU model); Windows_x64 Build step −1.5 min, within noise band".
 5. **Automate the comparison** (definition 278 runs only; for 303 runs analyze the downloaded artifacts with `scripts/binlog-timeline.cs`) with `./collect.ps1 -BuildId <prBuild> [-BaselineBuildId <id>]` in the vmr-telemetry repo, which produces a paste-ready markdown table, or with `node comparison.js --data data.js --selected <id> --baseline <id> --markdown out.md`.
@@ -51,7 +58,7 @@ Don't re-propose these unless there is new evidence.
 
 ## Open structural items (need owners, not VMR tweaks)
 
-- Runtime subsets build serially (`BuildInParallel=false`). Low-CPU chains after the clr native build: clr.tools, libs.native, sfx, oob, host and packs. This is a runtime infra change (a dependency-graph subset build), owned upstream.
-- ILLink reference-closure chain in runtime sfx/oob: each library trims inside its own build, after its references' implementation builds, so the phase runs at ~1–2 tasks of concurrency (~2.6 s per ILLink × 200+ runs). R2R-compiling illink does not help (not JIT-bound). Owner: runtime/illink.
+- Runtime subsets build serially (`BuildInParallel=false`). Low-CPU chains after the clr native build: clr.tools, libs.native, sfx, oob, host and packs. This is a runtime infra change (a dependency-graph subset build), owned upstream. Prototype: dotnet/dotnet#11645 builds clr and libs as parallel lanes, with shared dependencies expressed as `ProjectReference`s.
+- ILLink reference-closure chain in runtime sfx/oob: each library trims inside its own build, after its references' implementation builds, so the phase runs at ~1–2 tasks of concurrency (~2.6 s per ILLink × 200+ runs). R2R-compiling illink does not help (not JIT-bound). Owner: runtime/illink; see dotnet/runtime#138938.
 - Agent provisioning time and the 2-vCPU arm64 SB agent: dnceng infra.
 - Stage gating: source-only validation waits for the whole vertical stage, although its inputs are ready earlier. This is a VMR pipeline change.

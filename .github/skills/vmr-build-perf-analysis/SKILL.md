@@ -28,7 +28,7 @@ All CI files come from the job's `<jobName>_BuildLogs_Attempt<N>` artifact in `d
    - **Latency- or dependency-bound:** low machine CPU while one repo builds.
    - **I/O- or memory-bound:** disk busy or queue, PSI, `mem_available_bytes`.
 4. **Explain the window with the repo's inner binlog.** Use per-window task concurrency, long tasks and their targets. Run [`scripts/binlog-timeline.cs`](scripts/binlog-timeline.cs) with `--monitor` to overlay CPU. Read the actual MSBuild batching and dependency semantics before proposing parallelism.
-5. **Propose the simplest change with a quantified estimate (E).** Decide whether it belongs upstream (`src/<repo>` changes go to that repo's owners) or is VMR-only (`repo-projects/`, `eng/`, pipelines). `eng/common` is read-only.
+5. **Propose the simplest change with a quantified estimate (E).** Decide whether it belongs upstream (`src/<repo>` changes go to that repo's owners) or is VMR-only (`repo-projects/`, `eng/`, pipelines).
 6. **Measure (M)** following the [playbook](references/playbook.md): same job, same `cpu_model`, in-job step times, against the scheduled noise band. Report n and the label: E for estimated, M for measured.
 
 ## Top pitfalls (read [pitfalls.md](references/pitfalls.md) before concluding anything)
@@ -38,7 +38,8 @@ All CI files come from the job's `<jobName>_BuildLogs_Attempt<N>` artifact in `d
 - **Compiler server.** `_compiler-server` CPU is shared by every repo and must not be charged to one. Two servers at once usually means different compiler paths.
 - **MSBuild order.** Batches run sequentially in first-appearance order, and `BuildInParallel=true` only parallelizes within one `MSBuild` task call. Runtime subsets default to `BuildInParallel=false`.
 - **Noise.** Agent CPU models differ by 1.35–1.6× on unrelated steps, and queue time is pool saturation, not build cost. Compare like with like. A result inside the p10–p90 band is "no measurable change"; claim a win only when it falls outside the band.
-- **Process.** Do not queue CI (`/azp run`, new pipeline runs) without explicit approval, and never force-push codeflow PRs. Reviewers reject complexity for small gains, so don't re-propose ideas listed as ruled out in the [playbook](references/playbook.md#ruled-out-or-rejected).
+- **Hidden ordering.** Before parallelizing serial steps, look for duplicate project instances (same project, different global properties), shared generated files and tasks loaded at evaluation time. Express real dependencies as `ProjectReference`s.
+- **Complexity.** Reviewers reject complexity for small gains, so don't re-propose ideas listed as ruled out in the [playbook](references/playbook.md#ruled-out-or-rejected).
 
 ## References
 
