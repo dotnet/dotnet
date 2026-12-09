@@ -28,7 +28,8 @@
     <!-- Provides the GenerateRuntimeDependencies task. -->
     <ProjectReference Include="$(RepoTasksDir)installer.tasks\installer.tasks.csproj"
                       ReferenceOutputAssembly="false"
-                      Private="false" />
+                      Private="false"
+                      SetConfiguration="Configuration=$(TasksConfiguration)" />
   </ItemGroup>
 
   <UsingTask TaskName="GenerateRuntimeDependencies"

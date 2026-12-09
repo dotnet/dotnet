@@ -21,7 +21,10 @@
     <ProjectReference Include="@(BrowserHostProject)" Condition="'$(MSBuildRestoreSessionId)' != ''" />
 
     <!-- Task for building the PlatformManifest and the sfx deps.json -->
-    <ProjectReference Include="$(RepoTasksDir)installer.tasks\installer.tasks.csproj" Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == ''" />
+    <InstallerTasksProject Include="$(RepoTasksDir)installer.tasks\installer.tasks.csproj"
+                           AdditionalProperties="Configuration=$(TasksConfiguration)"
+                           Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == ''" />
+    <ProjectReference Include="@(InstallerTasksProject)" />
 
     <!-- Hot reload delta generator tool, used by ApplyUpdate test projects -->
     <ProjectReference Include="$(ToolsProjectRoot)hotreload-delta-gen\Microsoft.DotNet.HotReload.Utils.Generator.BuildTool\Microsoft.DotNet.HotReload.Utils.Generator.BuildTool.csproj" />
@@ -58,6 +61,18 @@
     <MSBuild Projects="@(BrowserHostProject)"
              Targets="Build"
              Properties="$(TraversalGlobalProperties);Configuration=$(HostConfiguration);LibrariesConfiguration=$(LibrariesConfiguration);RuntimeConfiguration=$(RuntimeConfiguration)" />
+  </Target>
+
+  <!--
+    The PlatformManifest and deps.json targets below run before the traversal builds the ProjectReferences,
+    so build the installer tasks they use first.
+  -->
+  <Target Name="BuildInstallerTasksProject"
+          BeforeTargets="BuildExternalsProject"
+          Condition="'@(InstallerTasksProject)' != ''">
+    <MSBuild Targets="Build"
+             Projects="@(InstallerTasksProject)"
+             Properties="$(TraversalGlobalProperties)" />
   </Target>
 
   <Target Name="BuildExternalsProject"
