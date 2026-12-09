@@ -1,7 +1,7 @@
 <!--
   The libs lane: System.Private.CoreLib, ILLink and the libraries. Builds concurrently with the clr lane (src/coreclr/clr.proj).
-  Projects build in the order in which eng/Subsets.props declares them. Dependencies on projects outside of this lane must be
-  expressed with ProjectReferences.
+  Projects build in declaration order. Dependencies on projects outside of this lane must be expressed with ProjectReferences.
+  The subset properties ($(_subset), ...) are defined in eng/Subsets.props.
 -->
 <Project Sdk="Microsoft.Build.Traversal">
 
@@ -9,10 +9,74 @@
     <AddTransitiveProjectReferencesInStaticGraph>false</AddTransitiveProjectReferencesInStaticGraph>
   </PropertyGroup>
 
-  <!-- Subsets.props which defines @(ProjectToBuild) is already imported in Directory.Build.props. -->
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <Test>false</Test>
+      <Publish>false</Publish>
+      <BuildInParallel>false</BuildInParallel>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+
+  <!--
+    The wasm tool cache cleanup must not run while the cache is being populated. Both lanes reference it first with the same
+    properties, so it builds once before either lane continues.
+  -->
+  <ItemGroup Condition="$(_subset.Contains('+clean.wasmtools+'))">
+    <ProjectReference Include="$(RepositoryEngineeringDir)wasm\PruneWasmToolCache.proj" Category="provision" />
+  </ItemGroup>
+
+  <!--
+    CoreLib, BuildCache and ILLink are consumed by both lanes through ProjectReferences. Building them first in this lane
+    balances the two lanes.
+  -->
+  <ItemGroup Condition="$(_subset.Contains('+clr.corelib+'))">
+    <ProjectReference Include="$(CoreClrProjectRoot)System.Private.CoreLib\System.Private.CoreLib.csproj" Category="clr" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+tools.buildcache+')) or $(_subset.Contains('+tools.illink+'))">
+    <ProjectReference Include="$(ToolsProjectRoot)BuildCache\src\BuildCache.csproj" Category="tools" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+tools.illink+'))">
+    <ProjectReference Include="$(ToolsProjectRoot)illink\src\linker\Mono.Linker.csproj" Category="tools" />
+    <ProjectReference Include="$(ToolsProjectRoot)illink\src\ILLink.Tasks\ILLink.Tasks.csproj" Category="tools" />
+    <ProjectReference Include="$(ToolsProjectRoot)illink\src\ILLink.RoslynAnalyzer\ILLink.RoslynAnalyzer.csproj" Category="tools" />
+    <ProjectReference Include="$(ToolsProjectRoot)illink\src\linker\ref\Mono.Linker.csproj" Category="tools" />
+    <ProjectReference Include="$(ToolsProjectRoot)illink\src\ILLink.CodeFix\ILLink.CodeFixProvider.csproj" Category="tools" />
+  </ItemGroup>
+
+  <!--
+    On Windows, the clr lane builds the native libraries (see src/coreclr/clr.proj). Elsewhere, oob-src.proj builds the
+    runtime.<rid>.runtime.native.System.IO.Ports package, which packs the native library during Build, so build them here.
+  -->
+  <ItemGroup Condition="$(_subset.Contains('+libs.native+')) and '$(TargetsWindows)' != 'true'">
+    <ProjectReference Include="$(SharedNativeRoot)libs\build-native.proj"
+                      AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
+                      Category="libs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+libs.sfx+'))">
+    <ProjectReference Include="$(LibrariesProjectRoot)sfx.proj"
+                      AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)"
+                      Category="libs"
+                      Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or
+                                 '$(BuildTargetFramework)' == '' or
+                                 '$(BuildAllConfigurations)' == 'true'" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+libs.oob+'))">
+    <ProjectReference Include="$(LibrariesProjectRoot)oob.proj" AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)" Category="libs" />
+  </ItemGroup>
+
+  <!-- Set default configurations. -->
   <ItemGroup>
-    <ProjectReference Include="@(ProjectToBuild->WithMetadataValue('SubsetLane', 'pre'))" />
-    <ProjectReference Include="@(ProjectToBuild->WithMetadataValue('SubsetLane', 'libs'))" />
+    <ProjectReference Update="@(ProjectReference)">
+      <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'clr'">%(AdditionalProperties);Configuration=$(CoreCLRConfiguration);$(SubsetConfigurationProperties)</AdditionalProperties>
+      <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'libs'">%(AdditionalProperties);Configuration=$(LibrariesConfiguration);$(SubsetConfigurationProperties)</AdditionalProperties>
+      <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'tools'">%(AdditionalProperties);Configuration=$(ToolsConfiguration);$(SubsetConfigurationProperties)</AdditionalProperties>
+      <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'provision'">%(AdditionalProperties);$(SubsetConfigurationProperties)</AdditionalProperties>
+    </ProjectReference>
   </ItemGroup>
 
 </Project>

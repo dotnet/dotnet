@@ -22,7 +22,7 @@
                       BuildOrderOnly="true"
                       AdditionalProperties="$(ClrRuntimeBuildSubsets);$(TargetCxxLibraryProperties)"
                       GlobalPropertiesToRemove="PackageTargetRuntime;Platform;PackCrossComponent" />
-    <ProjectReference Include="@(ProjectToBuild->WithMetadataValue('CoreClrNativeBuild', 'CrossComponents'))"
+    <ProjectReference Include="@(ClrCrossComponentsProjectToBuild)"
                       Condition="'$(PackCrossComponent)' == 'true'"
                       ReferenceOutputAssembly="false"
                       Private="false"

@@ -1,7 +1,7 @@
 <!--
   The clr lane: provisioning, the CoreCLR runtime, its tools and packages. Builds concurrently with the libs lane (src/libraries/libs.proj).
-  Projects build in the order in which eng/Subsets.props declares them. Dependencies on projects outside of this lane must be
-  expressed with ProjectReferences.
+  Projects build in declaration order. Dependencies on projects outside of this lane must be expressed with ProjectReferences.
+  The subset properties ($(_subset), $(ClrRuntimeBuildSubsets), ...) are defined in eng/Subsets.props.
 -->
 <Project Sdk="Microsoft.Build.Traversal">
 
@@ -9,10 +9,268 @@
     <AddTransitiveProjectReferencesInStaticGraph>false</AddTransitiveProjectReferencesInStaticGraph>
   </PropertyGroup>
 
-  <!-- Subsets.props which defines @(ProjectToBuild) is already imported in Directory.Build.props. -->
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <Test>false</Test>
+      <Publish>false</Publish>
+      <BuildInParallel>false</BuildInParallel>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+
+  <!--
+    The wasm tool cache cleanup must not run while the cache is being populated. Both lanes reference it first with the same
+    properties, so it builds once before either lane continues.
+  -->
+  <ItemGroup Condition="$(_subset.Contains('+clean.wasmtools+'))">
+    <ProjectReference Include="$(RepositoryEngineeringDir)wasm\PruneWasmToolCache.proj" Category="provision" />
+  </ItemGroup>
+
+  <!-- emscripten provisioning, needs to be placed before runtime projects -->
+  <ItemGroup Condition="$(_subset.Contains('+provision.emsdk+'))">
+    <ProjectReference Include="$(RepositoryEngineeringDir)AcquireEmscriptenSdk.proj" Category="provision" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(ClrRuntimeBuildSubsets)' != '' or $(_subset.Contains('+clr.nativeprereqs+'))">
+    <ProjectReference Include="$(CoreClrProjectRoot)runtime-prereqs.proj" Category="clr" GlobalPropertiesToRemove="$(NativeBuildPartitionPropertiesToRemove)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(ClrRuntimeBuildSubsets)' != ''">
+    <ProjectReference
+      Include="$(CoreClrProjectRoot)runtime.proj"
+      AdditionalProperties="$(ClrRuntimeBuildSubsets);$(TargetCxxLibraryProperties)"
+      Category="clr" />
+  </ItemGroup>
+
+  <!-- The cross components build is defined in eng/Subsets.props as other projects reference the same project instance. -->
   <ItemGroup>
-    <ProjectReference Include="@(ProjectToBuild->WithMetadataValue('SubsetLane', 'pre'))" />
-    <ProjectReference Include="@(ProjectToBuild->WithMetadataValue('SubsetLane', 'clr'))" />
+    <ProjectReference Include="@(ClrCrossComponentsProjectToBuild)" />
+  </ItemGroup>
+
+  <!--
+    Build the debugging components of CoreCLR for the same target architecture as an unsanitized build whenever we build a sanitized coreclr build.
+    These components are loaded into a debugger process, which generally is not a sanitized executable.
+  -->
+  <ItemGroup Condition="'$(ClrRuntimeBuildSubsets)' != '' and '$(EnableNativeSanitizers)' != ''">
+    <ProjectReference
+      Include="$(CoreClrProjectRoot)runtime.proj"
+      AdditionalProperties="ClrDebugSubset=true;
+                            PgoInstrument=false;
+                            NoPgoOptimize=true;
+                            CrossBuild=$(CrossBuild);
+                            BuildSubdirectory=unsanitized"
+      UndefineProperties="EnableNativeSanitizers"
+      Category="clr" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <CrossDacHostArch>x64</CrossDacHostArch>
+    <CrossDacHostArch Condition="'$(TargetArchitecture)' == 'arm'">x86</CrossDacHostArch>
+  </PropertyGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+linuxdac+')) and $([MSBuild]::IsOsPlatform(Windows))  and ('$(BuildArchitecture)' == 'x64' or '$(BuildArchitecture)' == 'x86') and '$(TargetArchitecture)' != 'x86'">
+    <ProjectReference
+      Include="$(CoreClrProjectRoot)runtime.proj"
+      AdditionalProperties="ClrDebugSubset=true;
+                            HostArchitecture=$(CrossDacHostArch);
+                            PgoInstrument=false;
+                            NoPgoOptimize=true;
+                            TargetOS=linux;
+                            BuildSubdirectory=$(CrossDacHostArch);
+                            ClrCrossComponentsBuild=true" Category="clr" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+alpinedac+')) and $([MSBuild]::IsOsPlatform(Windows)) and ('$(BuildArchitecture)' == 'x64' or '$(BuildArchitecture)' == 'x86') and '$(TargetArchitecture)' != 'x86'">
+    <ProjectReference
+      Include="$(CoreClrProjectRoot)runtime.proj"
+      AdditionalProperties="ClrDebugSubset=true;
+                            HostArchitecture=$(CrossDacHostArch);
+                            PgoInstrument=false;
+                            NoPgoOptimize=true;
+                            TargetOS=alpine;
+                            BuildSubdirectory=$(CrossDacHostArch);
+                            ClrCrossComponentsBuild=true" Category="clr" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+crossdacpack+'))">
+    <ProjectReference Include="$(CoreClrProjectRoot).nuget\Microsoft.CrossOsDiag.Private.CoreCLR\Microsoft.CrossOsDiag.Private.CoreCLR.proj" Category="clr" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+clr.tools+'))">
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\runincontext\runincontext.csproj;
+                                $(CoreClrProjectRoot)tools\tieringtest\tieringtest.csproj;
+                                $(CoreClrProjectRoot)tools\r2rdump\R2RDump.csproj;
+                                $(CoreClrProjectRoot)tools\dotnet-pgo\dotnet-pgo.csproj;
+                                $(CoreClrProjectRoot)tools\aot\ILCompiler\repro\repro.csproj;
+                                $(CoreClrProjectRoot)tools\r2rtest\R2RTest.csproj;
+                                $(CoreClrProjectRoot)tools\PdbChecker\PdbChecker.csproj;
+                                $(CoreClrProjectRoot)tools\AssemblyChecker\AssemblyChecker.csproj;
+                                $(CoreClrProjectRoot)tools\ILVerify\ILVerify.csproj;
+                                $(CoreClrProjectRoot)tools\ILVerification\ILVerification.csproj;
+                                $(CoreClrProjectRoot)tools\ILTrim\ILTrim.csproj;
+                                $(ToolsProjectRoot)StressLogAnalyzer\src\StressLogAnalyzer.csproj" Category="clr" Condition="'$(DotNetBuildSourceOnly)' != 'true'"/>
+    <!--
+      Always build the in-build variants of these tools. They run on the host machine, which we always have LKG packs for.
+    -->
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\aot\ILCompiler\ILCompiler_inbuild.csproj" Category="clr" />
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2_inbuild.csproj" Category="clr" />
+
+    <!-- We may use these targets with the in-build ILCompiler or with the shipping ILCompiler. Produce them whenever we may use them. -->
+    <ProjectReference Include="$(CoreClrProjectRoot)nativeaot\BuildIntegration\BuildIntegration.proj" Category="clr" Condition="'$(SdkToolsSupported)' == 'true' or '$(NativeAotSupported)' == 'true'" />
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\aot\ILCompiler.Build.Tasks\ILCompiler.Build.Tasks.csproj" Category="clr" Condition="'$(SdkToolsSupported)' == 'true' or '$(NativeAotSupported)' == 'true'" />
+
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\aot\ILCompiler\ILCompiler_publish.csproj" Condition="'$(SdkToolsSupported)' == 'true'" Category="clr" />
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2_publish.csproj" Condition="'$(SdkToolsSupported)' == 'true'" Category="clr" />
+
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\aot\ILCompiler\ILCompiler.csproj" Condition="'$(SdkToolsSupported)' == 'true'" Category="clr" />
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2.csproj" Condition="'$(SdkToolsSupported)' == 'true'" Category="clr" />
+
+    <ProjectReference Condition="'$(TargetOS)' == 'windows' or ('$(TargetOS)' == 'linux' and ('$(TargetArchitecture)' == 'x64' or '$(TargetArchitecture)' == 'arm64')) or '$(TargetOS)' == 'osx'" Include="$(CoreClrProjectRoot)tools\SuperFileCheck\SuperFileCheck.csproj" Category="clr" />
+
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\cdac-build-tool\cdac-build-tool.csproj" Category="clr" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+clr.toolstests+'))">
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\aot\ILCompiler.DependencyAnalysisFramework.Tests\ILCompiler.DependencyAnalysisFramework.Tests.csproj"
+      Test="true" Category="clr" Condition="'$(DotNetBuildSourceOnly)' != 'true'"/>
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\aot\ILCompiler.TypeSystem.Tests\ILCompiler.TypeSystem.Tests.csproj"
+      Test="true" Category="clr" Condition="'$(DotNetBuildSourceOnly)' != 'true'"/>
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\aot\ILCompiler.Trimming.Tests\ILCompiler.Trimming.Tests.csproj"
+      Test="true" Category="clr" Condition="'$(DotNetBuildSourceOnly)' != 'true' and '$(NativeAotSupported)' == 'true'"/>
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\ILVerification.Tests\ILVerification.Tests.csproj"
+      Test="true" Category="clr" Condition="'$(DotNetBuildSourceOnly)' != 'true'"/>
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\ILTrim.Tests\ILTrim.Tests.csproj"
+      Test="true" Category="clr" Condition="'$(DotNetBuildSourceOnly)' != 'true'"/>
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\dotnet-pgo\tests\dotnet-pgo.Tests.csproj"
+      Test="true" Category="clr" Condition="'$(DotNetBuildSourceOnly)' != 'true'"/>
+    <ProjectReference Include="$(ToolsProjectRoot)StressLogAnalyzer\tests\StressLogAnalyzer.Tests.csproj"
+      Test="true" Category="clr" Condition="'$(DotNetBuildSourceOnly)' != 'true'"/>
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+clr.r2rtests+'))">
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\aot\ILCompiler.ReadyToRun.Tests\ILCompiler.ReadyToRun.Tests.csproj"
+      Test="true" Category="clr" Condition="'$(DotNetBuildSourceOnly)' != 'true'"/>
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+tools.cdac+'))">
+    <ProjectReference Include="$(SharedNativeRoot)managed\compile-native.proj" Category="tools" />
+
+    <!-- Direct references to cDAC projects for packing -->
+    <ProjectReference Include="$(SharedNativeRoot)managed\cdac\Microsoft.Diagnostics.DataContractReader\Microsoft.Diagnostics.DataContractReader.csproj;
+                                $(SharedNativeRoot)managed\cdac\Microsoft.Diagnostics.DataContractReader.Abstractions\Microsoft.Diagnostics.DataContractReader.Abstractions.csproj;
+                                $(SharedNativeRoot)managed\cdac\Microsoft.Diagnostics.DataContractReader.Legacy\Microsoft.Diagnostics.DataContractReader.Legacy.csproj;
+                                $(SharedNativeRoot)managed\cdac\Microsoft.Diagnostics.DataContractReader.Contracts\Microsoft.Diagnostics.DataContractReader.Contracts.csproj;
+                                $(SharedNativeRoot)managed\cdac\tools\CdacUsageGraph\src\CdacUsageGraph\CdacUsageGraph.csproj;
+                                $(SharedNativeRoot)managed\cdac\tests\TestInfrastructure\Microsoft.Diagnostics.DataContractReader.TestInfrastructure.csproj" Category="tools" Condition="'$(DotNetBuildSourceOnly)' != 'true'" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+tools.cdactests+'))">
+    <ProjectReference Include="$(SharedNativeRoot)managed\cdac\tests\UnitTests\Microsoft.Diagnostics.DataContractReader.Tests.csproj" Test="true" Category="tools"/>
+    <ProjectReference Include="$(SharedNativeRoot)managed\cdac\tests\DataGenerator\Microsoft.Diagnostics.DataContractReader.DataGenerator.Tests.csproj" Test="true" Category="tools"/>
+    <!-- Uses CdacUsageGraph, which depends on Roslyn and System.CommandLine packages unavailable in source-only builds. -->
+    <ProjectReference Include="$(SharedNativeRoot)managed\cdac\tests\UsageTests\Microsoft.Diagnostics.DataContractReader.Usage.Tests.csproj" Test="true" Category="tools" Condition="'$(DotNetBuildSourceOnly)' != 'true'"/>
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+tools.cdacdumptests+'))">
+    <ProjectReference Include="$(SharedNativeRoot)managed\cdac\tests\DumpTests\Microsoft.Diagnostics.DataContractReader.DumpTests.csproj" Test="true" Category="tools"/>
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+tools.cdacstresstests+'))">
+    <ProjectReference Include="$(SharedNativeRoot)managed\cdac\tests\StressTests\Microsoft.Diagnostics.DataContractReader.StressTests.csproj" Test="true" Category="tools"/>
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+tools.buildcachetests+')) or $(_subset.Contains('+tools.illinktests+'))">
+    <ProjectReference Include="$(ToolsProjectRoot)BuildCache\tests\BuildCache.Tests.csproj" Test="true" Category="tools" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+tools.illinktests+'))">
+    <ProjectReference Include="$(ToolsProjectRoot)illink\test\Mono.Linker.Tests\Mono.Linker.Tests.csproj"
+      Test="true" Category="tools"/>
+    <ProjectReference Include="$(ToolsProjectRoot)illink\test\Mono.Linker.Tests.Cases\Mono.Linker.Tests.Cases.csproj"
+      Test="true" Category="tools"/>
+    <ProjectReference Include="$(ToolsProjectRoot)illink\test\Mono.Linker.Tests.Cases.Expectations\Mono.Linker.Tests.Cases.Expectations.csproj"
+      Test="true" Category="tools"/>
+    <ProjectReference Include="$(ToolsProjectRoot)illink\test\ILLink.Tasks.Tests\ILLink.Tasks.Tests.csproj"
+      Test="true" Category="tools"/>
+    <ProjectReference Include="$(ToolsProjectRoot)illink\test\ILLink.RoslynAnalyzer.Tests\ILLink.RoslynAnalyzer.Tests.csproj"
+      Test="true" Category="tools"/>
+    <ProjectReference Include="$(ToolsProjectRoot)illink\test\ILLink.RoslynAnalyzer.Tests.Generator\ILLink.RoslynAnalyzer.Tests.Generator.csproj"
+      Test="true" Category="tools"/>
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+tools.ilasm+'))">
+    <ProjectReference Include="$(ToolsProjectRoot)ilasm\src\ILAssembler\ILAssembler.csproj" Category="tools" />
+    <ProjectReference Include="$(ToolsProjectRoot)ilasm\tests\ILAssembler.Tests\ILAssembler.Tests.csproj"
+                      Condition="'$(DotNetBuildSourceOnly)' != 'true'"
+                      Category="tools"
+                      Test="true" />
+    <ProjectReference Include="$(ToolsProjectRoot)ilasm\tests\ilasm.Tests\ilasm.Tests.csproj"
+                      Condition="'$(DotNetBuildSourceOnly)' != 'true'"
+                      Category="tools"
+                      Test="true" />
+    <ProjectReference Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm.csproj" Category="tools" />
+    <ProjectReference Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj"
+                      Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'"
+                      Category="tools" />
+    <ProjectReference Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILAsm\Microsoft.NETCore.ILAsm.Package.csproj"
+                      Category="tools" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+clr.packages+')) and !$(_subset.Contains('+tools.ilasm+')) and ('$(RuntimeFlavor)' != 'CoreCLR' or '$(SdkToolsSupported)' != 'true')">
+    <ProjectReference Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm.csproj"
+                      Condition="'$(SdkToolsSupported)' == 'true'"
+                      Category="clr" />
+    <ProjectReference Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILAsm\Microsoft.NETCore.ILAsm.Package.csproj"
+                      Category="clr" />
+    <ProjectReference Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj"
+                      Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'"
+                      Category="clr" />
+  </ItemGroup>
+
+  <!-- Not part of clr.tools or clr.packages: Microsoft.NETCore.ILDAsm still ships the native ildasm until the managed one reaches parity. -->
+  <ItemGroup Condition="$(_subset.Contains('+tools.ildasm+'))">
+    <ProjectReference Include="$(ToolsProjectRoot)ildasm\src\ILDisassembler\ILDisassembler.csproj" Category="tools" />
+    <ProjectReference Include="$(ToolsProjectRoot)ildasm\tests\ILDisassembler.Tests\ILDisassembler.Tests.csproj" Category="tools" Test="true" />
+    <ProjectReference Include="$(ToolsProjectRoot)ildasm\src\ildasm\ildasm.csproj" Category="tools" />
+    <ProjectReference Include="$(ToolsProjectRoot)ildasm\src\ildasm\ildasm_inbuild.csproj"
+                      Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'"
+                      Category="tools" />
+    <ProjectReference Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILDAsm\Microsoft.NETCore.ILDAsm.Package.csproj"
+                      Category="tools" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+clr.nativecorelib+'))">
+    <ProjectReference Include="$(CoreClrProjectRoot)crossgen-corelib.proj" Category="clr" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+clr.packages+'))">
+    <ProjectReference Include="$(CoreClrProjectRoot).nuget\coreclr-packages.proj" Category="clr" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+clr.nativeaotlibs+')) and '$(NativeAotSupported)' == 'true'">
+    <ProjectReference Include="$(CoreClrProjectRoot)nativeaot\**\src\*.csproj" Category="clr" />
+  </ItemGroup>
+
+  <!--
+    On Windows, build the native libraries after the CoreCLR native build in this lane: running both C++ builds concurrently
+    starves the native libraries build and delays sfx/oob, which are bound by their dependency chain rather than by CPU.
+    Nothing in the libs lane consumes the native libraries during Build on Windows. Elsewhere, the libs lane builds them
+    (see src/libraries/libs.proj).
+  -->
+  <ItemGroup Condition="$(_subset.Contains('+libs.native+')) and '$(TargetsWindows)' == 'true'">
+    <ProjectReference Include="$(SharedNativeRoot)libs\build-native.proj"
+                      AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
+                      Category="libs" />
+  </ItemGroup>
+
+  <!-- Set default configurations. -->
+  <ItemGroup>
+    <ProjectReference Update="@(ProjectReference)">
+      <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'clr'">%(AdditionalProperties);Configuration=$(CoreCLRConfiguration);$(SubsetConfigurationProperties)</AdditionalProperties>
+      <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'libs'">%(AdditionalProperties);Configuration=$(LibrariesConfiguration);$(SubsetConfigurationProperties)</AdditionalProperties>
+      <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'tools'">%(AdditionalProperties);Configuration=$(ToolsConfiguration);$(SubsetConfigurationProperties)</AdditionalProperties>
+      <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'provision'">%(AdditionalProperties);$(SubsetConfigurationProperties)</AdditionalProperties>
+    </ProjectReference>
   </ItemGroup>
 
 </Project>

@@ -1150,8 +1150,8 @@ extends:
             enablePublishTestResults: true
             testResultsFormat: 'xunit'
             postBuildSteps:
-              # A separate invocation because clr.r2rtests is ordered ahead of libs.sfx in
-              # Subsets.props, so a single build would run the tests before their inputs exist.
+              # A separate invocation because clr.r2rtests (src/coreclr/clr.proj) builds concurrently with
+              # libs.sfx (src/libraries/libs.proj), so a single build would run the tests before their inputs exist.
               - template: /eng/pipelines/common/templates/global-build-step.yml
                 parameters:
                   buildArgs: -s clr.r2rtests -lc Release -c $(_BuildConfig) -test

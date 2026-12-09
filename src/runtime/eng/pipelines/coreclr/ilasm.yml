@@ -20,6 +20,7 @@ pr:
     - src/tasks/installer.tasks/*
     - eng/NativeAotToolPackage.targets
     - eng/Subsets.props
+    - src/coreclr/clr.proj
 
 schedules:
 - cron: "0 19 * * 6"
