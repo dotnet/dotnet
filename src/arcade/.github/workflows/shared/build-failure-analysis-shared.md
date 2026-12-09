@@ -15,9 +15,9 @@ description: "Shared prompt and authentication for build-failure-analysis workfl
 # same COPILOT_PAT_0..9 secrets. An empty pool fails before agent execution;
 # never fall back to the legacy COPILOT_GITHUB_TOKEN or the Actions token.
 # Environment is not importable: each caller must also declare
-# environment: copilot-pat-pool. Compile both with gh-aw v0.86.2 and:
-# --action-mode action --action-tag 6aab9e5b5c91c615506061f09bedd81a23babe3c
-# Release-tag compilation prunes setup pins still used by other workflow locks.
+# environment: copilot-pat-pool. Compile all workflows together with gh-aw
+# v1.4.5 (`gh aw compile --strict`) so every lock shares one setup pin;
+# compiling a subset prunes setup pins still used by other workflow locks.
 imports:
   - uses: pat_pool.md
     with:
@@ -31,22 +31,34 @@ model: ${{ vars.GH_AW_MODEL_AGENT_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT ||
 
 engine:
   id: copilot
-  env: &copilot-pool-auth
-    COPILOT_PROVIDER_WIRE_API: ${{ startsWith(vars.GH_AW_MODEL_AGENT_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'gpt-6.1-sol', 'gpt-6') && 'responses' || '' }}
-    COPILOT_GITHUB_TOKEN: |
-      ${{ case(
-        needs.pat_pool.outputs.pat_number == '0', secrets.COPILOT_PAT_0,
-        needs.pat_pool.outputs.pat_number == '1', secrets.COPILOT_PAT_1,
-        needs.pat_pool.outputs.pat_number == '2', secrets.COPILOT_PAT_2,
-        needs.pat_pool.outputs.pat_number == '3', secrets.COPILOT_PAT_3,
-        needs.pat_pool.outputs.pat_number == '4', secrets.COPILOT_PAT_4,
-        needs.pat_pool.outputs.pat_number == '5', secrets.COPILOT_PAT_5,
-        needs.pat_pool.outputs.pat_number == '6', secrets.COPILOT_PAT_6,
-        needs.pat_pool.outputs.pat_number == '7', secrets.COPILOT_PAT_7,
-        needs.pat_pool.outputs.pat_number == '8', secrets.COPILOT_PAT_8,
-        needs.pat_pool.outputs.pat_number == '9', secrets.COPILOT_PAT_9,
-        'NO COPILOT PAT AVAILABLE')
-      }}
+  env:
+    <<: &copilot-pool-auth
+      COPILOT_PROVIDER_WIRE_API: ${{ startsWith(vars.GH_AW_MODEL_AGENT_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'gpt-6.1-sol', 'gpt-6') && 'responses' || '' }}
+      COPILOT_GITHUB_TOKEN: |
+        ${{ case(
+          needs.pat_pool.outputs.pat_number == '0', secrets.COPILOT_PAT_0,
+          needs.pat_pool.outputs.pat_number == '1', secrets.COPILOT_PAT_1,
+          needs.pat_pool.outputs.pat_number == '2', secrets.COPILOT_PAT_2,
+          needs.pat_pool.outputs.pat_number == '3', secrets.COPILOT_PAT_3,
+          needs.pat_pool.outputs.pat_number == '4', secrets.COPILOT_PAT_4,
+          needs.pat_pool.outputs.pat_number == '5', secrets.COPILOT_PAT_5,
+          needs.pat_pool.outputs.pat_number == '6', secrets.COPILOT_PAT_6,
+          needs.pat_pool.outputs.pat_number == '7', secrets.COPILOT_PAT_7,
+          needs.pat_pool.outputs.pat_number == '8', secrets.COPILOT_PAT_8,
+          needs.pat_pool.outputs.pat_number == '9', secrets.COPILOT_PAT_9,
+          'NO COPILOT PAT AVAILABLE')
+        }}
+    # Agent context from each caller's `agent-context` step. Only one engine
+    # is allowed across a workflow and its imports, so it is declared here.
+    GH_AW_BUILD_OUTCOME: ${{ steps.agent-context.outputs.GH_AW_BUILD_OUTCOME }}
+    GH_AW_BINLOG_DIR: ${{ steps.agent-context.outputs.GH_AW_BINLOG_DIR }}
+    GH_AW_BINLOG_PATH: ${{ steps.agent-context.outputs.GH_AW_BINLOG_PATH }}
+    GH_AW_BINLOG_HOST_PATH: ${{ steps.agent-context.outputs.GH_AW_BINLOG_HOST_PATH }}
+    GH_AW_PR_NUMBER: ${{ steps.agent-context.outputs.GH_AW_PR_NUMBER }}
+    GH_AW_PR_HEAD_SHA: ${{ steps.agent-context.outputs.GH_AW_PR_HEAD_SHA }}
+    GH_AW_PR_MERGE_SHA: ${{ steps.agent-context.outputs.GH_AW_PR_MERGE_SHA }}
+    GH_AW_WORKSPACE: ${{ steps.agent-context.outputs.GH_AW_WORKSPACE }}
+    GH_AW_BINLOG_LIST: ${{ steps.agent-context.outputs.GH_AW_BINLOG_LIST }}
 
 # Preserve the per-phase model overrides when regenerating with a compiler
 # whose default Copilot model is now "auto".
@@ -71,7 +83,7 @@ jobs:
       contents: read
     steps:
       - name: Setup Scripts
-        uses: github/gh-aw-actions/setup@6aab9e5b5c91c615506061f09bedd81a23babe3c # v0.86.2
+        uses: github/gh-aw-actions/setup@a83eaf07e756a15e65f669eb32d00787cf5a2569 # v1.4.5
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}

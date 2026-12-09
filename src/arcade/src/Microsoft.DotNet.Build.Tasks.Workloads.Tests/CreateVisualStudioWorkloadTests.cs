@@ -77,12 +77,14 @@ public class CreateVisualStudioWorkloadTests : TestBase
         var groupIds = JsonSerializer.Deserialize<JsonElement>(json).EnumerateArray();
         groupIds.Count().Should().Be(groupIds.Distinct().Count(), "because there should be no duplicate pack group IDs");
 
-        // Verify that the workload component contains a reference to a workload pack group package.
+        // The iOS workload's own packs are only available for macOS hosts, so it shouldn't reference an (empty) workload
+        // pack group, but should still depend on the workload it extends.
         string iosComponentSwr = File.ReadAllText(
             Path.Combine(Path.GetDirectoryName(
                 createWorkloadTask.SwixProjects.FirstOrDefault(
                     i => i.ItemSpec.Contains("microsoft.net.runtime.ios.10.0.swixproj")).ItemSpec), "component.swr"));
-        iosComponentSwr.Should().Contain("vs.dependency id=microsoft.net.runtime.ios.WorkloadPacks");
+        iosComponentSwr.Should().NotContain("vs.dependency id=microsoft.net.runtime.ios.WorkloadPacks");
+        iosComponentSwr.Should().Contain("vs.dependency id=runtimes.ios");
     }
 
     [WindowsOnlyFact]
