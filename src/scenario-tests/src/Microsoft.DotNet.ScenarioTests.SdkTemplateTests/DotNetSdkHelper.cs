@@ -206,18 +206,19 @@ internal partial class DotNetSdkHelper
         }
     }
 
-    public void ExecuteRun(string projectDirectory, string[]? frameworks = null, string? culture = null)
+    public void ExecuteRun(string projectDirectory, string[]? frameworks = null, string? culture = null, bool noBuild = false)
     {
+        string runArgs = $"run {GetBinLogOption(projectDirectory, "run")}{(noBuild ? " --no-build" : "")}";
         if (frameworks != null)
         {
             foreach (var item in frameworks)
             {
-                ExecuteCmd($"run {GetBinLogOption(projectDirectory, "run")} --framework " + item, projectDirectory, culture: culture, millisecondTimeout: ExecuteHelper.LongRunningTimeoutMilliseconds);
+                ExecuteCmd($"{runArgs} --framework " + item, projectDirectory, culture: culture, millisecondTimeout: ExecuteHelper.LongRunningTimeoutMilliseconds);
             }
         }
         else
         {
-            ExecuteCmd($"run {GetBinLogOption(projectDirectory, "run")}", projectDirectory, culture: culture, millisecondTimeout: ExecuteHelper.LongRunningTimeoutMilliseconds);
+            ExecuteCmd(runArgs, projectDirectory, culture: culture, millisecondTimeout: ExecuteHelper.LongRunningTimeoutMilliseconds);
         }
     }
 
