@@ -67,20 +67,11 @@ parameters:
     hostArchitecture: Arm64
     os: linux
 
-# ACES macOS pool. Used by full macOS verticals and by all Apple jobs in signed builds.
 - name: pool_Mac
   type: object
   default:
     name: $(poolName_Mac)
     demands: ImageOverride -equals $(poolImage_Mac)
-    os: macOS
-
-# Hosted macOS pool. Used by Apple short-stack verticals in unsigned and dry-run builds.
-- name: pool_Mac_Shortstack
-  type: object
-  default:
-    name: Azure Pipelines
-    vmImage: $(poolImage_MacHosted)
     os: macOS
 
 
@@ -231,7 +222,7 @@ stages:
             isCodeqlActive: ${{ parameters.isCodeqlActive }}
             sign: ${{ variables.signEnabled }}
             signType: ${{ variables.signType }}
-            pool: ${{ iif(in(variables.signType, 'real', 'test'), parameters.pool_Mac, parameters.pool_Mac_Shortstack) }}
+            pool: ${{ parameters.pool_Mac }}
             targetOS: iossimulator
             targetArchitecture: arm64
             brandingType: ${{ variables.brandingType }}
@@ -323,7 +314,7 @@ stages:
             isCodeqlActive: ${{ parameters.isCodeqlActive }}
             sign: ${{ variables.signEnabled }}
             signType: ${{ variables.signType }}
-            pool: ${{ iif(in(variables.signType, 'real', 'test'), parameters.pool_Mac, parameters.pool_Mac_Shortstack) }}
+            pool: ${{ parameters.pool_Mac }}
             targetOS: ios
             targetArchitecture: arm64
             brandingType: ${{ variables.brandingType }}
@@ -335,7 +326,7 @@ stages:
             isCodeqlActive: ${{ parameters.isCodeqlActive }}
             sign: ${{ variables.signEnabled }}
             signType: ${{ variables.signType }}
-            pool: ${{ iif(in(variables.signType, 'real', 'test'), parameters.pool_Mac, parameters.pool_Mac_Shortstack) }}
+            pool: ${{ parameters.pool_Mac }}
             targetOS: maccatalyst
             targetArchitecture: arm64
             brandingType: ${{ variables.brandingType }}
@@ -347,7 +338,7 @@ stages:
             isCodeqlActive: ${{ parameters.isCodeqlActive }}
             sign: ${{ variables.signEnabled }}
             signType: ${{ variables.signType }}
-            pool: ${{ iif(in(variables.signType, 'real', 'test'), parameters.pool_Mac, parameters.pool_Mac_Shortstack) }}
+            pool: ${{ parameters.pool_Mac }}
             targetOS: maccatalyst
             targetArchitecture: x64
             brandingType: ${{ variables.brandingType }}
@@ -359,7 +350,7 @@ stages:
             isCodeqlActive: ${{ parameters.isCodeqlActive }}
             sign: ${{ variables.signEnabled }}
             signType: ${{ variables.signType }}
-            pool: ${{ iif(in(variables.signType, 'real', 'test'), parameters.pool_Mac, parameters.pool_Mac_Shortstack) }}
+            pool: ${{ parameters.pool_Mac }}
             targetOS: tvos
             targetArchitecture: arm64
             brandingType: ${{ variables.brandingType }}
@@ -371,7 +362,7 @@ stages:
             isCodeqlActive: ${{ parameters.isCodeqlActive }}
             sign: ${{ variables.signEnabled }}
             signType: ${{ variables.signType }}
-            pool: ${{ iif(in(variables.signType, 'real', 'test'), parameters.pool_Mac, parameters.pool_Mac_Shortstack) }}
+            pool: ${{ parameters.pool_Mac }}
             targetOS: tvossimulator
             targetArchitecture: arm64
             brandingType: ${{ variables.brandingType }}
