@@ -526,7 +526,7 @@
                              $(ToolsProjectRoot)illink\src\ILLink.RoslynAnalyzer\ILLink.RoslynAnalyzer.csproj;
                              $(ToolsProjectRoot)illink\src\linker\ref\Mono.Linker.csproj;
                              $(ToolsProjectRoot)illink\src\ILLink.CodeFix\ILLink.CodeFixProvider.csproj"
-                    Category="tools" GlobalPropertiesToRemove="RuntimeIdentifier;RuntimeFlavor;NativeLib" />
+                    Category="tools" GlobalPropertiesToRemove="RuntimeIdentifier;NativeLib" />
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+tools.illinktests+'))">
