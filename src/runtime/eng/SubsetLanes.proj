@@ -1,8 +1,9 @@
 <!--
-  Builds one lane of the projects selected by eng/Subsets.props (see BuildSubsetLanesInParallel there).
-  Build.proj invokes this project sequentially with _SubsetLane=pre, parallel and post.
-  The 'parallel' lane builds the 'clr' and 'libs' lanes concurrently. Projects within a lane build in the same order
-  and with the same metadata as they would from Build.proj.
+  Builds one lane of the projects selected by eng/Subsets.props (see the SubsetLane assignment there).
+  Build.proj invokes this project sequentially with _SubsetLane=clean (only when requested), parallel and post.
+  The 'parallel' lane builds the 'clr' and 'libs' lanes concurrently. Projects within a lane build in the order in
+  which they are declared in eng/Subsets.props. Dependencies between projects, including across lanes, must be
+  expressed with ProjectReferences.
 -->
 <Project Sdk="Microsoft.Build.Traversal">
 

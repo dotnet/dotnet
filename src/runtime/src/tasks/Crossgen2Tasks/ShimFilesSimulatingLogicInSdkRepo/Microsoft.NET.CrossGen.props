@@ -12,9 +12,10 @@ Copyright (c) .NET Foundation. All rights reserved.
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <Crossgen2TasksOverriden>true</Crossgen2TasksOverriden>
+    <Crossgen2TasksAssembly Condition="'$(Crossgen2TasksAssembly)' == ''">$(MSBuildThisFileDirectory)Crossgen2Tasks.dll</Crossgen2TasksAssembly>
   </PropertyGroup>
 
-  <UsingTask TaskName="PrepareForReadyToRunCompilation" AssemblyFile="$(MSBuildThisFileDirectory)Crossgen2Tasks.dll" />
-  <UsingTask TaskName="ResolveReadyToRunCompilers" AssemblyFile="$(MSBuildThisFileDirectory)Crossgen2Tasks.dll" />
-  <UsingTask TaskName="RunReadyToRunCompiler" AssemblyFile="$(MSBuildThisFileDirectory)Crossgen2Tasks.dll" />
+  <UsingTask TaskName="PrepareForReadyToRunCompilation" AssemblyFile="$(Crossgen2TasksAssembly)" />
+  <UsingTask TaskName="ResolveReadyToRunCompilers" AssemblyFile="$(Crossgen2TasksAssembly)" />
+  <UsingTask TaskName="RunReadyToRunCompiler" AssemblyFile="$(Crossgen2TasksAssembly)" />
 </Project>

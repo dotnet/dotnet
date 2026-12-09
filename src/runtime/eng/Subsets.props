@@ -149,17 +149,6 @@
     <ClrDefaultRuntimeBuildSubsets>ClrRuntimeSubset=true;ClrJitSubset=true;ClrILToolsSubset=true</ClrDefaultRuntimeBuildSubsets>
   </PropertyGroup>
 
-  <!--
-    When true, Build.proj builds the selected subsets in lanes (see eng/SubsetLanes.proj) instead of in a single serial chain:
-      pre  -> (clr || libs) -> post
-    The CoreCLR runtime and tools don't depend on the libraries build and vice versa, so the two lanes run concurrently.
-    Projects that are needed by both lanes (e.g. System.Private.CoreLib, ILLink, generators) are referenced through
-    ProjectReferences and resolve to a single project instance, which MSBuild builds once.
-  -->
-  <PropertyGroup>
-    <BuildSubsetLanesInParallel Condition="'$(BuildSubsetLanesInParallel)' == '' and '$(DotNetBuild)' == 'true' and '$(TargetsMobile)' != 'true' and '$(TargetsLinuxBionic)' != 'true'">true</BuildSubsetLanesInParallel>
-  </PropertyGroup>
-
   <PropertyGroup>
     <!-- If we're building clr.nativeaotlibs and not building the CLR runtime, compile libraries against NativeAOT CoreLib -->
     <UseNativeAotCoreLib Condition="'$(TestNativeAot)' == 'true' or ($(_subset.Contains('+clr.nativeaotlibs+')) and !$(_subset.Contains('+clr.native+')) and !$(_subset.Contains('+clr.runtime+')) and !$(_subset.Contains('+clr.corelib+')))">true</UseNativeAotCoreLib>
@@ -266,6 +255,15 @@
 
   <ItemGroup Condition="$(_subset.Contains('+clean.wasmtools+'))">
     <ProjectToBuild Include="$(RepositoryEngineeringDir)wasm\PruneWasmToolCache.proj" Category="provision" />
+  </ItemGroup>
+
+  <!--
+    Tasks. Projects in the clr and libs lanes reference the task projects that they use. Build all tasks first in the post lane
+    so that everything after the lanes, and builds outside of Build.proj (e.g. src/tests, samples and Helix submissions),
+    can rely on them.
+  -->
+  <ItemGroup>
+    <ProjectToBuild Include="$(RepoTasksDir)tasks.proj" Category="tasks" />
   </ItemGroup>
 
   <!-- CoreClr sets -->
@@ -716,30 +714,9 @@
     <ProjectToBuild Include="$(RepositoryEngineeringDir)regenerate-third-party-notices.proj" BuildInParallel="false" />
   </ItemGroup>
 
-  <!-- Tasks-->
-  <ItemGroup Condition="$(_subset.Contains('+tasks+'))">
-    <ProjectToBuild Include="$(RepoTasksDir)tasks.proj" Category="tasks" />
-  </ItemGroup>
-
   <!-- Bootstrap -->
   <ItemGroup Condition="$(_subset.Contains('+bootstrap+'))">
     <ProjectToBuild Include="$(LibrariesProjectRoot)Microsoft.NETCore.Platforms\src\Microsoft.NETCore.Platforms.csproj" Category="libraries" />
-  </ItemGroup>
-
-  <!--
-    Build.proj builds the whole tasks.proj up front when not building in lanes. With lanes, only build the task projects that
-    are consumed without a ProjectReference:
-      - Crossgen2Tasks: its props/targets are imported at evaluation time (see Crossgen2SdkOverridePropsPath), so it must exist
-        before the libraries and packs projects are evaluated.
-      - Everything when building the libraries tests: eng/testing/tests.targets uses installer.tasks without a ProjectReference.
-  -->
-  <ItemGroup Condition="'$(BuildSubsetLanesInParallel)' == 'true' and !$(_subset.Contains('+tasks+'))">
-    <ProjectToBuild Include="$(RepoTasksDir)tasks.proj"
-                    Category="tasks"
-                    Condition="$(_subset.Contains('+libs.tests+'))" />
-    <ProjectToBuild Include="$(RepoTasksDir)Crossgen2Tasks\Crossgen2Tasks.csproj"
-                    Category="tasks"
-                    Condition="!$(_subset.Contains('+libs.tests+'))" />
   </ItemGroup>
 
   <!-- Set default configurations. -->
@@ -761,24 +738,27 @@
   </ItemGroup>
 
   <!--
-    Assign each project to a lane (see BuildSubsetLanesInParallel and eng/SubsetLanes.proj).
-      pre:  provisioning, the build tasks, bootstrap projects and the native version/prereq files shared by the native builds.
-      clr:  the CoreCLR runtime, its tools and packages.
-      libs: System.Private.CoreLib, ILLink and the libraries. CoreLib and ILLink are consumed by both lanes through
-            ProjectReferences, but placing them first in the libs lane balances the two lanes.
-      post: everything that consumes the outputs of both lanes (host, packs, tests).
+    Build.proj builds the selected projects in lanes (see eng/SubsetLanes.proj):
+      clean -> (clr || libs) -> post
+      clean: the wasm tool cache cleanup, which must not run while the cache is being populated. Only present when requested.
+      clr:   provisioning, the CoreCLR runtime, its tools and packages.
+      libs:  System.Private.CoreLib, ILLink and the libraries. CoreLib and ILLink are consumed by both lanes through
+             ProjectReferences, but placing them first in the libs lane balances the two lanes.
+      post:  everything that consumes the outputs of both lanes (host, packs, tests, bootstrap, the build tasks).
+    The clr and libs lanes build concurrently. Anything that one lane needs from the other, or that both lanes need (e.g. the
+    native version files, CoreLib, ILLink, generators and build tasks), must be expressed with a ProjectReference that resolves
+    to a single project instance, which MSBuild then builds once.
   -->
-  <ItemGroup Condition="'$(BuildSubsetLanesInParallel)' == 'true'">
+  <ItemGroup>
     <ProjectToBuild Update="@(ProjectToBuild)">
-      <SubsetLane Condition="'%(ProjectToBuild.Category)' == 'provision' or '%(ProjectToBuild.Category)' == 'tasks' or '%(ProjectToBuild.Category)' == 'libraries'">pre</SubsetLane>
-      <SubsetLane Condition="'%(ProjectToBuild.Category)' == 'clr' or '%(ProjectToBuild.Category)' == 'tools'">clr</SubsetLane>
+      <SubsetLane Condition="'%(ProjectToBuild.Category)' == 'clr' or '%(ProjectToBuild.Category)' == 'tools' or '%(ProjectToBuild.Category)' == 'provision'">clr</SubsetLane>
       <SubsetLane Condition="'%(ProjectToBuild.Category)' == 'libs'">libs</SubsetLane>
       <SubsetLane Condition="'%(ProjectToBuild.SubsetLane)' == ''">post</SubsetLane>
       <!-- The lane property is only meaningful to eng/SubsetLanes.proj. Don't flow it into the projects. -->
       <GlobalPropertiesToRemove>%(ProjectToBuild.GlobalPropertiesToRemove);_SubsetLane</GlobalPropertiesToRemove>
     </ProjectToBuild>
 
-    <ProjectToBuild Update="$(CoreClrProjectRoot)runtime-prereqs.proj" SubsetLane="pre" />
+    <ProjectToBuild Update="$(RepositoryEngineeringDir)wasm\PruneWasmToolCache.proj" SubsetLane="clean" />
     <ProjectToBuild Update="$(CoreClrProjectRoot)System.Private.CoreLib\System.Private.CoreLib.csproj;
                             $(ToolsProjectRoot)BuildCache\src\BuildCache.csproj;
                             $(ToolsProjectRoot)illink\src\**\*.csproj"
