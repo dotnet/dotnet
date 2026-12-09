@@ -1,0 +1,18 @@
+<!--
+  The libs lane: System.Private.CoreLib, ILLink and the libraries. Builds concurrently with the clr lane (src/coreclr/clr.proj).
+  Projects build in the order in which eng/Subsets.props declares them. Dependencies on projects outside of this lane must be
+  expressed with ProjectReferences.
+-->
+<Project Sdk="Microsoft.Build.Traversal">
+
+  <PropertyGroup Condition="'$(IsGraphBuild)' == 'true'">
+    <AddTransitiveProjectReferencesInStaticGraph>false</AddTransitiveProjectReferencesInStaticGraph>
+  </PropertyGroup>
+
+  <!-- Subsets.props which defines @(ProjectToBuild) is already imported in Directory.Build.props. -->
+  <ItemGroup>
+    <ProjectReference Include="@(ProjectToBuild->WithMetadataValue('SubsetLane', 'pre'))" />
+    <ProjectReference Include="@(ProjectToBuild->WithMetadataValue('SubsetLane', 'libs'))" />
+  </ItemGroup>
+
+</Project>

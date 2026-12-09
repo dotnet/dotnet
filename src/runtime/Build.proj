@@ -6,13 +6,22 @@
 
   <!--
     Subsets.props, which defines @(ProjectToBuild) and assigns each project to a lane, is already imported in Directory.Build.props.
-    The lanes build one after the other. See eng/SubsetLanes.proj.
+    The clr and libs lanes build concurrently, then the remaining (post) projects build.
   -->
   <ItemGroup>
-    <ProjectReference Include="$(RepositoryEngineeringDir)SubsetLanes.proj" AdditionalProperties="_SubsetLane=clean" BuildInParallel="false"
-                      Condition="'@(ProjectToBuild->WithMetadataValue('SubsetLane', 'clean'))' != ''" />
-    <ProjectReference Include="$(RepositoryEngineeringDir)SubsetLanes.proj" AdditionalProperties="_SubsetLane=parallel" BuildInParallel="false" />
-    <ProjectReference Include="$(RepositoryEngineeringDir)SubsetLanes.proj" AdditionalProperties="_SubsetLane=post" BuildInParallel="false" />
+    <!--
+      Traversal batches its MSBuild task calls on ProjectReference metadata (including BuildInParallel and Targets), and the batches
+      run in declaration order. The explicit Targets puts the lanes into a batch of their own, so that only the two lanes build
+      concurrently and the post projects with BuildInParallel=true still build after them.
+      Only build the lanes concurrently. Run the other entry points (test, pack, publish) one lane after the other.
+    -->
+    <ProjectReference Include="$(CoreClrProjectRoot)clr.proj;$(LibrariesProjectRoot)libs.proj"
+                      Targets="Build"
+                      BuildInParallel="true"
+                      TestInParallel="false"
+                      PackInParallel="false"
+                      PublishInParallel="false" />
+    <ProjectReference Include="@(ProjectToBuild->WithMetadataValue('SubsetLane', 'post'))" />
   </ItemGroup>
 
   <Import Project="$(RepositoryEngineeringDir)SubsetValidation.targets" />

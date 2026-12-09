@@ -738,27 +738,25 @@
   </ItemGroup>
 
   <!--
-    Build.proj builds the selected projects in lanes (see eng/SubsetLanes.proj):
-      clean -> (clr || libs) -> post
-      clean: the wasm tool cache cleanup, which must not run while the cache is being populated. Only present when requested.
+    Build.proj builds the clr lane (src/coreclr/clr.proj) and the libs lane (src/libraries/libs.proj) concurrently, then the post projects:
+      pre:   the wasm tool cache cleanup, which must not run while the cache is being populated. Both lanes reference it first,
+             so it builds once before either lane continues. Only present when requested.
       clr:   provisioning, the CoreCLR runtime, its tools and packages.
       libs:  System.Private.CoreLib, ILLink and the libraries. CoreLib and ILLink are consumed by both lanes through
              ProjectReferences, but placing them first in the libs lane balances the two lanes.
       post:  everything that consumes the outputs of both lanes (host, packs, tests, bootstrap, the build tasks).
-    The clr and libs lanes build concurrently. Anything that one lane needs from the other, or that both lanes need (e.g. the
-    native version files, CoreLib, ILLink, generators and build tasks), must be expressed with a ProjectReference that resolves
-    to a single project instance, which MSBuild then builds once.
+    Anything that one lane needs from the other, or that both lanes need (e.g. the native version files, CoreLib, ILLink,
+    generators and build tasks), must be expressed with a ProjectReference that resolves to a single project instance, which
+    MSBuild then builds once.
   -->
   <ItemGroup>
     <ProjectToBuild Update="@(ProjectToBuild)">
       <SubsetLane Condition="'%(ProjectToBuild.Category)' == 'clr' or '%(ProjectToBuild.Category)' == 'tools' or '%(ProjectToBuild.Category)' == 'provision'">clr</SubsetLane>
       <SubsetLane Condition="'%(ProjectToBuild.Category)' == 'libs'">libs</SubsetLane>
       <SubsetLane Condition="'%(ProjectToBuild.SubsetLane)' == ''">post</SubsetLane>
-      <!-- The lane property is only meaningful to eng/SubsetLanes.proj. Don't flow it into the projects. -->
-      <GlobalPropertiesToRemove>%(ProjectToBuild.GlobalPropertiesToRemove);_SubsetLane</GlobalPropertiesToRemove>
     </ProjectToBuild>
 
-    <ProjectToBuild Update="$(RepositoryEngineeringDir)wasm\PruneWasmToolCache.proj" SubsetLane="clean" />
+    <ProjectToBuild Update="$(RepositoryEngineeringDir)wasm\PruneWasmToolCache.proj" SubsetLane="pre" />
     <ProjectToBuild Update="$(CoreClrProjectRoot)System.Private.CoreLib\System.Private.CoreLib.csproj;
                             $(ToolsProjectRoot)BuildCache\src\BuildCache.csproj;
                             $(ToolsProjectRoot)illink\src\**\*.csproj"
