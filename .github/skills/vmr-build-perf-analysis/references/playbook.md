@@ -13,7 +13,7 @@
 ### Measuring a suspected upstream change
 
 1. Find the VMR commit where the change arrived, i.e. the codeflow PR merge that moved `src/source-manifest.json` past the upstream commit. Then pick the scheduled builds (by `sourceVersion`) just before and just after it, at least two on each side.
-2. Compare the same project windows (e.g. `sfx.proj`), the cumulative time of the suspect targets, and instance and task counts. If the counts are unchanged but the time grew, the change added waiting, not work.
+2. Compare the same project windows (e.g. `sfx.proj`), the cumulative time of the suspect targets, and instance and task counts. Unchanged counts rule out extra invocations, not extra work within each invocation. Compare task inputs, CPU time and dependency changes to distinguish more work from additional waiting.
 3. As a parallelism indicator, report the share of the window with at most one leaf task of interest running. For runtime libs that means `Csc`/`ILLink`; see [task concurrency](binlog-analysis.md#task-concurrency-per-window).
 4. Scheduled builds from before the resource monitor have no `resource-usage.jsonl`, so their CPU model is unknown. State that, and the n, as a caveat.
 
