@@ -132,7 +132,7 @@ variables:
 - name: alpineContainerName
   value: alpineContainer
 - name: alpineContainerImage
-  value: mcr.microsoft.com/dotnet-buildtools/prereqs:alpine-3.23-amd64
+  value: mcr.microsoft.com/dotnet-buildtools/prereqs:alpine-3.24-amd64
 
 - name: centOSStreamContainerName
   value: centOSStreamContainer
@@ -142,17 +142,17 @@ variables:
 - name: fedoraContainerName
   value: fedoraContainer
 - name: fedoraContainerImage
-  value: mcr.microsoft.com/dotnet-buildtools/prereqs:fedora-43-amd64
+  value: mcr.microsoft.com/dotnet-buildtools/prereqs:fedora-45-amd64
 
 - name: ubuntuContainerName
   value: ubuntuContainer
 - name: ubuntuContainerImage
-  value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-24.04
+  value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04
 
 - name: ubuntuArmContainerName
   value: ubuntuArmContainer
 - name: ubuntuArmContainerImage
-  value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-24.04-arm64
+  value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-arm64
 
 - name: azurelinuxBuildContainerName
   value: azurelinuxBuildContainer
@@ -212,13 +212,13 @@ variables:
 - name: almaLinuxName
   value: AlmaLinux8
 - name: alpineName
-  value: Alpine323
+  value: Alpine324
 - name: centOSStreamName
   value: CentOSStream10
 - name: fedoraName
-  value: Fedora43
+  value: Fedora45
 - name: ubuntuName
-  value: Ubuntu2404
+  value: Ubuntu2604
 
 - name: almaLinuxX64Rid
   value: almalinux.8-x64
@@ -233,15 +233,15 @@ variables:
 - name: linuxMuslArm64Rid
   value: linux-musl-arm64
 - name: alpineX64Rid
-  value: alpine.3.23-x64
+  value: alpine.3.24-x64
 - name: centOSStreamX64Rid
   value: centos.10-x64
 - name: fedoraX64Rid
-  value: fedora.43-x64
+  value: fedora.45-x64
 - name: ubuntux64Rid
-  value: ubuntu.24.04-x64
+  value: ubuntu.26.04-x64
 - name: ubuntuArm64Rid
-  value: ubuntu.24.04-arm64
+  value: ubuntu.26.04-arm64
 
 - name: poolName_AcesMac
   value: AcesShared
