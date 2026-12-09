@@ -78,6 +78,16 @@ stages:
           ${{ if ne(leg.reuseBuildArtifactsFrom, '') }}:
             reuseBuildArtifactsFrom:
             - ${{ format(leg.reuseBuildArtifactsFrom, variables.fedoraName) }}
+        # Fedora (previous version)
+        ${{ elseif eq(leg.distro, 'fedoraPrevious') }}:
+          buildName: ${{ format(leg.buildNameFormat, variables.fedoraNamePrevious) }}
+          container:
+            name: ${{ variables.fedoraContainerNamePrevious }}
+            image: ${{ variables.fedoraContainerImagePrevious }}
+          artifactsRid: ${{ variables.fedoraX64RidPrevious }}
+          ${{ if ne(leg.reuseBuildArtifactsFrom, '') }}:
+            reuseBuildArtifactsFrom:
+            - ${{ format(leg.reuseBuildArtifactsFrom, variables.fedoraNamePrevious) }}
         # Ubuntu
         ${{ elseif eq(leg.distro, 'ubuntu') }}:
           buildName: ${{ format(leg.buildNameFormat, variables.ubuntuName) }}
@@ -93,6 +103,22 @@ stages:
             artifactsRid: ${{ variables.ubuntuArm64Rid }}
           ${{ else }}:
             artifactsRid: ${{ variables.ubuntuX64Rid }}
+          ${{ if ne(leg.reuseBuildArtifactsFrom, '') }}:
+            reuseBuildArtifactsFrom:
+            - ${{ format(leg.reuseBuildArtifactsFrom, variables.centOSStreamName) }}
+        # Ubuntu (previous version)
+        ${{ elseif eq(leg.distro, 'ubuntuPrevious') }}:
+          buildName: ${{ format(leg.buildNameFormat, variables.ubuntuNamePrevious) }}
+          ${{ if eq(leg.targetArchitecture, 'arm64') }}:
+            container:
+              name: ${{ variables.ubuntuArmContainerNamePrevious }}
+              image: ${{ variables.ubuntuArmContainerImagePrevious }}
+            artifactsRid: ${{ variables.ubuntuArm64RidPrevious }}
+          ${{ else }}:
+            container:
+              name: ${{ variables.ubuntuContainerNamePrevious }}
+              image: ${{ variables.ubuntuContainerImagePrevious }}
+            artifactsRid: ${{ variables.ubuntuX64RidPrevious }}
           ${{ if ne(leg.reuseBuildArtifactsFrom, '') }}:
             reuseBuildArtifactsFrom:
             - ${{ format(leg.reuseBuildArtifactsFrom, variables.centOSStreamName) }}
@@ -115,6 +141,19 @@ stages:
             image: ${{ variables.alpineContainerImage }}
           artifactsRid: ${{ variables.alpineX64Rid }}
           targetRid: ${{ variables.alpineX64Rid }}
+          # CG downloads linux-x64 binaries which won't work on musl-based distros like Alpine
+          disableComponentGovernance: true
+          ${{ if ne(leg.reuseBuildArtifactsFrom, '') }}:
+            reuseBuildArtifactsFrom:
+            - ${{ format(leg.reuseBuildArtifactsFrom, variables.centOSStreamName) }}
+        # Alpine (previous version)
+        ${{ elseif eq(leg.distro, 'alpinePrevious') }}:
+          buildName: ${{ format(leg.buildNameFormat, variables.alpineNamePrevious) }}
+          container:
+            name: ${{ variables.alpineContainerNamePrevious }}
+            image: ${{ variables.alpineContainerImagePrevious }}
+          artifactsRid: ${{ variables.alpineX64RidPrevious }}
+          targetRid: ${{ variables.alpineX64RidPrevious }}
           # CG downloads linux-x64 binaries which won't work on musl-based distros like Alpine
           disableComponentGovernance: true
           ${{ if ne(leg.reuseBuildArtifactsFrom, '') }}:
@@ -190,6 +229,13 @@ stages:
               name: ${{ variables.fedoraContainerName }}
               image: ${{ variables.fedoraContainerImage }}
             artifactsRid: ${{ variables.fedoraX64Rid }}
+          # Fedora (previous version)
+          ${{ elseif eq(leg.distro, 'fedoraPrevious') }}:
+            buildName: ${{ format(leg.buildNameFormat, variables.fedoraNamePrevious) }}_Validation
+            container:
+              name: ${{ variables.fedoraContainerNamePrevious }}
+              image: ${{ variables.fedoraContainerImagePrevious }}
+            artifactsRid: ${{ variables.fedoraX64RidPrevious }}
           # Ubuntu
           ${{ elseif eq(leg.distro, 'ubuntu') }}:
             buildName: ${{ format(leg.buildNameFormat, variables.ubuntuName) }}_Validation
@@ -203,6 +249,19 @@ stages:
                 name: ${{ variables.ubuntuContainerName }}
                 image: ${{ variables.ubuntuContainerImage }}
               artifactsRid: ${{ variables.ubuntuX64Rid }}
+          # Ubuntu (previous version)
+          ${{ elseif eq(leg.distro, 'ubuntuPrevious') }}:
+            buildName: ${{ format(leg.buildNameFormat, variables.ubuntuNamePrevious) }}_Validation
+            ${{ if eq(leg.targetArchitecture, 'arm64') }}:
+              container:
+                name: ${{ variables.ubuntuArmContainerNamePrevious }}
+                image: ${{ variables.ubuntuArmContainerImagePrevious }}
+              artifactsRid: ${{ variables.ubuntuArm64RidPrevious }}
+            ${{ else }}:
+              container:
+                name: ${{ variables.ubuntuContainerNamePrevious }}
+                image: ${{ variables.ubuntuContainerImagePrevious }}
+              artifactsRid: ${{ variables.ubuntuX64RidPrevious }}
           # AlmaLinux
           ${{ elseif eq(leg.distro, 'almalinux') }}:
             buildName: ${{ format(leg.buildNameFormat, variables.almaLinuxName) }}_Validation
@@ -219,6 +278,16 @@ stages:
               image: ${{ variables.alpineContainerImage }}
             artifactsRid: ${{ variables.alpineX64Rid }}
             targetRid: ${{ variables.alpineX64Rid }}
+            # CG downloads linux-x64 binaries which won't work on musl-based distros like Alpine
+            disableComponentGovernance: true
+          # Alpine (previous version)
+          ${{ elseif eq(leg.distro, 'alpinePrevious') }}:
+            buildName: ${{ format(leg.buildNameFormat, variables.alpineNamePrevious) }}_Validation
+            container:
+              name: ${{ variables.alpineContainerNamePrevious }}
+              image: ${{ variables.alpineContainerImagePrevious }}
+            artifactsRid: ${{ variables.alpineX64RidPrevious }}
+            targetRid: ${{ variables.alpineX64RidPrevious }}
             # CG downloads linux-x64 binaries which won't work on musl-based distros like Alpine
             disableComponentGovernance: true
 
@@ -249,7 +318,7 @@ stages:
           # when publishing the artifacts.
           - script: mkdir -p $(artifactsStagingDir)
             displayName: Create Artifacts Staging Directory
-          - ${{ if eq(leg.distro, 'alpine') }}:
+          - ${{ if in(leg.distro, 'alpine', 'alpinePrevious') }}:
             - template: ../steps/download-artifacts.yml
               parameters:
                 artifactDescription: Microsoft Linux (musl) Packages
@@ -295,6 +364,12 @@ stages:
                 artifactName: ${{ format(leg.buildNameFormat, variables.almaLinuxName) }}_${{ leg.targetArchitecture}}_Artifacts
               ${{ elseif eq(leg.distro, 'alpine') }}:
                 artifactName: ${{ format(leg.buildNameFormat, variables.alpineName) }}_${{ leg.targetArchitecture}}_Artifacts
+              ${{ elseif eq(leg.distro, 'fedoraPrevious') }}:
+                artifactName: ${{ format(leg.buildNameFormat, variables.fedoraNamePrevious) }}_${{ leg.targetArchitecture}}_Artifacts
+              ${{ elseif eq(leg.distro, 'ubuntuPrevious') }}:
+                artifactName: ${{ format(leg.buildNameFormat, variables.ubuntuNamePrevious) }}_${{ leg.targetArchitecture}}_Artifacts
+              ${{ elseif eq(leg.distro, 'alpinePrevious') }}:
+                artifactName: ${{ format(leg.buildNameFormat, variables.alpineNamePrevious) }}_${{ leg.targetArchitecture}}_Artifacts
           - template: ../steps/download-artifacts.yml
             parameters:
               artifactDescription: Binary Report
@@ -311,6 +386,12 @@ stages:
                 artifactName: ${{ format(leg.buildNameFormat, variables.almaLinuxName) }}_${{ leg.targetArchitecture}}_Artifacts
               ${{ elseif eq(leg.distro, 'alpine') }}:
                 artifactName: ${{ format(leg.buildNameFormat, variables.alpineName) }}_${{ leg.targetArchitecture}}_Artifacts
+              ${{ elseif eq(leg.distro, 'fedoraPrevious') }}:
+                artifactName: ${{ format(leg.buildNameFormat, variables.fedoraNamePrevious) }}_${{ leg.targetArchitecture}}_Artifacts
+              ${{ elseif eq(leg.distro, 'ubuntuPrevious') }}:
+                artifactName: ${{ format(leg.buildNameFormat, variables.ubuntuNamePrevious) }}_${{ leg.targetArchitecture}}_Artifacts
+              ${{ elseif eq(leg.distro, 'alpinePrevious') }}:
+                artifactName: ${{ format(leg.buildNameFormat, variables.alpineNamePrevious) }}_${{ leg.targetArchitecture}}_Artifacts
           - ${{ if eq(leg.enablePoison, true) }}:
             - template: ../steps/download-artifacts.yml
               parameters:
@@ -328,3 +409,9 @@ stages:
                   artifactName: ${{ format(leg.buildNameFormat, variables.almaLinuxName) }}_${{ leg.targetArchitecture}}_Artifacts
                 ${{ elseif eq(leg.distro, 'alpine') }}:
                   artifactName: ${{ format(leg.buildNameFormat, variables.alpineName) }}_${{ leg.targetArchitecture}}_Artifacts
+                ${{ elseif eq(leg.distro, 'fedoraPrevious') }}:
+                  artifactName: ${{ format(leg.buildNameFormat, variables.fedoraNamePrevious) }}_${{ leg.targetArchitecture}}_Artifacts
+                ${{ elseif eq(leg.distro, 'ubuntuPrevious') }}:
+                  artifactName: ${{ format(leg.buildNameFormat, variables.ubuntuNamePrevious) }}_${{ leg.targetArchitecture}}_Artifacts
+                ${{ elseif eq(leg.distro, 'alpinePrevious') }}:
+                  artifactName: ${{ format(leg.buildNameFormat, variables.alpineNamePrevious) }}_${{ leg.targetArchitecture}}_Artifacts
