@@ -13,14 +13,13 @@
 
   <ItemGroup>
     <ProjectReference Include="$(LibrariesProjectRoot)sfx-src.proj"
-                      AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)"
                       GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(LibrariesConfiguration)"
                       SkipGetTargetFrameworkProperties="true"
                       OutputItemType="_NetCoreAppLibrarySourceAssembly" />
     <ProjectReference Include="@(NetCoreAppLibraryGeneratorProject)"
-                      GlobalPropertiesToRemove="RuntimeFlavor;RuntimeIdentifier"
+                      GlobalPropertiesToRemove="RuntimeIdentifier"
                       OutputItemType="_NetCoreAppRefPackGeneratorFile"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(LibrariesConfiguration)"
@@ -50,7 +49,7 @@
     <MSBuild Projects="@(_NetCoreAppLibrarySourceAssemblyWithContractProject->Metadata('ContractProject'))"
              Condition="'@(_NetCoreAppLibrarySourceAssemblyWithContractProject)' != ''"
              BuildInParallel="$(BuildInParallel)"
-             Properties="BuildAllProjects=true;Configuration=$(LibrariesConfiguration);RuntimeFlavor=$(RuntimeFlavor);TargetFramework=$(NetCoreAppCurrent)"
+             Properties="BuildAllProjects=true;Configuration=$(LibrariesConfiguration);TargetFramework=$(NetCoreAppCurrent)"
              RemoveProperties="RuntimeIdentifier"
              Targets="$(_ReferenceAssemblyTargets)">
       <Output TaskParameter="TargetOutputs" ItemName="_NetCoreAppLibraryReferenceAssembly" />
