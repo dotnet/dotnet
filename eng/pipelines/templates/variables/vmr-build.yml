@@ -147,12 +147,12 @@ variables:
 - name: ubuntuContainerName
   value: ubuntuContainer
 - name: ubuntuContainerImage
-  value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04
+  value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-amd64
 
 - name: ubuntuArmContainerName
   value: ubuntuArmContainer
 - name: ubuntuArmContainerImage
-  value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-arm64
+  value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-arm64v8
 
 - name: azurelinuxBuildContainerName
   value: azurelinuxBuildContainer
