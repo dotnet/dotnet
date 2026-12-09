@@ -1,7 +1,9 @@
 <!--
   The libs lane: the libraries. Builds concurrently with the clr lane (src/coreclr/clr.proj).
   Projects build in declaration order. Dependencies on projects outside of this lane, e.g. CoreLib and ILLink, are expressed with ProjectReferences.
-  The subset properties ($(_subset), ...) are defined in eng/Subsets.props.
+  The subset properties ($(_subset), ...) are defined in eng/Subsets.props. Build.proj builds this project in the libraries
+  configuration (Configuration=$(LibrariesConfiguration) and the other subset configurations), which the projects below inherit. Build.proj builds this project in the libraries configuration
+  (Configuration=$(LibrariesConfiguration) plus the other subset configurations), which the projects below inherit.
 -->
 <Project Sdk="Microsoft.Build.Traversal">
 
@@ -19,10 +21,10 @@
 
   <!--
     The wasm tool cache cleanup must not run while the cache is being populated. Both lanes reference it first with the same
-    properties, so it builds once before either lane continues.
+    properties (keep in sync with src/coreclr/clr.proj), so it builds once before either lane continues.
   -->
   <ItemGroup Condition="$(_subset.Contains('+clean.wasmtools+'))">
-    <ProjectReference Include="$(RepositoryEngineeringDir)wasm\PruneWasmToolCache.proj" Category="provision" />
+    <ProjectReference Include="$(RepositoryEngineeringDir)wasm\PruneWasmToolCache.proj" AdditionalProperties="Configuration=$(LibrariesConfiguration);$(SubsetConfigurationProperties)" />
   </ItemGroup>
 
   <!--
@@ -32,29 +34,19 @@
   <ItemGroup Condition="$(_subset.Contains('+libs.native+')) and '$(TargetsWindows)' != 'true'">
     <ProjectReference Include="$(SharedNativeRoot)libs\build-native.proj"
                       AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)"
-                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
-                      Category="libs" />
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework" />
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+libs.sfx+'))">
     <ProjectReference Include="$(LibrariesProjectRoot)sfx.proj"
                       AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)"
-                      Category="libs"
                       Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or
                                  '$(BuildTargetFramework)' == '' or
                                  '$(BuildAllConfigurations)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+libs.oob+'))">
-    <ProjectReference Include="$(LibrariesProjectRoot)oob.proj" AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)" Category="libs" />
-  </ItemGroup>
-
-  <!-- Set default configurations. -->
-  <ItemGroup>
-    <ProjectReference Update="@(ProjectReference)">
-      <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'libs'">%(AdditionalProperties);Configuration=$(LibrariesConfiguration);$(SubsetConfigurationProperties)</AdditionalProperties>
-      <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'provision'">%(AdditionalProperties);$(SubsetConfigurationProperties)</AdditionalProperties>
-    </ProjectReference>
+    <ProjectReference Include="$(LibrariesProjectRoot)oob.proj" AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)" />
   </ItemGroup>
 
 </Project>

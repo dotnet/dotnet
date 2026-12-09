@@ -19,10 +19,11 @@
 
   <!--
     The wasm tool cache cleanup must not run while the cache is being populated. Both lanes reference it first with the same
-    properties, so it builds once before either lane continues.
+    properties (keep in sync with src/libraries/libs.proj), so it builds once before either lane continues. Its configuration
+    doesn't matter, but must be the same in both lanes.
   -->
   <ItemGroup Condition="$(_subset.Contains('+clean.wasmtools+'))">
-    <ProjectReference Include="$(RepositoryEngineeringDir)wasm\PruneWasmToolCache.proj" Category="provision" />
+    <ProjectReference Include="$(RepositoryEngineeringDir)wasm\PruneWasmToolCache.proj" AdditionalProperties="Configuration=$(LibrariesConfiguration);$(SubsetConfigurationProperties)" />
   </ItemGroup>
 
   <!-- emscripten provisioning, needs to be placed before runtime projects -->
