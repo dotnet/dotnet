@@ -191,13 +191,17 @@
     <ProjectReference Include="$(ToolsProjectRoot)BuildCache\src\BuildCache.csproj" Category="tools" />
   </ItemGroup>
 
-  <!-- The libraries (libs lane) and the clr tools reference ILLink through eng/liveILLink.targets, so it builds as soon as either lane needs it. -->
+  <!--
+    The libraries (libs lane) and the clr tools reference ILLink through eng/liveILLink.targets, so it builds as soon as either lane needs it.
+    Keep the removed properties in sync with eng/liveILLink.targets.
+  -->
   <ItemGroup Condition="$(_subset.Contains('+tools.illink+'))">
-    <ProjectReference Include="$(ToolsProjectRoot)illink\src\linker\Mono.Linker.csproj" Category="tools" />
-    <ProjectReference Include="$(ToolsProjectRoot)illink\src\ILLink.Tasks\ILLink.Tasks.csproj" Category="tools" />
-    <ProjectReference Include="$(ToolsProjectRoot)illink\src\ILLink.RoslynAnalyzer\ILLink.RoslynAnalyzer.csproj" Category="tools" />
-    <ProjectReference Include="$(ToolsProjectRoot)illink\src\linker\ref\Mono.Linker.csproj" Category="tools" />
-    <ProjectReference Include="$(ToolsProjectRoot)illink\src\ILLink.CodeFix\ILLink.CodeFixProvider.csproj" Category="tools" />
+    <ProjectReference Include="$(ToolsProjectRoot)illink\src\linker\Mono.Linker.csproj;
+                               $(ToolsProjectRoot)illink\src\ILLink.Tasks\ILLink.Tasks.csproj;
+                               $(ToolsProjectRoot)illink\src\ILLink.RoslynAnalyzer\ILLink.RoslynAnalyzer.csproj;
+                               $(ToolsProjectRoot)illink\src\linker\ref\Mono.Linker.csproj;
+                               $(ToolsProjectRoot)illink\src\ILLink.CodeFix\ILLink.CodeFixProvider.csproj"
+                      Category="tools" GlobalPropertiesToRemove="RuntimeIdentifier;NativeLib" />
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+tools.buildcachetests+')) or $(_subset.Contains('+tools.illinktests+'))">
