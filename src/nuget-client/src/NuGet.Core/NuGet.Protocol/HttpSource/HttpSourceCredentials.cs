@@ -11,9 +11,12 @@ namespace NuGet.Protocol
     /// be changed to work around HttpClientHandler not allowing Credentials to change.
     /// This class intentionally inherits from CredentialCache to support authentication on redirects.
     /// According to System.Net implementation any other ICredentials implementation is dropped for security reasons.
+    /// The source-scoped constructor restricts authentication to redirects within the source's origin.
     /// </summary>
     public class HttpSourceCredentials : CredentialCache, ICredentials
     {
+        private readonly Uri? _sourceUri;
+
         public HttpSourceCredentials()
             : this(credentials: null)
         {
@@ -67,11 +70,23 @@ namespace NuGet.Protocol
             Credentials = credentials;
         }
 
+        internal HttpSourceCredentials(Uri sourceUri, ICredentials? credentials)
+            : this(credentials)
+        {
+            _sourceUri = sourceUri ?? throw new ArgumentNullException(nameof(sourceUri));
+        }
+
         /// <summary>
         /// Used by the HttpClientHandler to retrieve the current credentials.
         /// </summary>
         NetworkCredential? ICredentials.GetCredential(Uri uri, string authType)
         {
+            if (_sourceUri != null &&
+                Uri.Compare(_sourceUri, uri, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) != 0)
+            {
+                return null;
+            }
+
             // Get credentials from the current credential store, if any
             return Credentials?.GetCredential(uri, authType);
         }

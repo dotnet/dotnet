@@ -43,10 +43,10 @@
       "commitSha": "a8ec3fdce418291c2d80abffb5193ab0b9147f05"
     },
     {
-      "barId": 344158,
+      "barId": 344591,
       "path": "emsdk",
       "remoteUri": "https://github.com/dotnet/emsdk",
-      "commitSha": "1ca9cd863e0c5221f3769e1a3715741f904f8470"
+      "commitSha": "55c59018d1b9d3f570dd7ba1ec11193a69539989"
     },
     {
       "barId": 344068,
@@ -61,10 +61,10 @@
       "commitSha": "8be2f5cdd5cbc3230c858cbdb633770215572121"
     },
     {
-      "barId": 342532,
+      "barId": 344653,
       "path": "nuget-client",
       "remoteUri": "https://github.com/nuget/nuget.client",
-      "commitSha": "dc6e665ba0aa9f3c7edfb61dea718e5d8a1a10f1"
+      "commitSha": "75ad063a418eb0ddd53a0411ac7d429cdf7c14ad"
     },
     {
       "barId": 342549,
@@ -73,10 +73,10 @@
       "commitSha": "1cf2776703aad88a6245258d4289c8c83c6530a1"
     },
     {
-      "barId": 344512,
+      "barId": 344743,
       "path": "runtime",
       "remoteUri": "https://github.com/dotnet/runtime",
-      "commitSha": "b959b66e4f53477a9623cb741a556278d17df111"
+      "commitSha": "bf943bc07867cd6f61f8b5239dacb2d81b16b2a9"
     },
     {
       "barId": 341705,

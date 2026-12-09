@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,6 +28,62 @@ namespace NuGet.Protocol.FuncTest
         public AuthenticationHandlerTests(ITestOutputHelper output)
         {
             _output = output;
+        }
+
+        [Fact]
+        public async Task SendAsync_WithCrossOriginRedirect_DoesNotSendSourceCredentialsToRedirectTarget()
+        {
+            // Arrange
+            var portReserver = new PortReserver();
+            await portReserver.ExecuteAsync(async (foreignPort, cancellationToken) =>
+            {
+                var foreignServer = new RequestCollectingServer(_output);
+                foreignServer.Start(foreignPort);
+                try
+                {
+                    return await portReserver.ExecuteAsync(async (sourcePort, _) =>
+                    {
+                        var sourceServer = new RequestCollectingServer(
+                            _output,
+                            redirectUrl: foreignServer.BaseUrl + "package.nupkg");
+                        sourceServer.Start(sourcePort);
+                        try
+                        {
+                            var packageSource = new PackageSource(sourceServer.BaseUrl + "start", "source")
+                            {
+                                Credentials = new PackageSourceCredential("source", "user", "password", isPasswordClearText: true, validAuthenticationTypesText: "basic")
+                            };
+                            using var clientHandler = new HttpClientHandler
+                            {
+                                UseProxy = false,
+                                PreAuthenticate = true
+                            };
+                            using var handler = new HttpSourceAuthenticationHandler(packageSource, clientHandler, credentialService: null);
+                            using var client = new HttpClient(handler);
+
+                            // Act
+                            using var response = await client.GetAsync(packageSource.SourceUri, cancellationToken);
+
+                            // Assert
+                            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+                            var expectedAuthorization = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("user:password"));
+                            Assert.Contains(sourceServer.Requests, request => request.Headers["Authorization"] == expectedAuthorization);
+                            Assert.NotEmpty(foreignServer.Requests);
+                            Assert.All(foreignServer.Requests, request => Assert.Null(request.Headers["Authorization"]));
+                        }
+                        finally
+                        {
+                            sourceServer.Stop();
+                        }
+
+                        return (object?)null;
+                    }, cancellationToken);
+                }
+                finally
+                {
+                    foreignServer.Stop();
+                }
+            }, CancellationToken.None);
         }
 
         [Fact(Skip = "https://github.com/NuGet/Home/issues/12962")]
@@ -246,10 +303,12 @@ namespace NuGet.Protocol.FuncTest
             private HttpListener? _httpListener;
             private List<HttpListenerRequest> _requests = new();
             private ITestOutputHelper _output;
+            private readonly string? _redirectUrl;
 
-            public RequestCollectingServer(ITestOutputHelper output)
+            public RequestCollectingServer(ITestOutputHelper output, string? redirectUrl = null)
             {
                 _output = output;
+                _redirectUrl = redirectUrl;
             }
 
             public string BaseUrl
@@ -308,6 +367,11 @@ namespace NuGet.Protocol.FuncTest
                         {
                             context.Response.StatusCode = 401;
                             context.Response.AddHeader("WWW-Authenticate", "Basic");
+                        }
+                        else if (_redirectUrl != null && context.Request.Url!.AbsolutePath == "/start")
+                        {
+                            context.Response.StatusCode = (int)HttpStatusCode.SeeOther;
+                            context.Response.RedirectLocation = _redirectUrl;
                         }
                         else
                         {
