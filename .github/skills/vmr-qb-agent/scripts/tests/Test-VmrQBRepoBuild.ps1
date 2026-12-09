@@ -21,21 +21,21 @@ function Log([string[]] $Lines) { $script:logCount++; $path = Join-Path $scratch
 # One AzDO log line: the UTC prefix, the agent's bracketed clock and the text.
 function L([string] $Utc, [string] $Text) { "2026-10-05T${Utc}0000Z   [$Utc] $Text" }
 function Judge([string] $Path, [hashtable] $Arguments = @{}) { Get-VmrQBTimeoutAttribution -State (Get-VmrQBRepoBuildState -Path $Path) @Arguments }
-# A leg of the given length: runtime and emsdk start and never finish.
+# A leg of the given length: runtime and sdk start and never finish.
 function New-Leg([int] $Minutes) {
     $end = [datetime]::new(2026, 10, 5, 10, 0, 0, [DateTimeKind]::Utc).AddMinutes($Minutes)
-    Log @((L '10:00:00.0' 'Building runtime'), (L '10:00:01.0' 'Building emsdk'), "$($end.ToString('yyyy-MM-ddTHH:mm:ss.fffffff'))Z ##[section]Finishing: Linux_x64")
+    Log @((L '10:00:00.0' 'Building runtime'), (L '10:00:01.0' 'Building sdk'), "$($end.ToString('yyyy-MM-ddTHH:mm:ss.fffffff'))Z ##[section]Finishing: Linux_x64")
 }
 
 try {
     Check 'A leg cut off mid-build names the repos that were running, not the one that only logged an error' {
-        # aspnetcore fails and stops; runtime and emsdk are still building when the log ends 150 minutes in.
+        # aspnetcore fails and stops; runtime and sdk are still building when the log ends 150 minutes in.
         $leg = Log @((L '10:00:00.0' 'Building arcade'), (L '10:01:00.0' 'Building arcade...done'), (L '10:01:01.0' 'Building aspnetcore'),
-            (L '10:01:02.0' 'Building runtime'), (L '10:01:03.0' 'Building emsdk'),
+            (L '10:01:02.0' 'Building runtime'), (L '10:01:03.0' 'Building sdk'),
             '2026-10-05T10:20:00.0000000Z D:\a\_work\1\s\src\aspnetcore\eng\build.cmd(12,3): error MSB3073: command exited with code 1',
             "2026-10-05T10:30:00.0000000Z 'aspnetcore' failed during build.", '2026-10-05T12:30:00.0000000Z ##[section]Finishing: Linux_x64')
         $result = Judge $leg @{ JobTimedOut = $true }
-        Assert (($result.repoAtTimeout -join ',') -eq 'runtime,emsdk') "suspects=$($result.repoAtTimeout -join ',')"
+        Assert (($result.repoAtTimeout -join ',') -eq 'runtime,sdk') "suspects=$($result.repoAtTimeout -join ',')"
         Assert ($result.repoAtTimeout -notcontains 'aspnetcore') 'aspnetcore must never be named for a timeout it did not cause'
         Assert ($result.errorOnlyRepos -contains 'aspnetcore') 'the error-only repo must be reported separately'
         Assert ($result.statement -match 'do not attribute the timeout to them') 'the statement must warn against attributing to error-only repos'
@@ -70,7 +70,7 @@ try {
     Check 'Job evidence confirms a timeout; an assumed limit and log duration do not' {
         $short = Get-VmrQBRepoBuildState -Path (New-Leg 58)
         $at60 = Get-VmrQBTimeoutAttribution -State $short -TimeLimitMinutes 60 -JobTimedOut
-        Assert ($at60.timedOut -and ($at60.repoAtTimeout -join ',') -eq 'runtime,emsdk' -and -not $at60.limitAssumed -and $at60.timeLimitMinutes -eq 60) "60-minute limit: $($at60 | ConvertTo-Json -Compress)"
+        Assert ($at60.timedOut -and ($at60.repoAtTimeout -join ',') -eq 'runtime,sdk' -and -not $at60.limitAssumed -and $at60.timeLimitMinutes -eq 60) "60-minute limit: $($at60 | ConvertTo-Json -Compress)"
         foreach ($limit in 150, 240) {
             $other = Get-VmrQBTimeoutAttribution -State $short -TimeLimitMinutes $limit
             Assert (-not $other.timedOut -and $other.uncertain) 'A configured limit alone does not prove a job timeout.'
@@ -80,7 +80,7 @@ try {
         Assert ($assumed.statement -match 'uncertain' -and $assumed.statement -notmatch 'ended by failure or cancellation') "an assumed limit must not turn into a different cause: $($assumed.statement)"
         $long = Get-VmrQBRepoBuildState -Path (New-Leg 149)
         $stated = Get-VmrQBTimeoutAttribution -State $long -TimeLimitMinutes 150 -JobTimedOut
-        Assert ($stated.timedOut -and -not $stated.uncertain -and ($stated.repoAtTimeout -join ',') -eq 'runtime,emsdk') 'a 149-minute log is a timeout at a stated 150 and is never uncertain'
+        Assert ($stated.timedOut -and -not $stated.uncertain -and ($stated.repoAtTimeout -join ',') -eq 'runtime,sdk') 'a 149-minute log is a timeout at a stated 150 and is never uncertain'
         $assumedLong = Get-VmrQBTimeoutAttribution -State $long -LimitIsAssumed
         Assert (-not $assumedLong.timedOut -and $assumedLong.uncertain -and $assumedLong.repoAtTimeout.Count -eq 0) 'a long log alone must not establish a timeout'
     }
@@ -97,7 +97,7 @@ try {
         Assert ((Get-QBJobTimeLimitMinutes -JobId 'job-unknown' -Task $tasks -Log $fromLog) -eq 90) 'the log''s own diagnostic is the fallback'
         $leg = New-Leg 40
         $known = Get-QBRepoBuildPacket -Path $leg -TimeLimitMinutes 60
-        Assert ($known.timedOut -eq $true -and $known.timeLimitMinutes -eq 60 -and $known.limitSource -match 'job''s own limit' -and ($known.repoAtTimeout -join ',') -eq 'runtime,emsdk') "a confirmed 60-minute job timeout also applies to its 40-minute task log: $($known | ConvertTo-Json -Compress)"
+        Assert ($known.timedOut -eq $true -and $known.timeLimitMinutes -eq 60 -and $known.limitSource -match 'job''s own limit' -and ($known.repoAtTimeout -join ',') -eq 'runtime,sdk') "a confirmed 60-minute job timeout also applies to its 40-minute task log: $($known | ConvertTo-Json -Compress)"
         $unknown = Get-QBRepoBuildPacket -Path $leg -TimeLimitMinutes $null
         Assert ($unknown.timedOut -eq $false -and $unknown.uncertain -eq $true -and $unknown.limitSource -match 'assumed' -and $unknown.statement -match 'uncertain') "an unknown limit is uncertain, not a failure: $($unknown | ConvertTo-Json -Compress)"
     }

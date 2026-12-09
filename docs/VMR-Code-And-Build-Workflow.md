@@ -51,7 +51,6 @@ flowchart TD
         vmrEFCore-->vmrVMR
         vmrASPNetCore-->vmrVMR
         vmrTemplating-->vmrVMR
-        vmrEmsdk-->vmrVMR
         vmrSDK-->vmrVMR
         vmrInstaller-->vmrVMR
         vmrRoslyn-->vmrVMR
@@ -59,7 +58,6 @@ flowchart TD
         vmrNuGet-->vmrVMR
         vmrFSharp-->vmrVMR
 
-        vmrEmsdk[emsdk]
         vmrRuntime[runtime]
         vmrWinforms[winforms]
         vmrWPF[wpf]
@@ -74,7 +72,6 @@ flowchart TD
         vmrNuGet[nuget]
         vmrFSharp[fsharp]
 
-        vmrVMR-->vmrEmsdk
         vmrVMR-->vmrRuntime
         vmrVMR-->vmrWinforms
         vmrVMR-->vmrWPF
