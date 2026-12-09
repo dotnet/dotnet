@@ -33,20 +33,18 @@
   -->
   <ItemGroup Condition="$(_subset.Contains('+libs.native+')) and '$(TargetsWindows)' != 'true'">
     <ProjectReference Include="$(SharedNativeRoot)libs\build-native.proj"
-                      AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)"
                       GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework" />
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+libs.sfx+'))">
     <ProjectReference Include="$(LibrariesProjectRoot)sfx.proj"
-                      AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)"
                       Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or
                                  '$(BuildTargetFramework)' == '' or
                                  '$(BuildAllConfigurations)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+libs.oob+'))">
-    <ProjectReference Include="$(LibrariesProjectRoot)oob.proj" AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)" />
+    <ProjectReference Include="$(LibrariesProjectRoot)oob.proj" />
   </ItemGroup>
 
 </Project>

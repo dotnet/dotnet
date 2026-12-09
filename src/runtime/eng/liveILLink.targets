@@ -20,7 +20,7 @@
     <!-- Global properties that subsets pass to their projects but that don't affect the ILLink build. Removing them makes
          every referencing project share a single ILLink project instance instead of building (and writing the same
          outputs from) one instance per distinct set of global properties. -->
-    <_ILLinkGlobalPropertiesToRemove>RuntimeIdentifier;RuntimeFlavor;NativeLib</_ILLinkGlobalPropertiesToRemove>
+    <_ILLinkGlobalPropertiesToRemove>RuntimeIdentifier;NativeLib</_ILLinkGlobalPropertiesToRemove>
   </PropertyGroup>
 
   <Import Project="$(_ILLinkTasksSourceDir)build\Microsoft.NET.ILLink.Tasks.props" Condition="'$(_RequiresLiveILLink)' == 'true'" />

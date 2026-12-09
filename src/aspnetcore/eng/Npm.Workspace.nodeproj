@@ -176,8 +176,9 @@
       EnvironmentVariables="$(_NpmAdditionalEnvironmentVariables)"
       YieldDuringToolExecution="true" />
 
+    <!-- Build independent workspaces concurrently instead of using 'npm run build', which builds them one at a time. -->
     <Exec
-      Command="npm run build"
+      Command="node $(MSBuildThisFileDirectory)scripts/npm/build-workspaces.mjs"
       WorkingDirectory="$(MSBuildThisFileDirectory).."
       ConsoleToMsBuild="true"
       YieldDuringToolExecution="true"

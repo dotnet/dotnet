@@ -44,11 +44,10 @@
 
   <!--
     The libraries (libs lane) and crossgen-corelib.proj reference CoreLib, so it builds as soon as either lane needs it.
-    Listed after runtime.proj so that it doesn't delay the native runtime build. RuntimeFlavor is removed to match the
-    libraries' CoreLib reference (src/libraries/Directory.Build.targets), so that both resolve to the same project instance.
+    Listed after runtime.proj so that it doesn't delay the native runtime build.
   -->
   <ItemGroup Condition="$(_subset.Contains('+clr.corelib+'))">
-    <ProjectReference Include="$(CoreClrProjectRoot)System.Private.CoreLib\System.Private.CoreLib.csproj" GlobalPropertiesToRemove="RuntimeFlavor" Category="clr" />
+    <ProjectReference Include="$(CoreClrProjectRoot)System.Private.CoreLib\System.Private.CoreLib.csproj" Category="clr" />
   </ItemGroup>
 
   <!-- The cross components build is defined in eng/Subsets.props as other projects reference the same project instance. -->
@@ -231,22 +230,17 @@
                       Category="tools"
                       Test="true" />
     <ProjectReference Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm.csproj" Category="tools" />
-    <ProjectReference Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj"
-                      Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'"
-                      Category="tools" />
     <ProjectReference Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILAsm\Microsoft.NETCore.ILAsm.Package.csproj"
                       Category="tools" />
   </ItemGroup>
 
-  <ItemGroup Condition="$(_subset.Contains('+clr.packages+')) and !$(_subset.Contains('+tools.ilasm+')) and ('$(RuntimeFlavor)' != 'CoreCLR' or '$(SdkToolsSupported)' != 'true')">
-    <ProjectReference Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm.csproj"
-                      Condition="'$(SdkToolsSupported)' == 'true'"
-                      Category="clr" />
+  <ItemGroup Condition="$(_subset.Contains('+clr.packages+')) and !$(_subset.Contains('+tools.ilasm+')) and '$(SdkToolsSupported)' != 'true'">
     <ProjectReference Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILAsm\Microsoft.NETCore.ILAsm.Package.csproj"
                       Category="clr" />
-    <ProjectReference Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj"
-                      Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'"
-                      Category="clr" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'">
+    <ProjectReference Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj" Category="tools" />
   </ItemGroup>
 
   <!-- Not part of clr.tools or clr.packages: Microsoft.NETCore.ILDAsm still ships the native ildasm until the managed one reaches parity. -->
@@ -281,7 +275,6 @@
   -->
   <ItemGroup Condition="$(_subset.Contains('+libs.native+')) and '$(TargetsWindows)' == 'true'">
     <ProjectReference Include="$(SharedNativeRoot)libs\build-native.proj"
-                      AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)"
                       GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       Category="libs" />
   </ItemGroup>

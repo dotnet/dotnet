@@ -3,19 +3,17 @@
     <ProjectReference Include="$(CoreLibProject)"
                       Condition="'$(UseRuntimeCoreLibProjectReference)' != 'false'"
                       AdditionalProperties="BuildAllProjects=true"
-                      GlobalPropertiesToRemove="RuntimeFlavor;RuntimeIdentifier;TargetFramework"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       OutputItemType="_RuntimeCoreLibFile"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(CoreLibConfiguration)"
                       SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="$(SharedNativeRoot)libs\build-native.proj"
-                      AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)"
                       GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(LibrariesConfiguration)"
                       SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="$(LibrariesProjectRoot)sfx-src.proj"
-                      AdditionalProperties="RuntimeFlavor=$(RuntimeFlavor)"
                       GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       OutputItemType="_NetCoreAppLibrarySourceAssembly"
                       ReferenceOutputAssembly="false"
@@ -38,7 +36,7 @@
   <Import Project="$(RepoRoot)src\mono\browser\build\WasmProducersSource.targets" />
 
   <Target Name="_ConfigureBrowserWasmProducersSource"
-          Condition="'$(TargetOS)' == 'browser' and '$(RuntimeFlavor)' == 'CoreCLR' and $([MSBuild]::VersionGreaterThanOrEquals('$(NetCoreAppCurrentVersion)', '12.0'))">
+          Condition="'$(TargetOS)' == 'browser'">
     <PropertyGroup>
       <_BrowserWasmProducersSource>$(IntermediateOutputPath)dotnet-producers.s</_BrowserWasmProducersSource>
       <_WasmProducersSourcePath>$(_BrowserWasmProducersSource)</_WasmProducersSourcePath>
@@ -50,7 +48,7 @@
   <Target Name="GenerateBrowserWasmProducersSource"
           BeforeTargets="AddRuntimeFilesToPackage"
           DependsOnTargets="_ConfigureBrowserWasmProducersSource;_WriteWasmProducersSource"
-          Condition="'$(TargetOS)' == 'browser' and '$(RuntimeFlavor)' == 'CoreCLR' and $([MSBuild]::VersionGreaterThanOrEquals('$(NetCoreAppCurrentVersion)', '12.0'))">
+          Condition="'$(TargetOS)' == 'browser'">
     <ItemGroup>
       <RuntimeFiles Include="$(_BrowserWasmProducersSource)" IsNative="true" />
       <FileWrites Include="$(_BrowserWasmProducersSource)" />
@@ -156,7 +154,7 @@
                       ReferenceOutputAssembly="false"
                       SkipGetTargetFrameworkProperties="true"
                       SetConfiguration="Configuration=$(TasksConfiguration)"
-                      GlobalPropertiesToRemove="RuntimeFlavor;RuntimeIdentifier;TargetFramework" />
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework" />
   </ItemGroup>
 
   <Import Project="$(RepoTasksDir)Crossgen2Tasks\ShimFilesSimulatingLogicInSdkRepo\Microsoft.NET.CrossGen.props" Condition="'$(_UseInTreeCrossgen2Tasks)' == 'true'" />
