@@ -1,6 +1,6 @@
 <!--
-  The libs lane: System.Private.CoreLib, ILLink and the libraries. Builds concurrently with the clr lane (src/coreclr/clr.proj).
-  Projects build in declaration order. Dependencies on projects outside of this lane must be expressed with ProjectReferences.
+  The libs lane: the libraries. Builds concurrently with the clr lane (src/coreclr/clr.proj).
+  Projects build in declaration order. Dependencies on projects outside of this lane, e.g. CoreLib and ILLink, are expressed with ProjectReferences.
   The subset properties ($(_subset), ...) are defined in eng/Subsets.props.
 -->
 <Project Sdk="Microsoft.Build.Traversal">
@@ -23,26 +23,6 @@
   -->
   <ItemGroup Condition="$(_subset.Contains('+clean.wasmtools+'))">
     <ProjectReference Include="$(RepositoryEngineeringDir)wasm\PruneWasmToolCache.proj" Category="provision" />
-  </ItemGroup>
-
-  <!--
-    CoreLib, BuildCache and ILLink are consumed by both lanes through ProjectReferences. Building them first in this lane
-    balances the two lanes.
-  -->
-  <ItemGroup Condition="$(_subset.Contains('+clr.corelib+'))">
-    <ProjectReference Include="$(CoreClrProjectRoot)System.Private.CoreLib\System.Private.CoreLib.csproj" Category="clr" />
-  </ItemGroup>
-
-  <ItemGroup Condition="$(_subset.Contains('+tools.buildcache+')) or $(_subset.Contains('+tools.illink+'))">
-    <ProjectReference Include="$(ToolsProjectRoot)BuildCache\src\BuildCache.csproj" Category="tools" />
-  </ItemGroup>
-
-  <ItemGroup Condition="$(_subset.Contains('+tools.illink+'))">
-    <ProjectReference Include="$(ToolsProjectRoot)illink\src\linker\Mono.Linker.csproj" Category="tools" />
-    <ProjectReference Include="$(ToolsProjectRoot)illink\src\ILLink.Tasks\ILLink.Tasks.csproj" Category="tools" />
-    <ProjectReference Include="$(ToolsProjectRoot)illink\src\ILLink.RoslynAnalyzer\ILLink.RoslynAnalyzer.csproj" Category="tools" />
-    <ProjectReference Include="$(ToolsProjectRoot)illink\src\linker\ref\Mono.Linker.csproj" Category="tools" />
-    <ProjectReference Include="$(ToolsProjectRoot)illink\src\ILLink.CodeFix\ILLink.CodeFixProvider.csproj" Category="tools" />
   </ItemGroup>
 
   <!--
@@ -72,9 +52,7 @@
   <!-- Set default configurations. -->
   <ItemGroup>
     <ProjectReference Update="@(ProjectReference)">
-      <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'clr'">%(AdditionalProperties);Configuration=$(CoreCLRConfiguration);$(SubsetConfigurationProperties)</AdditionalProperties>
       <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'libs'">%(AdditionalProperties);Configuration=$(LibrariesConfiguration);$(SubsetConfigurationProperties)</AdditionalProperties>
-      <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'tools'">%(AdditionalProperties);Configuration=$(ToolsConfiguration);$(SubsetConfigurationProperties)</AdditionalProperties>
       <AdditionalProperties Condition="'%(ProjectReference.Category)' == 'provision'">%(AdditionalProperties);$(SubsetConfigurationProperties)</AdditionalProperties>
     </ProjectReference>
   </ItemGroup>

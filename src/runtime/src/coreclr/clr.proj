@@ -41,6 +41,15 @@
       Category="clr" />
   </ItemGroup>
 
+  <!--
+    The libraries (libs lane) and crossgen-corelib.proj reference CoreLib, so it builds as soon as either lane needs it.
+    Listed after runtime.proj so that it doesn't delay the native runtime build. RuntimeFlavor is removed to match the
+    libraries' CoreLib reference (src/libraries/Directory.Build.targets), so that both resolve to the same project instance.
+  -->
+  <ItemGroup Condition="$(_subset.Contains('+clr.corelib+'))">
+    <ProjectReference Include="$(CoreClrProjectRoot)System.Private.CoreLib\System.Private.CoreLib.csproj" GlobalPropertiesToRemove="RuntimeFlavor" Category="clr" />
+  </ItemGroup>
+
   <!-- The cross components build is defined in eng/Subsets.props as other projects reference the same project instance. -->
   <ItemGroup>
     <ProjectReference Include="@(ClrCrossComponentsProjectToBuild)" />
@@ -176,6 +185,19 @@
 
   <ItemGroup Condition="$(_subset.Contains('+tools.cdacstresstests+'))">
     <ProjectReference Include="$(SharedNativeRoot)managed\cdac\tests\StressTests\Microsoft.Diagnostics.DataContractReader.StressTests.csproj" Test="true" Category="tools"/>
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+tools.buildcache+')) or $(_subset.Contains('+tools.illink+'))">
+    <ProjectReference Include="$(ToolsProjectRoot)BuildCache\src\BuildCache.csproj" Category="tools" />
+  </ItemGroup>
+
+  <!-- The libraries (libs lane) and the clr tools reference ILLink through eng/liveILLink.targets, so it builds as soon as either lane needs it. -->
+  <ItemGroup Condition="$(_subset.Contains('+tools.illink+'))">
+    <ProjectReference Include="$(ToolsProjectRoot)illink\src\linker\Mono.Linker.csproj" Category="tools" />
+    <ProjectReference Include="$(ToolsProjectRoot)illink\src\ILLink.Tasks\ILLink.Tasks.csproj" Category="tools" />
+    <ProjectReference Include="$(ToolsProjectRoot)illink\src\ILLink.RoslynAnalyzer\ILLink.RoslynAnalyzer.csproj" Category="tools" />
+    <ProjectReference Include="$(ToolsProjectRoot)illink\src\linker\ref\Mono.Linker.csproj" Category="tools" />
+    <ProjectReference Include="$(ToolsProjectRoot)illink\src\ILLink.CodeFix\ILLink.CodeFixProvider.csproj" Category="tools" />
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+tools.buildcachetests+')) or $(_subset.Contains('+tools.illinktests+'))">
