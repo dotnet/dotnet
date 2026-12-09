@@ -2,9 +2,9 @@
 <Dependencies>
   <Source Uri="https://github.com/dotnet/dotnet" Mapping="templating" Sha="3f21ab6644bf3476ff7013c82e75a380002869b8" BarId="342878" />
   <ProductDependencies>
-    <Dependency Name="System.CommandLine" Version="2.0.15">
+    <Dependency Name="System.CommandLine" Version="2.0.16">
       <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
-      <Sha>8e0f8ed2312954727f8919d7d1c2f78b483b4ee7</Sha>
+      <Sha>70751fcf866e05a69b085a8d9e233b5da81aef80</Sha>
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
