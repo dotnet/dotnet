@@ -19,7 +19,7 @@
     <ILLinkAnalyzersPropsPath>$(ToolsProjectRoot)illink\src\ILLink.RoslynAnalyzer\build\Microsoft.NET.ILLink.Analyzers.props</ILLinkAnalyzersPropsPath>
     <!-- Global properties that subsets pass to their projects but that don't affect the ILLink build. Removing them makes
          every referencing project share a single ILLink project instance instead of building (and writing the same
-         outputs from) one instance per distinct set of global properties. -->
+         outputs from) one instance per distinct set of global properties. Keep in sync with Subsets.props. -->
     <_ILLinkGlobalPropertiesToRemove>RuntimeIdentifier;RuntimeFlavor;NativeLib</_ILLinkGlobalPropertiesToRemove>
   </PropertyGroup>
 
