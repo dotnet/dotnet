@@ -6,9 +6,9 @@ This file should be imported by eng/Versions.props
 <Project>
   <PropertyGroup>
     <!-- dotnet-dotnet dependencies -->
-    <MicrosoftDotNetArcadeSdkPackageVersion>12.0.0-beta.26608.101</MicrosoftDotNetArcadeSdkPackageVersion>
-    <MicrosoftDotNetBuildManifestPackageVersion>12.0.0-beta.26608.101</MicrosoftDotNetBuildManifestPackageVersion>
-    <MicrosoftDotNetSignCheckTaskPackageVersion>12.0.0-beta.26608.101</MicrosoftDotNetSignCheckTaskPackageVersion>
+    <MicrosoftDotNetArcadeSdkPackageVersion>12.0.0-beta.26609.104</MicrosoftDotNetArcadeSdkPackageVersion>
+    <MicrosoftDotNetBuildManifestPackageVersion>12.0.0-beta.26609.104</MicrosoftDotNetBuildManifestPackageVersion>
+    <MicrosoftDotNetSignCheckTaskPackageVersion>12.0.0-beta.26609.104</MicrosoftDotNetSignCheckTaskPackageVersion>
     <!-- dotnet-emsdk dependencies -->
     <MicrosoftNETRuntimeEmscriptenInternalPackageVersion>12.0.0-alpha.1.26606.1</MicrosoftNETRuntimeEmscriptenInternalPackageVersion>
   </PropertyGroup>
