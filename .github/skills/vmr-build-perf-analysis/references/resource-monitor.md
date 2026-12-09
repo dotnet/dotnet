@@ -148,7 +148,7 @@ Low-priority repos (`RepoBuildLowPriority=true` in `repo-projects/<repo>.proj`) 
 
 ### Compiler servers
 
-- One server per distinct compiler directory **text**, because the pipe name hashes it. If two servers run at once, look at their `path`/`command_line`: e.g. `Roslyn\binfx\..\bincore` vs `Roslyn\bincore` came from different SDK bootstraps, and both were fixed later.
+- One server per distinct compiler directory **text**, because the pipe name hashes it. Concurrent servers can result from equivalent but differently written paths (e.g. `Roslyn\binfx\..\bincore` vs `Roslyn\bincore`) or from build stages using different bootstrap/toolset compiler revisions; their presence alone doesn't establish a problem. Compare `path`/`command_line` and the active stages/revisions to determine whether they are expected.
 - WPF uses its own toolset-package compiler (`BuildWithNetFrameworkHostedCompiler=true` in `src/wpf/Directory.Build.props`).
 - If the same `path` appears with non-overlapping `first_seen_s`/`last_seen_s`, the server was restarted after its idle timeout (~10 min). It is not a duplicate.
 - The dashboard splits server CPU across concurrently active repos in proportion to their CPU. That split is exact only while one repo builds alone (`soloPct`). Never charge the whole `_compiler-server` group to a single repo.

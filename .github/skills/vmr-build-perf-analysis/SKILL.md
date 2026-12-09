@@ -35,10 +35,10 @@ All CI files come from the job's `<jobName>_BuildLogs_Attempt<N>` artifact in `d
 
 - **Timestamps.** Binlog timestamps are the agent's local wall clock, and their `DateTimeKind` is unreliable. Never call `ToUniversalTime()`. PowerShell `ConvertFrom-Json` turns `...Z` strings into local time. macOS CI agents are on Pacific time.
 - **Sampling.** Monitor samples are 15 s averages. Memory peaks (2 s) are lower bounds. A missing field means "not measured", not zero. `_build-unattributed` and `_unattributed` are dashboard constructs, not monitor groups.
-- **Compiler server.** `_compiler-server` CPU is shared by every repo and must not be charged to one. Two servers at once usually means different compiler paths.
+- **Compiler server.** `_compiler-server` CPU is shared by every repo and must not be charged to one. Concurrent servers can reflect different path text or bootstrap/toolset revisions; inspect their commands and active build stages before treating them as anomalous.
 - **MSBuild order.** Batches run sequentially in first-appearance order, and `BuildInParallel=true` only parallelizes within one `MSBuild` task call. Runtime subsets default to `BuildInParallel=false`.
 - **Noise.** Agent CPU models differ by 1.35–1.6× on unrelated steps, and queue time is pool saturation, not build cost. Compare like with like. A result inside the p10–p90 band is "no measurable change"; claim a win only when it falls outside the band.
-- **Hidden ordering.** Before parallelizing serial steps, look for duplicate project instances (same project, different global properties), shared generated files and tasks loaded at evaluation time. Express real dependencies as `ProjectReference`s.
+- **Hidden ordering.** Before parallelizing serial steps, check suspected duplicate project instances against their inputs and output paths; different global properties can be intentional for multi-targeting or distinct configurations. Also look for shared generated files and task assemblies needed at first invocation. Express real dependencies as `ProjectReference`s.
 - **Complexity.** Reviewers reject complexity for small gains, so don't re-propose ideas listed as ruled out in the [playbook](references/playbook.md#ruled-out-or-rejected).
 
 ## References
