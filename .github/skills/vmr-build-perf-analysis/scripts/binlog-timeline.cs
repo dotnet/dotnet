@@ -160,7 +160,7 @@ string Overlay(DateTime start, DateTime end)
 
     (double busy, double cores) = monitor.Average(ToUtc(start), ToUtc(end));
     string machine = double.IsNaN(busy) ? "     -" : $" {busy,4:F0}%";
-    string group = double.IsNaN(cores) ? "      -" : $" {cores,5:F1}c";
+    string group = double.IsNaN(cores) ? "      -" : FormattableString.Invariant($" {cores,5:F1}c");
     return opt.Group is null ? machine : machine + group;
 }
 
