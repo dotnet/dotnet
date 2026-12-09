@@ -134,10 +134,12 @@
     </PropertyGroup>
 
     <!-- Use IgnoreStandardErrorWarningFormat because Arcade sets WarnAsError and we want to avoid upgrading compiler warnings to errors in release branches -->
+    <!-- Yield the MSBuild node while the out-of-proc native build runs so that requests pinned to this node (e.g. from concurrently building subsets) aren't blocked. -->
     <Message Text="Executing $(_CoreClrBuildCommand)" Importance="High" />
     <Exec Command="$(_CoreClrBuildCommand)"
           IgnoreStandardErrorWarningFormat="true"
           EnvironmentVariables="$(_CoreClrBuildEnvironmentVariables)"
+          YieldDuringToolExecution="true"
           />
   </Target>
 

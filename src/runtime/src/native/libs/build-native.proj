@@ -61,7 +61,7 @@
 
     <!-- Use IgnoreStandardErrorWarningFormat because Arcade sets WarnAsError and we want to avoid upgrading compiler warnings to error in release branches -->
     <Message Text="$(_BuildNativeBuildCommand)" Importance="High"/>
-    <Exec Command="$(_BuildNativeBuildCommand)" EnvironmentVariables="$(_BuildNativeEnvironmentVariables)" IgnoreStandardErrorWarningFormat="true" />
+    <Exec Command="$(_BuildNativeBuildCommand)" EnvironmentVariables="$(_BuildNativeEnvironmentVariables)" IgnoreStandardErrorWarningFormat="true" YieldDuringToolExecution="true" />
   </Target>
 
   <!-- 
@@ -91,7 +91,7 @@
     <!-- Run script that uses CMake to generate and build the native files. -->
     <!-- Use IgnoreStandardErrorWarningFormat because Arcade sets WarnAsError and we want to avoid upgrading compiler warnings to errors in release branches -->
     <Message Text="$(_BuildNativeBuildCommand)" Importance="High"/>
-    <Exec Command="$(_BuildNativeBuildCommand)" EnvironmentVariables="$(_BuildNativeEnvironmentVariables)" IgnoreStandardErrorWarningFormat="true" />
+    <Exec Command="$(_BuildNativeBuildCommand)" EnvironmentVariables="$(_BuildNativeEnvironmentVariables)" IgnoreStandardErrorWarningFormat="true" YieldDuringToolExecution="true" />
   </Target>
 
   <UsingTask TaskName="AndroidLibBuilderTask" AssemblyFile="$(AndroidAppBuilderTasksAssemblyPath)" TaskFactory="TaskHostFactory" Condition="'$(TargetOS)' == 'android'" />
