@@ -67,10 +67,10 @@
       "commitSha": "0db133d702b01b0d4bf893a0e9a1609acfeefd5c"
     },
     {
-      "barId": 342975,
+      "barId": 344917,
       "path": "vstest",
       "remoteUri": "https://github.com/microsoft/vstest",
-      "commitSha": "e64809899bc08af9699288d0a3410b6d1105dfc1"
+      "commitSha": "af35333abf9f18cb72d664a41d3229e24dc207d0"
     }
   ],
   "submodules": [
