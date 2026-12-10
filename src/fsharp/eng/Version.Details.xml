@@ -70,6 +70,10 @@
       <Uri>https://github.com/dotnet/dotnet</Uri>
       <Sha>295ff616832ba1f8b192f8178c4188a133affe93</Sha>
     </Dependency>
+    <Dependency Name="System.Text.Json" Version="10.0.16">
+      <Uri>https://github.com/dotnet/dotnet</Uri>
+      <Sha>70751fcf866e05a69b085a8d9e233b5da81aef80</Sha>
+    </Dependency>
     <Dependency Name="Microsoft.VisualStudio.LanguageServices.ExternalAccess" Version="5.15.0-1.26570.9">
       <Uri>https://github.com/dotnet/roslyn</Uri>
       <Sha>da9878a16b492563fdcefc4259f2692fc07ddb24</Sha>
