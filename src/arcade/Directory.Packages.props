@@ -63,7 +63,7 @@
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="$(SystemSecurityCryptographyPkcsVersion)" />
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="$(SystemSecurityCryptographyXmlVersion)" />
     <!-- Pin the transitive dependency (via Azure.Core for .NETFramework) to a version without known vulnerabilities. -->
-    <PackageVersion Include="System.Text.Json" Version="$(SystemTextJsonVersion)" Condition="'$(DotNetBuildSourceOnly)' != 'true'" />
+    <PackageVersion Include="System.Text.Json" Version="$(SystemTextJsonVersion)" />
     <!-- sdk -->
     <PackageVersion Include="Microsoft.NET.Sdk.WorkloadManifestReader" Version="$(MicrosoftNetSdkWorkloadManifestReaderVersion)" />
   </ItemGroup>
