@@ -139,6 +139,38 @@
       "tool": "binskim",
       "ruleId": "BA2007",
       "createdDate": "2026-08-12 03:04:30Z"
+    },
+    "ccb82df8d98ba7f3ae1c33d76b629a755a141f7cfeff77d9a0aad05d75c51f27": {
+      "signature": "ccb82df8d98ba7f3ae1c33d76b629a755a141f7cfeff77d9a0aad05d75c51f27",
+      "alternativeSignatures": [
+        "614fce2eb03de02c90efb58ac0e699b1944678eb3734e81fd81024c0bf85cd84",
+        "5797eeb766e870472779e2047ce664a251e53cdecd6398438f545f0621a581a7",
+        "a999860e8e6b76870de855225ead31286b3c57dc4d2ac86be7493628471be475"
+      ],
+      "target": "shared/Microsoft.WindowsDesktop.App/11.0.2/DirectWriteForwarder.dll",
+      "uriBaseId": "file:///C:/a/_work/_temp/1espt_iba/a_archives_0/artifacts/assets/Release/Sdk/11.0.102-servicing.26608.115/dotnet-sdk-pgo-11_0_102-win-x64_tar_gz/",
+      "memberOf": [
+        "default"
+      ],
+      "tool": "binskim",
+      "ruleId": "BA2007",
+      "createdDate": "2026-12-09 09:55:02Z"
+    },
+    "ca1f5d7642dfc1187390802f535c2dbe5e03a8625343d7abefbf559ae11b601c": {
+      "signature": "ca1f5d7642dfc1187390802f535c2dbe5e03a8625343d7abefbf559ae11b601c",
+      "alternativeSignatures": [
+        "59fe97885496cb8902c25e39d0445c6870fb66b1fd32b76d5ca291a9f2b903b1",
+        "0d77b1e83e43145d2e2c0eeb1ad16c5efcf68b6c70d6fef0ad09a4b6985769b0",
+        "0073e14db25d8f1b47e2ae8535d66e1041356bb8196af0ca9f306c1dab2fb8fd"
+      ],
+      "target": "shared/Microsoft.WindowsDesktop.App/11.0.2/System.Printing.dll",
+      "uriBaseId": "file:///C:/a/_work/_temp/1espt_iba/a_archives_0/artifacts/assets/Release/Sdk/11.0.102-servicing.26608.115/dotnet-sdk-pgo-11_0_102-win-x64_tar_gz/",
+      "memberOf": [
+        "default"
+      ],
+      "tool": "binskim",
+      "ruleId": "BA2007",
+      "createdDate": "2026-12-09 09:55:02Z"
     }
   }
 }
