@@ -21,8 +21,8 @@
     <MakeDir Directories="$(MsftPath)" Condition="!Exists('$(MsftPath)')" />
     <MakeDir Directories="$(SbPath)" Condition="!Exists('$(SbPath)')" />
 
-    <Exec Command="tar -xzf $(MsftSdkTarballPath) -C $(MsftPath)" />
-    <Exec Command="tar -xzf $(SdkTarballPath) -C $(SbPath)" />
+    <Untar SourceFiles="$(MsftSdkTarballPath)" DestinationFolder="$(MsftPath)" />
+    <Untar SourceFiles="$(SdkTarballPath)" DestinationFolder="$(SbPath)" />
 
     <ItemGroup>
       <MsftDlls Include="$(MsftPath)\**\*.dll" />
