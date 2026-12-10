@@ -14,9 +14,9 @@
       <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
       <Sha>d203efbcc95e6e682202de9bfe890a1bfd20a3f9</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.NET.Sdk" Version="11.0.100-rtm.26529.118">
+    <Dependency Name="Microsoft.NET.Sdk" Version="11.0.101-servicing.26569.104">
       <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
-      <Sha>297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f</Sha>
+      <Sha>d203efbcc95e6e682202de9bfe890a1bfd20a3f9</Sha>
     </Dependency>
     <Dependency Name="Microsoft.NETCore.App.Ref" Version="11.0.1">
       <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
