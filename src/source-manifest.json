@@ -121,10 +121,10 @@
       "commitSha": "6e0899806191269ee7e8e177b45150f3c3f37e5a"
     },
     {
-      "barId": 344381,
+      "barId": 344760,
       "path": "wpf",
       "remoteUri": "https://github.com/dotnet/wpf",
-      "commitSha": "4d73ae12f0ff8ac03b2a6ad336f0b519f3a6a3c4"
+      "commitSha": "8afe72d4e192ae67a1c8f2a060b2a6ba9643ae2c"
     },
     {
       "barId": 340286,
