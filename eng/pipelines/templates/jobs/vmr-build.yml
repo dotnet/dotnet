@@ -293,6 +293,12 @@ jobs:
   - name: failedJobArtifactName
     value: $(successfulJobArtifactName)_Attempt$(System.JobAttempt)
 
+  - name: failedSDKOSXJobArtifactName
+    value: $(Agent.JobName)_SDK_OSXDebug_Artifacts_Attempt$(System.JobAttempt)
+
+  - name: failedRuntimeOSXJobArtifactName
+    value: $(Agent.JobName)_Runtime_OSXDebug_Artifacts_Attempt$(System.JobAttempt)
+
   - ${{ if eq(parameters.disableComponentGovernance, true) }}:
     - name: ONEES_ENFORCED_COMPONENTGOVERNANCE_ENABLED
       value: false
@@ -456,6 +462,22 @@ jobs:
       path: $(artifactsPrepublishDir)
       artifact: $(failedJobArtifactName)
       displayName: Publish Artifacts (On Failure)
+      condition: failed()
+      continueOnError: true
+      sbomEnabled: true
+
+    - output: pipelineArtifact
+      path: $(sourcesPath)/src/sdk/artifacts/packages/Release/Shipping
+      artifact: $(failedSDKOSXJobArtifactName)
+      displayName: Publish OSX Artifacts (On Failure)
+      condition: failed()
+      continueOnError: true
+      sbomEnabled: true
+
+    - output: pipelineArtifact
+      path: $(sourcesPath)/src/runtime/artifacts/packages/Release/Shipping
+      artifact: $(failedRuntimeOSXJobArtifactName)
+      displayName: Publish OSX Artifacts (On Failure)
       condition: failed()
       continueOnError: true
       sbomEnabled: true
