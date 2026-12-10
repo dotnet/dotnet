@@ -139,7 +139,7 @@ Linux and macOS have no job objects. There, sampled CPU includes reaped children
 
 ### Priority
 
-Low-priority repos (`RepoBuildLowPriority=true` in `repo-projects/<repo>.proj`) are roslyn, fsharp, msbuild, nuget-client and vstest. They run under `nice -n 19` on Unix and `start /belownormal` on Windows. It is off for source-only builds, so SB jobs show 0% lowered.
+Low-priority repos (`RepoBuildLowPriority=true` in `repo-projects/<repo>.proj`) are roslyn, fsharp, msbuild, nuget-client and vstest. They run through Exec's `ProcessPriority` parameter: `Idle` (nice 19) on Unix and `BelowNormal` on Windows. It is off for source-only builds, so SB jobs show 0% lowered.
 
 - `cpu_s_by_priority` buckets a process's **own** CPU by its priority: Windows base priority, or Unix nice. Lowered means Windows `<8` or nice `>0`.
 - On Linux/macOS, reaped-children CPU has no priority. Bucket coverage is therefore only ~40–65% of `cpu_s` there, versus 100% on Windows. Compute "% lowered" over the **bucket sum**, not over `cpu_s`. The text summary does this ("N% of sampled CPU at lowered priority"), and the dashboard's `loweredPriorityPct` does too.
