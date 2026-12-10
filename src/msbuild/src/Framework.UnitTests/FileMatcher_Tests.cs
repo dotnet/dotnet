@@ -1346,30 +1346,28 @@ namespace Microsoft.Build.UnitTests
         [Fact]
         public void FileEnumerationCacheTakesExcludesIntoAccount()
         {
-            try
+            using (var env = TestEnvironment.Create())
             {
-                using (var env = TestEnvironment.Create())
-                {
-                    env.SetEnvironmentVariable("MsBuildCacheFileEnumerations", "1");
+                // Use a dedicated cache-enabled FileMatcher instead of the process-global FileMatcher.Default.
+                // Passing an explicit cache dictionary enables caching for this instance alone (see FileMatcher
+                // constructor), so the test exercises the cache deterministically without setting the process-wide
+                // MsBuildCacheFileEnumerations env var, which would otherwise pin caching on for FileMatcher.Default
+                // and leak into unrelated tests (e.g. DriveEnumeratingWildcardFailsAndReturns).
+                var fileMatcher = new FileMatcher(FileSystems.Default, new ConcurrentDictionary<string, IReadOnlyList<string>>());
 
-                    var testProject = env.CreateTestProjectWithFiles(string.Empty, new[] { "a.cs", "b.cs", "c.cs" });
+                var testProject = env.CreateTestProjectWithFiles(string.Empty, new[] { "a.cs", "b.cs", "c.cs" });
 
-                    var files = FileMatcher.Default.GetFiles(testProject.TestRoot, "**/*.cs").FileList;
-                    Array.Sort(files);
-                    Assert.Equal(new[] { "a.cs", "b.cs", "c.cs" }, files);
+                var files = fileMatcher.GetFiles(testProject.TestRoot, "**/*.cs").FileList;
+                Array.Sort(files);
+                Assert.Equal(new[] { "a.cs", "b.cs", "c.cs" }, files);
 
-                    files = FileMatcher.Default.GetFiles(testProject.TestRoot, "**/*.cs", new List<string> { "a.cs" }).FileList;
-                    Array.Sort(files);
-                    Assert.Equal(new[] { "b.cs", "c.cs" }, files);
+                files = fileMatcher.GetFiles(testProject.TestRoot, "**/*.cs", new List<string> { "a.cs" }).FileList;
+                Array.Sort(files);
+                Assert.Equal(new[] { "b.cs", "c.cs" }, files);
 
-                    files = FileMatcher.Default.GetFiles(testProject.TestRoot, "**/*.cs", new List<string> { "a.cs", "c.cs" }).FileList;
-                    Array.Sort(files);
-                    Assert.Equal(new[] { "b.cs" }, files);
-                }
-            }
-            finally
-            {
-                FileMatcher.ClearCaches();
+                files = fileMatcher.GetFiles(testProject.TestRoot, "**/*.cs", new List<string> { "a.cs", "c.cs" }).FileList;
+                Array.Sort(files);
+                Assert.Equal(new[] { "b.cs" }, files);
             }
         }
 
@@ -1420,24 +1418,41 @@ namespace Microsoft.Build.UnitTests
                 {
                     // Set env var to fail on drive enumerating wildcard detection
                     Helpers.ResetStateForDriveEnumeratingWildcardTests(env, "1");
+                    env.SetEnvironmentVariable("MsBuildCacheFileEnumerations", null);
 
-                    (string[] fileList, FileMatcher.SearchAction action, string excludeFileSpec, _) = FileMatcher.Default.GetFiles(
-                        string.Empty,
-                        driveEnumeratingWildcard);
+                    FileMatcherImplementation[] implementations = [FileMatcherImplementation.Legacy, FileMatcherImplementation.Optimized];
+                    bool[] cacheModes = [false, true];
+                    foreach (FileMatcherImplementation implementation in implementations)
+                    {
+                        foreach (bool cacheResults in cacheModes)
+                        {
+                            ConcurrentDictionary<string, IReadOnlyList<string>> cache = cacheResults ? new() : null;
+                            FileMatcher fileMatcher = new(FileSystems.Default, cache, implementation);
+                            string projectDirectory = env.CreateFolder().Path;
 
-                    action.ShouldBe(FileMatcher.SearchAction.FailOnDriveEnumeratingWildcard);
-                    fileList.ShouldBeEmpty();
-                    excludeFileSpec.ShouldBe(string.Empty);
+                            (string[] fileList, FileMatcher.SearchAction action, string excludeFileSpec, _) = fileMatcher.GetFiles(
+                                projectDirectory,
+                                driveEnumeratingWildcard);
 
-                    // Handle failing with drive enumerating exclude
-                    (fileList, action, excludeFileSpec, _) = FileMatcher.Default.GetFiles(
-                        string.Empty,
-                        @"/*/*.cs",
-                        new List<string> { driveEnumeratingWildcard });
+                            action.ShouldBe(FileMatcher.SearchAction.FailOnDriveEnumeratingWildcard);
+                            fileList.ShouldBeEmpty();
+                            excludeFileSpec.ShouldBe(string.Empty);
+                            if (cacheResults)
+                            {
+                                cache.ShouldNotBeEmpty();
+                            }
 
-                    action.ShouldBe(FileMatcher.SearchAction.FailOnDriveEnumeratingWildcard);
-                    fileList.ShouldBeEmpty();
-                    excludeFileSpec.ShouldBe(driveEnumeratingWildcard);
+                            // Handle failing with drive enumerating exclude
+                            (fileList, action, excludeFileSpec, _) = fileMatcher.GetFiles(
+                                projectDirectory,
+                                @"/*/*.cs",
+                                new List<string> { driveEnumeratingWildcard });
+
+                            action.ShouldBe(FileMatcher.SearchAction.FailOnDriveEnumeratingWildcard);
+                            fileList.ShouldBeEmpty();
+                            excludeFileSpec.ShouldBe(driveEnumeratingWildcard);
+                        }
+                    }
                 }
                 finally
                 {

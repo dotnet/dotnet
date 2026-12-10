@@ -1,10 +1,11 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -319,7 +320,7 @@ namespace Microsoft.Build.Execution
 
             if (String.IsNullOrEmpty(taskFactory) || taskFactory.Equals(RegisteredTaskRecord.AssemblyTaskFactory, StringComparison.OrdinalIgnoreCase) || taskFactory.Equals(RegisteredTaskRecord.TaskHostFactory, StringComparison.OrdinalIgnoreCase))
             {
-                ProjectXmlUtilities.VerifyThrowProjectNoChildElements(projectUsingTaskXml.XmlElement);
+                ProjectXmlUtilities.VerifyThrowProjectNoChildElements(projectUsingTaskXml.XmlElement, projectUsingTaskXml.ContainingProject.ProjectRootElementCache.ParserIgnoreConfiguration);
             }
 
             if (projectUsingTaskXml.AssemblyFile.Length > 0)
@@ -630,16 +631,6 @@ namespace Microsoft.Build.Execution
             }
 
             return taskRecord;
-        }
-
-        /// <summary>
-        /// Is the class being loaded a task factory class
-        /// </summary>
-        private static bool IsTaskFactoryClass(Type type, object unused)
-        {
-            return type.IsClass &&
-                !type.IsAbstract &&
-                typeof(Microsoft.Build.Framework.ITaskFactory).IsAssignableFrom(type);
         }
 
         /// <summary>
@@ -1027,11 +1018,6 @@ namespace Microsoft.Build.Execution
             /// </summary>
             private const string UnhandledFactoryError = "\nThis is an unhandled exception from a task factory-- PLEASE OPEN A BUG AGAINST THE TASK FACTORY OWNER. ";
 #endif
-
-            /// <summary>
-            /// Type filter to make sure we only look for taskFactoryClasses
-            /// </summary>
-            private static readonly Func<Type, object, bool> s_taskFactoryTypeFilter = IsTaskFactoryClass;
 
             /// <summary>
             /// Lock object to ensure that only one thread can access the task factory type loader at a time.
@@ -1456,7 +1442,7 @@ namespace Microsoft.Build.Execution
                                 {
                                     if (s_taskFactoryTypeLoader == null)
                                     {
-                                        s_taskFactoryTypeLoader = new TypeLoader(s_taskFactoryTypeFilter);
+                                        s_taskFactoryTypeLoader = TypeLoader.Create<ITaskFactory>();
                                     }
                                 }
 
@@ -1634,6 +1620,20 @@ namespace Microsoft.Build.Execution
                 private bool _taskBodyEvaluated;
 
                 /// <summary>
+                /// Registers the engine's concrete <see cref="ITaskItem"/> runtime type
+                /// (<see cref="ProjectItemInstance.TaskItem"/>) with the reflection-free
+                /// <see cref="TaskParameterTypeRegistry"/> before the first <c>&lt;ParameterGroup&gt;</c> is
+                /// parsed, so a parameter declared as that type resolves without by-name reflection. Framework's
+                /// <c>TaskItemData</c> is pre-registered in the registry itself; the public
+                /// <c>Microsoft.Build.Utilities.TaskItem</c> is a higher-layer type a host registers through the
+                /// public API if it declares it (the engine does not reference Microsoft.Build.Utilities).
+                /// </summary>
+                static ParameterGroupAndTaskElementRecord()
+                {
+                    TaskParameterTypeRegistry.RegisterTaskItemType<ProjectItemInstance.TaskItem>();
+                }
+
+                /// <summary>
                 /// Create an empty ParameterGroupAndTaskElementRecord
                 /// </summary>
                 public ParameterGroupAndTaskElementRecord()
@@ -1727,6 +1727,29 @@ namespace Microsoft.Build.Execution
                 }
 
                 /// <summary>
+                /// Resolves a task parameter type from its declared name by reflecting over the loaded
+                /// assemblies. This is the fallback for names the reflection-free
+                /// <see cref="TaskParameterTypeRegistry"/> does not know; it is reached only when the
+                /// <see cref="FeatureSwitches.EnableReflectiveTaskParameterTypes"/> switch is enabled, so a
+                /// trimmer that substitutes that switch to false removes this path from the image entirely.
+                /// </summary>
+                private static Type ResolveParameterTypeByName(string expandedType)
+                {
+                    if (expandedType.StartsWith("Microsoft.Build.Framework.", StringComparison.OrdinalIgnoreCase) && !expandedType.Contains(","))
+                    {
+                        // This is workaround for internal bug https://devdiv.visualstudio.com/DevDiv/_workitems/edit/1448821
+                        // Visual Studio can load different version of Microsoft.Build.Framework.dll and non fully classified type could be resolved from it
+                        // which cause InvalidProjectFileException with "UnsupportedTaskParameterTypeError" message.
+                        // Another way to address this is to load types from compiled assembly - that would be more robust solution but also much more complex and risky code changes.
+                        return Type.GetType($"{expandedType}," + typeof(ITaskItem).Assembly.FullName, false /* don't throw on error */, true /* case-insensitive */) ??
+                               Type.GetType(expandedType);
+                    }
+
+                    return Type.GetType(expandedType) ??
+                           Type.GetType(expandedType + "," + typeof(ITaskItem).Assembly.FullName, false /* don't throw on error */, true /* case-insensitive */);
+                }
+
+                /// <summary>
                 /// Convert the UsingTaskParameterGroupElement into a list of parameter names and UsingTaskParameters
                 /// </summary>
                 /// <typeparam name="P">Property type</typeparam>
@@ -1753,20 +1776,20 @@ namespace Microsoft.Build.Execution
                             XMakeAttributes.parameterType,
                             XMakeElements.usingTaskParameter);
 
-                        Type paramType;
-                        if (expandedType.StartsWith("Microsoft.Build.Framework.", StringComparison.OrdinalIgnoreCase) && !expandedType.Contains(","))
+                        // Always consult the reflection-free registry first: it knows the intrinsic value
+                        // types, string, and the MSBuild ITaskItem types, plus any a host has registered, and
+                        // resolves them with no reflection on both the JIT and trimmed paths. Only a name the
+                        // registry does not know falls back to reflecting the type from its name, and only when
+                        // EnableReflectiveTaskParameterTypes is on. In a trimmed/AOT image the switch is
+                        // substituted false, the trimmer removes the fallback, and an unknown name fails
+                        // observably at the VerifyThrowInvalidProject below.
+                        Type paramType = TaskParameterTypeRegistry.TryGetType(expandedType);
+                        if (paramType == null)
                         {
-                            // This is workaround for internal bug https://devdiv.visualstudio.com/DevDiv/_workitems/edit/1448821
-                            // Visual Studio can load different version of Microsoft.Build.Framework.dll and non fully classified type could be resolved from it
-                            // which cause InvalidProjectFileException with "UnsupportedTaskParameterTypeError" message.
-                            // Another way to address this is to load types from compiled assembly - that would be more robust solution but also much more complex and risky code changes.
-                            paramType = Type.GetType(expandedType + "," + typeof(ITaskItem).Assembly.FullName, false /* don't throw on error */, true /* case-insensitive */) ??
-                                        Type.GetType(expandedType);
-                        }
-                        else
-                        {
-                            paramType = Type.GetType(expandedType) ??
-                                        Type.GetType(expandedType + "," + typeof(ITaskItem).Assembly.FullName, false /* don't throw on error */, true /* case-insensitive */);
+                            if (FeatureSwitches.EnableReflectiveTaskParameterTypes)
+                            {
+                                paramType = ResolveParameterTypeByName(expandedType);
+                            }
                         }
 
                         ProjectErrorUtilities.VerifyThrowInvalidProject(
@@ -1837,6 +1860,8 @@ namespace Microsoft.Build.Execution
                 }
 
                 // todo move to nested function after C# 7
+                [UnconditionalSuppressMessage("Trimming", "IL2057:UnrecognizedReflectionPattern",
+                    Justification = "Resolves a task parameter type from its serialized assembly-qualified name; the type cannot be statically determined and this path is unsupported under trimming.")]
                 private static void TranslatorForTaskParameterValue(ITranslator translator, ref TaskPropertyInfo taskPropertyInfo)
                 {
                     string name = null;

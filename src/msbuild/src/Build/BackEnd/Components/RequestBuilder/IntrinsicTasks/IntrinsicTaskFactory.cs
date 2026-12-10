@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Microsoft.Build.Execution;
 using Microsoft.Build.Framework;
@@ -19,7 +20,7 @@ namespace Microsoft.Build.BackEnd
         /// <summary>
         /// Constructor
         /// </summary>
-        public IntrinsicTaskFactory(Type intrinsicType)
+        public IntrinsicTaskFactory([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type intrinsicType)
         {
             this.TaskType = intrinsicType;
         }
@@ -69,7 +70,15 @@ namespace Microsoft.Build.BackEnd
         /// <summary>
         /// Creates an instance of the task.
         /// </summary>
-        public ITask CreateTask(IBuildEngine taskFactoryLoggingHost)
+        public ITask CreateTask(IBuildEngine taskFactoryLoggingHost) => CreateIntrinsicTask();
+
+        /// <summary>
+        /// Creates the intrinsic task instance by direct construction (no reflection), so it is safe under
+        /// trimming/Native AOT. The <see cref="ITaskFactory.CreateTask"/> interface member carries
+        /// <c>[RequiresUnreferencedCode]</c> for general task factories; this engine-internal
+        /// entry point does not, letting the registered/AOT task path construct intrinsic tasks directly.
+        /// </summary>
+        internal ITask CreateIntrinsicTask()
         {
             if (TaskType == typeof(MSBuild))
             {

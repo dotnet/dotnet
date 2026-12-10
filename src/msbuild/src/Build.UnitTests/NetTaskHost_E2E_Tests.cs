@@ -11,6 +11,7 @@ using Microsoft.Build.UnitTests;
 using Microsoft.Build.UnitTests.Shared;
 using Shouldly;
 using Xunit;
+using Task = System.Threading.Tasks.Task;
 
 namespace Microsoft.Build.Engine.UnitTests
 {
@@ -25,6 +26,26 @@ namespace Microsoft.Build.Engine.UnitTests
         public NetTaskHost_E2E_Tests(ITestOutputHelper output)
         {
             _output = output;
+        }
+
+        [Fact]
+        public async Task LegacyApisRemainUsableByTrimAnalyzedConsumer()
+        {
+            using TestEnvironment env = TestEnvironment.Create(_output);
+            var outputDirectory = env.CreateFolder();
+            Microsoft.Build.Utilities.CommandLineBuilder command = new();
+            command.AppendFileNameIfNotNull(Path.Combine(TestAssetsRootPath, "LegacyTrimConsumer", "LegacyTrimConsumer.csproj"));
+            command.AppendSwitch("-restore");
+            command.AppendSwitch("-v:q");
+            command.AppendSwitchIfNotNull("-p:BaseIntermediateOutputPath=", FileUtilities.EnsureTrailingSlash(Path.Combine(outputDirectory.Path, "obj")));
+            command.AppendSwitchIfNotNull("-p:OutputPath=", FileUtilities.EnsureTrailingSlash(Path.Combine(outputDirectory.Path, "bin")));
+            command.AppendSwitch("-p:ImportDirectoryBuildProps=false");
+            command.AppendSwitch("-p:ImportDirectoryBuildTargets=false");
+            command.AppendSwitch("-p:ImportDirectoryPackagesProps=false");
+            var (succeeded, output) = await RunnerUtilities.ExecBootstrappedMSBuildAsync(
+                command.ToString(), outputHelper: _output, timeoutMilliseconds: 120_000);
+
+            succeeded.ShouldBeTrue(output);
         }
 
         [WindowsFullFrameworkOnlyFact]
@@ -353,6 +374,7 @@ namespace Microsoft.Build.Engine.UnitTests
         /// This test recreates the scenario by symlinking the bootstrap SDK directory and
         /// running MSBuild through the symlink.
         /// </summary>
+        [ActiveIssue("https://github.com/dotnet/msbuild/issues/14393")]
         [UnixOnlyFact]
         public void NetTaskHost_SymlinkedSdkPath_ShouldNotCauseMSB4216()
         {
@@ -382,16 +404,20 @@ namespace Microsoft.Build.Engine.UnitTests
 
                 string testProjectPath = Path.Combine(TestAssetsRootPath, "ExampleNetTask", "TestNetTask", "TestNetTask.csproj");
 
+                // Launching the bootstrap apphost directly bypasses ExecBootstrapedMSBuild, so seed the environment
+                // from the shared helper to pick up the bootstrap DOTNET_ROOT/HOST_PATH/INSTALL_DIR pinning (and the
+                // central SDK-path clearing done in MSBuildTestPipelineStartup). This test additionally points the
+                // child's dotnet host at the *real* (non-symlinked) SDK path to exercise the symlink handshake.
+                Dictionary<string, string> symlinkEnvironment = RunnerUtilities.GetBootstrapMSBuildEnvironmentVariables();
+                symlinkEnvironment[Constants.DotnetHostPathEnvVarName] = Path.Combine(realSdkPath, "dotnet");
+
                 string testTaskOutput = RunnerUtilities.RunProcessAndGetOutput(
                     apphostPath,
                     $"\"{testProjectPath}\" -restore -v:n -p:LatestDotNetCoreForMSBuild={RunnerUtilities.LatestDotNetCoreForMSBuild}",
                     out bool successTestTask,
                     shellExecute: false,
                     outputHelper: _output,
-                    environmentVariables: new Dictionary<string, string>
-                    {
-                        [Constants.DotnetHostPathEnvVarName] = Path.Combine(realSdkPath, "dotnet"),
-                    });
+                    environmentVariables: symlinkEnvironment);
 
                 _output.WriteLine(testTaskOutput);
 

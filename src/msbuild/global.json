@@ -5,7 +5,8 @@
     "paths": [
       "$host$"
     ],
-    "errorMessage": "The .NET SDK could not be found, please run a command-line build with ./build.cmd."
+    "errorMessage": "The .NET SDK could not be found, please run a command-line build with ./build.cmd.",
+    "rollForward": "feature"
   },
   "test": {
     "runner": "Microsoft.Testing.Platform"
