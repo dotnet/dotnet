@@ -1,10 +1,10 @@
 {
   "repositories": [
     {
-      "barId": 344637,
+      "barId": 344827,
       "path": "arcade",
       "remoteUri": "https://github.com/dotnet/arcade",
-      "commitSha": "1d2f2cdccb5cd8857073d0e0ea27a4d57d6bd080"
+      "commitSha": "0084d8af0b95aeab3f796c0869157ef2371ee947"
     },
     {
       "barId": 344579,
@@ -31,16 +31,16 @@
       "commitSha": "93533633795ca8e625698a553ecb2b19b2d90bfb"
     },
     {
-      "barId": 343521,
+      "barId": 344842,
       "path": "diagnostics",
       "remoteUri": "https://github.com/dotnet/diagnostics",
-      "commitSha": "12f34151e3aca5ed2324795a123b7609c231bf7b"
+      "commitSha": "12e14197d6b7c09bce21656fc2b1561191a5b20d"
     },
     {
-      "barId": 344646,
+      "barId": 344851,
       "path": "efcore",
       "remoteUri": "https://github.com/dotnet/efcore",
-      "commitSha": "86d840d9f5d56b822192494d190eb31f9cbcfcfd"
+      "commitSha": "1acda542fd024d298178eb5954bfec72e90ea2d7"
     },
     {
       "barId": 344066,
@@ -49,16 +49,16 @@
       "commitSha": "bc345e8962e16dade6c09851389d945931a8a399"
     },
     {
-      "barId": 344692,
+      "barId": 344877,
       "path": "msbuild",
       "remoteUri": "https://github.com/dotnet/msbuild",
-      "commitSha": "07d4e58f335a73b14194be1d2379f4d1b7eaddaf"
+      "commitSha": "204c37f0709da653c5a6c6f8596544033f493aef"
     },
     {
-      "barId": 343864,
+      "barId": 344843,
       "path": "nuget-client",
       "remoteUri": "https://github.com/nuget/nuget.client",
-      "commitSha": "231467f041f6c33dbe2a3610591a59f29bb14757"
+      "commitSha": "83d028f1170a021829953c6ce127ff683bbed677"
     },
     {
       "barId": 344643,
@@ -115,16 +115,16 @@
       "commitSha": "f1f3e77fd8fde05e5b238083a9fb9767cc7faf2a"
     },
     {
-      "barId": 344483,
+      "barId": 344848,
       "path": "winforms",
       "remoteUri": "https://github.com/dotnet/winforms",
-      "commitSha": "6e0899806191269ee7e8e177b45150f3c3f37e5a"
+      "commitSha": "07435611cc9190d9d9d1fdda7094f6e7407a6bd6"
     },
     {
-      "barId": 344381,
+      "barId": 344760,
       "path": "wpf",
       "remoteUri": "https://github.com/dotnet/wpf",
-      "commitSha": "4d73ae12f0ff8ac03b2a6ad336f0b519f3a6a3c4"
+      "commitSha": "8afe72d4e192ae67a1c8f2a060b2a6ba9643ae2c"
     },
     {
       "barId": 340286,
