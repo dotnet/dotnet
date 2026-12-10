@@ -13,12 +13,6 @@
 
   <PropertyGroup>
     <LinuxInstallRoot Condition="'$(LinuxInstallRoot)' == ''">/usr/share/dotnet</LinuxInstallRoot>
-    <!--
-      Create the Debian package's tarballs with the TarDirectory task on MSBuild 18.15 or later, which supports the ownership
-      and entry name prefix parameters used below, and with tar otherwise. .NET Framework MSBuild runs the task from the .NET
-      SDK, whose MSBuild version can differ, so it always uses tar.
-    -->
-    <_UseTarDirectoryForDeb Condition="'$(MSBuildRuntimeType)' == 'Core' and $([MSBuild]::VersionGreaterThanOrEquals('$(MSBuildVersion)', '18.15'))">true</_UseTarDirectoryForDeb>
   </PropertyGroup>
 
   <!-- Set up properties for the installer package name and version -->
@@ -261,40 +255,13 @@
     <Exec Command="chmod ugo+x '$(_LayoutControlRoot)postrm'"
           Condition="'@(LinuxPostRemoveScript)' != ''" />
 
-    <!-- Entries are owned by root and their names are "./"-prefixed like those of `tar -C dir .`. -->
-    <TarDirectory SourceDirectory="$(_LayoutControlRoot)"
-                  DestinationFile="$(_LayoutDirectory)/control.tar.gz"
-                  Overwrite="true"
-                  Compression="GZip"
-                  Format="Gnu"
-                  EntryNamePrefix="./"
-                  OwnerId="0"
-                  GroupId="0"
-                  OwnerName="root"
-                  GroupName="root"
-                  Condition="'$(_UseTarDirectoryForDeb)' == 'true'" />
-
-    <TarDirectory SourceDirectory="$(_LayoutDataRoot)"
-                  DestinationFile="$(_LayoutDirectory)/data.tar.gz"
-                  Overwrite="true"
-                  Compression="GZip"
-                  Format="Gnu"
-                  EntryNamePrefix="./"
-                  OwnerId="0"
-                  GroupId="0"
-                  OwnerName="root"
-                  GroupName="root"
-                  Condition="'$(_UseTarDirectoryForDeb)' == 'true'" />
-
     <Exec Command="tar --owner=root --group=root -C '$(_LayoutControlRoot)' -czf '$(_LayoutDirectory)/control.tar.gz' ."
           IgnoreExitCode="true"
-          IgnoreStandardErrorWarningFormat="true"
-          Condition="'$(_UseTarDirectoryForDeb)' != 'true'" />
+          IgnoreStandardErrorWarningFormat="true" />
     
     <Exec Command="tar --owner=root --group=root -C '$(_LayoutDataRoot)' -czf '$(_LayoutDirectory)/data.tar.gz' ."
           IgnoreExitCode="true"
-          IgnoreStandardErrorWarningFormat="true"
-          Condition="'$(_UseTarDirectoryForDeb)' != 'true'" />
+          IgnoreStandardErrorWarningFormat="true" />
 
     <CreateDebPackage
       OutputDebPackagePath="$(_InstallerFile)"

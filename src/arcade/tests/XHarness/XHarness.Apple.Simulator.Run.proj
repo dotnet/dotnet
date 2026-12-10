@@ -5,8 +5,6 @@
   <PropertyGroup>
     <XHarnessRunAppBundleName>iOS.Simulator.PInvoke.Test.app</XHarnessRunAppBundleName>
     <XHarnessRunAppBundleUrl>https://netcorenativeassets.blob.core.windows.net/resource-packages/external/ios/test-app/ios-simulator-64/$(XHarnessRunAppBundleName).zip</XHarnessRunAppBundleUrl>
-    <!-- Extract with the Untar task on MSBuild 18.15 or later and with tar otherwise, including on .NET Framework MSBuild. -->
-    <_UseUntarTask Condition="'$(MSBuildRuntimeType)' == 'Core' and $([MSBuild]::VersionGreaterThanOrEquals('$(MSBuildVersion)', '18.15'))">true</_UseUntarTask>
   </PropertyGroup>
 
   <!-- We're not set up currently to build app bundles as part of normal builds, so this downloads existing ones for now -->
@@ -18,9 +16,7 @@
 
     <Message Text="Downloaded @(ZippedAppBundle) for XHarness Test purposes" Importance="High" />
 
-    <!-- The downloaded app bundle is a gzip-compressed tarball despite its .zip extension. -->
-    <Untar SourceFiles="@(ZippedAppBundle)" DestinationFolder="$(ArtifactsTmpDir)XHarness.RunAppBundle" Condition="'$(_UseUntarTask)' == 'true'" />
-    <Exec Command="tar -xzf @(ZippedAppBundle) -C $(ArtifactsTmpDir)XHarness.RunAppBundle" Condition="'$(_UseUntarTask)' != 'true'" />
+    <Exec Command="tar -xzf @(ZippedAppBundle) -C $(ArtifactsTmpDir)XHarness.RunAppBundle" />
 
     <ItemGroup>
       <XHarnessAppBundleToTest Include="$(ArtifactsTmpDir)XHarness.RunAppBundle/$(XHarnessRunAppBundleName)">
