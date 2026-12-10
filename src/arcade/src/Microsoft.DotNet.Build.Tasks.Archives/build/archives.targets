@@ -76,9 +76,16 @@
     <ArchiveName Condition="'$(ArchiveName)' == ''">$([System.IO.Path]::GetFileNameWithoutExtension($(MSBuildProjectFile)))</ArchiveName>
     <SymbolsArchiveName Condition="'$(SymbolsArchiveName)' == ''">$(ArchiveName)-symbols</SymbolsArchiveName>
     <_TarOwnershipArguments Condition="'$(DotNetBuildSourceOnly)' == 'true'">--numeric-owner --owner=2001 --group=2001</_TarOwnershipArguments>
+    <_TarOwnerId Condition="'$(DotNetBuildSourceOnly)' == 'true'">2001</_TarOwnerId>
+    <!--
+      Create tar.gz archives with the TarDirectory task on MSBuild 18.15 or later, which supports the ownership and entry name
+      prefix parameters used below, and with tar otherwise. .NET Framework MSBuild runs the task from the .NET SDK, whose
+      MSBuild version can differ, so it always uses tar.
+    -->
+    <_UseTarDirectoryForArchives Condition="'$(MSBuildRuntimeType)' == 'Core' and $([MSBuild]::VersionGreaterThanOrEquals('$(MSBuildVersion)', '18.15'))">true</_UseTarDirectoryForArchives>
   </PropertyGroup>
 
-  <Target Name="_CheckPigzAvailability" Condition="'$(_PigzFoundExitCode)' == ''">
+  <Target Name="_CheckPigzAvailability" Condition="'$(_PigzFoundExitCode)' == '' and '$(_UseTarDirectoryForArchives)' != 'true'">
     <PropertyGroup>
       <_CommandProbe>command -v</_CommandProbe>
       <_CommandProbe Condition="'$(OS)' == 'Windows_NT'">where</_CommandProbe>
@@ -126,14 +133,24 @@
                   Overwrite="true"
                   DestinationFile="$(_DestinationFileName)"
                   Condition="'$(_CurrentArchiveFormat)' == 'zip'"/>
-    <!-- use parallel gzip implementation when available -->
+    <!-- Entry names are "./"-prefixed like those of `tar -C dir .` because consumers extract entries by name. -->
+    <TarDirectory SourceDirectory="$(_OutputPathRoot)"
+                  DestinationFile="$(_DestinationFileName)"
+                  Overwrite="true"
+                  Compression="GZip"
+                  Format="Gnu"
+                  EntryNamePrefix="./"
+                  OwnerId="$(_TarOwnerId)"
+                  GroupId="$(_TarOwnerId)"
+                  Condition="'$(_CurrentArchiveFormat)' == 'tar.gz' and '$(_UseTarDirectoryForArchives)' == 'true'" />
+    <!-- otherwise, use tar with the parallel gzip implementation when available -->
     <Exec Command="tar $(_TarOwnershipArguments) -cf - . | pigz &gt; &quot;$(_DestinationFileName)&quot;"
           WorkingDirectory="$(_OutputPathRoot)"
-          Condition="'$(_CurrentArchiveFormat)' == 'tar.gz' and '$(_PigzFoundExitCode)' == '0'"/>
-    <!-- otherwise, use built-in gzip feature (-z) -->
+          Condition="'$(_CurrentArchiveFormat)' == 'tar.gz' and '$(_UseTarDirectoryForArchives)' != 'true' and '$(_PigzFoundExitCode)' == '0'"/>
+    <!-- otherwise, use tar's built-in gzip feature (-z) -->
     <Exec Command="tar $(_TarOwnershipArguments) -czf &quot;$(_DestinationFileName)&quot; ."
           WorkingDirectory="$(_OutputPathRoot)"
-          Condition="'$(_CurrentArchiveFormat)' == 'tar.gz' and '$(_PigzFoundExitCode)' != '0'"/>
+          Condition="'$(_CurrentArchiveFormat)' == 'tar.gz' and '$(_UseTarDirectoryForArchives)' != 'true' and '$(_PigzFoundExitCode)' != '0'"/>
 
     <Message Text="Successfully created archive -> '$(_DestinationFileName)' from '$(_OutputPathRoot)'" Importance="high" />
   </Target>
@@ -176,14 +193,24 @@
                   Overwrite="true"
                   DestinationFile="$(_DestinationFileName)"
                   Condition="'$(_CurrentArchiveFormat)' == 'zip'"/>
-    <!-- use parallel gzip implementation when available -->
+    <!-- Entry names are "./"-prefixed like those of `tar -C dir .` because consumers extract entries by name. -->
+    <TarDirectory SourceDirectory="$(_SymbolsOutputPathRoot)"
+                  DestinationFile="$(_DestinationFileName)"
+                  Overwrite="true"
+                  Compression="GZip"
+                  Format="Gnu"
+                  EntryNamePrefix="./"
+                  OwnerId="$(_TarOwnerId)"
+                  GroupId="$(_TarOwnerId)"
+                  Condition="'$(_CurrentArchiveFormat)' == 'tar.gz' and '$(_UseTarDirectoryForArchives)' == 'true'" />
+    <!-- otherwise, use tar with the parallel gzip implementation when available -->
     <Exec Command="tar $(_TarOwnershipArguments) -cf - . | pigz &gt; &quot;$(_DestinationFileName)&quot;"
           WorkingDirectory="$(_SymbolsOutputPathRoot)"
-          Condition="'$(_CurrentArchiveFormat)' == 'tar.gz' and '$(_PigzFoundExitCode)' == '0'"/>
-    <!-- otherwise, use built-in gzip feature (-z) -->
+          Condition="'$(_CurrentArchiveFormat)' == 'tar.gz' and '$(_UseTarDirectoryForArchives)' != 'true' and '$(_PigzFoundExitCode)' == '0'"/>
+    <!-- otherwise, use tar's built-in gzip feature (-z) -->
     <Exec Command="tar $(_TarOwnershipArguments) -czf &quot;$(_DestinationFileName)&quot; ."
           WorkingDirectory="$(_SymbolsOutputPathRoot)"
-          Condition="'$(_CurrentArchiveFormat)' == 'tar.gz' and '$(_PigzFoundExitCode)' != '0'"/>
+          Condition="'$(_CurrentArchiveFormat)' == 'tar.gz' and '$(_UseTarDirectoryForArchives)' != 'true' and '$(_PigzFoundExitCode)' != '0'"/>
 
     <Message Text="Successfully created archive -> '$(_DestinationFileName)' from '$(_SymbolsOutputPathRoot)'" Importance="high" />
   </Target>
