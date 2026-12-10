@@ -282,6 +282,12 @@ jobs:
   - name: failedJobArtifactName
     value: $(successfulJobArtifactName)_Attempt$(System.JobAttempt)
 
+  - name: failedSDKOSXJobArtifactName
+    value: $(Agent.JobName)_SDK_OSXDebug_Artifacts_Attempt$(System.JobAttempt)
+
+  - name: failedRuntimeOSXJobArtifactName
+    value: $(Agent.JobName)_Runtime_OSXDebug_Artifacts_Attempt$(System.JobAttempt)
+
   - ${{ if eq(parameters.disableComponentGovernance, true) }}:
     - name: ONEES_ENFORCED_COMPONENTGOVERNANCE_ENABLED
       value: false
@@ -436,6 +442,22 @@ jobs:
       continueOnError: true
       sbomEnabled: true
 
+    - output: pipelineArtifact
+      path: $(sourcesPath)/src/sdk/artifacts/packages/Release/Shipping
+      artifact: $(failedSDKOSXJobArtifactName)
+      displayName: Publish OSX Artifacts (On Failure)
+      condition: failed()
+      continueOnError: true
+      sbomEnabled: true
+
+    - output: pipelineArtifact
+      path: $(sourcesPath)/src/runtime/artifacts/packages/Release/Shipping
+      artifact: $(failedRuntimeOSXJobArtifactName)
+      displayName: Publish OSX Artifacts (On Failure)
+      condition: failed()
+      continueOnError: true
+      sbomEnabled: true
+
     # Using build artifacts to enable publishing the vertical manifests to a single artifact from different jobs
     - ${{ if ne(parameters.buildSourceOnly, true) }}:
       - output: buildArtifacts
@@ -447,6 +469,7 @@ jobs:
   steps:
   - checkout: self
     fetchDepth: 1
+    fetchTags: false
     retryCountOnTaskFailure: 5
 
   - ${{ parameters.initSteps }}
@@ -706,6 +729,10 @@ jobs:
       - script: |
           xcrun simctl runtime delete all
         displayName: Reclaim disk space from unused simulator runtimes
+      - script: |
+          sudo -n mdutil -a -i off || echo "Warning: Failed to disable Spotlight indexing."
+          sudo -n mdutil -a -d || echo "Warning: Failed to disable Spotlight searches."
+        displayName: Disable Spotlight indexing and searches
       - script: |
           $(sourcesPath)/eng/common/native/install-dependencies.sh ${{ parameters.targetOS }}
         displayName: Install dependencies

@@ -1,10 +1,10 @@
 {
   "repositories": [
     {
-      "barId": 343486,
+      "barId": 344537,
       "path": "arcade",
       "remoteUri": "https://github.com/dotnet/arcade",
-      "commitSha": "cbe6b2dfc62f4b98b04a87c4ec59ea823b7ca258"
+      "commitSha": "7946ca21ea5d4c40977e6decdd8fdeb09c135963"
     },
     {
       "barId": 329538,
@@ -25,16 +25,16 @@
       "commitSha": "a4762581a279de911bb56a9f90b058f8ec69596d"
     },
     {
-      "barId": 344101,
+      "barId": 344756,
       "path": "msbuild",
       "remoteUri": "https://github.com/dotnet/msbuild",
-      "commitSha": "c9e9e8a61593d631c9a45bc0ba9cc50db68d497b"
+      "commitSha": "5533949cab5ba81b716f365ce1ef37376c7e32ff"
     },
     {
-      "barId": 343864,
+      "barId": 344843,
       "path": "nuget-client",
       "remoteUri": "https://github.com/nuget/nuget.client",
-      "commitSha": "231467f041f6c33dbe2a3610591a59f29bb14757"
+      "commitSha": "83d028f1170a021829953c6ce127ff683bbed677"
     },
     {
       "barId": 343533,
@@ -67,10 +67,10 @@
       "commitSha": "0db133d702b01b0d4bf893a0e9a1609acfeefd5c"
     },
     {
-      "barId": 342975,
+      "barId": 344917,
       "path": "vstest",
       "remoteUri": "https://github.com/microsoft/vstest",
-      "commitSha": "e64809899bc08af9699288d0a3410b6d1105dfc1"
+      "commitSha": "af35333abf9f18cb72d664a41d3229e24dc207d0"
     }
   ],
   "submodules": [

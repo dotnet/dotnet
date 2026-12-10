@@ -1,16 +1,16 @@
 {
   "sdk": {
-    "version": "11.0.100",
+    "version": "11.0.101",
     "rollForward": "latestFeature",
     "allowPrerelease": true
   },
   "tools": {
-    "dotnet": "11.0.100"
+    "dotnet": "11.0.101"
   },
   "msbuild-sdks": {
     "Microsoft.Build.NoTargets": "3.7.0",
     "Microsoft.Build.Traversal": "3.4.0",
-    "Microsoft.DotNet.Arcade.Sdk": "11.0.0-beta.26529.118"
+    "Microsoft.DotNet.Arcade.Sdk": "11.0.0-beta.26569.104"
   },
   "test": {
     "runner": "Microsoft.Testing.Platform"

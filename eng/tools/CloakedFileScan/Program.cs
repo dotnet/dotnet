@@ -1,12 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Microsoft.DotNet.DarcLib.Helpers;
-using Microsoft.DotNet.DarcLib.VirtualMonoRepo;
-using Microsoft.DotNet.Internal.Credentials;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.DotNet.Vmr;
 
 namespace CloakedFileScan;
 
@@ -17,18 +12,12 @@ internal static class Program
 
     internal static async Task<int> Main()
     {
-        var pm = new ProcessManager(NullLogger<ProcessManager>.Instance, "git");
-        var vmrPath = pm.FindGitRoot(AppContext.BaseDirectory);
+        var vmrPath = VmrGit.FindRoot(AppContext.BaseDirectory);
 
         LogInfo($"VMR root: {vmrPath}");
 
-        var serviceProvider = RegisterServices(vmrPath);
-        await using var scope = serviceProvider.CreateAsyncScope();
-
-        var scanner = scope.ServiceProvider.GetRequiredService<VmrCloakedFileScanner>();
-
         LogInfo("Scanning VMR for cloaked files...");
-        var files = await scanner.ScanVmr(baselineFilePath: null, CancellationToken.None);
+        var files = await CloakedFileScanner.ScanAsync(vmrPath);
 
         foreach (var file in files)
         {
@@ -45,18 +34,4 @@ internal static class Program
         return 0;
     }
 
-    private static ServiceProvider RegisterServices(string vmrPath)
-    {
-        return new ServiceCollection()
-            .AddCodeflow("tmp", vmrPath: vmrPath)
-            .AddSingleton<IRemoteTokenProvider, NullRemoteTokenProvider>()
-            .AddLogging(b => b.AddConsole())
-            .BuildServiceProvider();
-    }
-
-    private sealed class NullRemoteTokenProvider : IRemoteTokenProvider
-    {
-        public string? GetTokenForRepository(string repoUri) => null;
-        public Task<string?> GetTokenForRepositoryAsync(string repoUri) => Task.FromResult<string?>(null);
-    }
 }

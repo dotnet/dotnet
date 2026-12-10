@@ -59,14 +59,19 @@ namespace NuGet.CommandLine.XPlat
         /// Opens an MSBuild.Evaluation.Project type from a csproj file.
         /// </summary>
         /// <param name="projectCSProjPath">CSProj file which needs to be evaluated</param>
-        internal SaveableProject GetProject(string projectCSProjPath)
+        /// <param name="loadSettings">
+        /// Evaluation settings. Read-only callers should pass <see cref="ProjectLoadSettings.DoNotEvaluateElementsWithFalseCondition"/>;
+        /// the default also expands false-conditioned items (such as the SDK's default <c>**/*</c> globs) for <see cref="Project.ItemsIgnoringCondition"/>.
+        /// </param>
+        internal SaveableProject GetProject(string projectCSProjPath, ProjectLoadSettings loadSettings = ProjectLoadSettings.Default)
         {
             var (projectRootElement, isVirtual) = TryOpenProjectRootElement(projectCSProjPath);
             if (projectRootElement is null)
             {
                 throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture, Strings.Error_MsBuildUnableToOpenProject, projectCSProjPath));
             }
-            return new SaveableProject { Project = new Project(projectRootElement), VirtualProject = isVirtual ? (projectCSProjPath, VirtualProjectBuilder) : null };
+            var project = new Project(projectRootElement, globalProperties: null, toolsVersion: null, ProjectCollection.GlobalProjectCollection, loadSettings);
+            return new SaveableProject { Project = project, VirtualProject = isVirtual ? (projectCSProjPath, VirtualProjectBuilder) : null };
         }
 
         /// <summary>

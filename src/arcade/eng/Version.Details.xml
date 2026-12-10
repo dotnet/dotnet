@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Dependencies>
-  <Source Uri="https://github.com/dotnet/dotnet" Mapping="arcade" Sha="12e343eaf3c221b80dbf44ab64ccae194d71312b" BarId="341172" />
+  <Source Uri="https://github.com/dotnet/dotnet" Mapping="arcade" Sha="351fa15b371ee83cb0c02d63d66a864943460240" BarId="342946" />
   <ProductDependencies>
   </ProductDependencies>
   <ToolsetDependencies>
@@ -16,13 +16,13 @@
       <Uri>https://github.com/dotnet/templating</Uri>
       <Sha>43b5827697e501c442eb75ffff832cd4df2514fe</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="11.0.0-beta.26553.7">
+    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="11.0.0-beta.26577.4">
       <Uri>https://github.com/dotnet/arcade</Uri>
-      <Sha>42933ea2511f3d11b247c28fa08ad8c6c7749c4a</Sha>
+      <Sha>cbe6b2dfc62f4b98b04a87c4ec59ea823b7ca258</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Helix.Sdk" Version="11.0.0-beta.26553.7">
+    <Dependency Name="Microsoft.DotNet.Helix.Sdk" Version="11.0.0-beta.26577.4">
       <Uri>https://github.com/dotnet/arcade</Uri>
-      <Sha>42933ea2511f3d11b247c28fa08ad8c6c7749c4a</Sha>
+      <Sha>cbe6b2dfc62f4b98b04a87c4ec59ea823b7ca258</Sha>
     </Dependency>
     <Dependency Name="Microsoft.DotNet.ProductConstructionService.Client" Version="1.1.0-beta.26566.3">
       <Uri>https://github.com/dotnet/arcade-services</Uri>
@@ -114,9 +114,9 @@
       <Uri>https://github.com/dotnet/runtime</Uri>
       <Sha>6aa72daa24f66c01c3d7b6a32519e9d21396deec</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DncEng.SecretManager" Version="1.1.0-beta.26567.1">
+    <Dependency Name="Microsoft.DncEng.SecretManager" Version="1.1.0-beta.26574.1">
       <Uri>https://github.com/dotnet/dnceng</Uri>
-      <Sha>a8fe06508e3318b2c1c94234b81053326bd33e4c</Sha>
+      <Sha>39d1b470c473485c86dfeb6c38d55ab2b0d96491</Sha>
     </Dependency>
     <!-- Dependencies required for source build to lift to the previously-source-built version. -->
     <Dependency Name="Microsoft.Build" Version="17.12.50">
