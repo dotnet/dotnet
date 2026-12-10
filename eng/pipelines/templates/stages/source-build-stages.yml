@@ -262,3 +262,57 @@ stages:
               disableSigning: true               # ✅
               createSourceArtifact: false        # 🚫
               reuseBuildArtifactsFrom: 'SB_{0}_Offline_MsftSdk_x64'
+
+            ### Previous distro version legs ###
+            # These legs keep publishing artifacts for the previous distro versions so that feature bands can
+            # continue to consume them until they are updated to the current versions. Remove them once all
+            # feature bands have moved to the current distro versions.
+
+            - buildNameFormat: 'SB_{0}_Offline_MsftSdk'
+              distro: alpinePrevious
+              targetArchitecture: x64
+              buildFromArchive: false            # 🚫
+              enablePoison: false                # 🚫
+              runOnline: false                   # 🚫
+              useMonoRuntime: false              # 🚫
+              useSystemLibraries: false          # 🚫
+              withPreviousSDK: false             # 🚫
+              disableSigning: true               # ✅
+              createSourceArtifact: false        # 🚫
+
+            - buildNameFormat: 'SB_{0}_Offline_MsftSdk'
+              distro: fedoraPrevious
+              targetArchitecture: x64
+              buildFromArchive: true             # ✅
+              enablePoison: false                # 🚫
+              runOnline: false                   # 🚫
+              useMonoRuntime: false              # 🚫
+              useSystemLibraries: true           # ✅
+              withPreviousSDK: false             # 🚫
+              disableSigning: true               # ✅
+              createSourceArtifact: false        # 🚫
+              disableBinaryAnalysisCaching: true
+
+            - buildNameFormat: 'SB_{0}_Offline_MsftSdk'
+              distro: ubuntuPrevious
+              targetArchitecture: x64
+              buildFromArchive: false            # 🚫
+              enablePoison: false                # 🚫
+              runOnline: false                   # 🚫
+              useMonoRuntime: false              # 🚫
+              useSystemLibraries: false          # 🚫
+              withPreviousSDK: false             # 🚫
+              disableSigning: true               # ✅
+              createSourceArtifact: false        # 🚫
+
+            - buildNameFormat: 'SB_{0}Arm64_Offline_MsftSdk'
+              distro: ubuntuPrevious
+              targetArchitecture: arm64
+              buildFromArchive: false            # 🚫
+              enablePoison: false                # 🚫
+              runOnline: false                   # 🚫
+              useMonoRuntime: false              # 🚫
+              useSystemLibraries: false          # 🚫
+              withPreviousSDK: false             # 🚫
+              disableSigning: true               # ✅
+              createSourceArtifact: false        # 🚫
