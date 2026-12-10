@@ -505,6 +505,106 @@ namespace NuGet.XPlat.FuncTest
         }
 
         [Fact]
+        public async Task GetReportDataAsync_WhenReportTypeIsVulnerableWithAuditSources_AndAdvisorySuppressed_ExcludesSuppressedAdvisories()
+        {
+            // Arrange
+            const string baseVulnerabilityJson = """
+                {
+                    "task": [
+                        {
+                            "url": "https://test/advisory-1",
+                            "severity": 2,
+                            "versions": "(, 10.0.3)"
+                        },
+                        {
+                            "url": "https://test/advisory-2",
+                            "severity": 3,
+                            "versions": "(, 10.0.3)"
+                        }
+                    ]
+                }
+                """;
+            using var mockServer = SetupMockServer(baseVulnerabilityJson);
+            var auditSource = new PackageSource(mockServer.Uri + "v3/index.json") { AllowInsecureConnections = true };
+
+            var mockRenderer = new Mock<IReportRenderer>();
+            var mockLogger = new Mock<ILogger>();
+
+            using var pathContext = new SimpleTestPathContext();
+            var project = SetupTestProject(pathContext);
+            SetupAssetsAndProps(project, suppressedAdvisories: new[] { "https://test/advisory-1" });
+
+            var listPackageArgs = new ListPackageArgs(
+                path: project.ProjectPath,
+                packageSources: new List<PackageSource> { new PackageSource(pathContext.PackageSource) },
+                frameworks: new List<string>(),
+                ReportType.Vulnerable,
+                mockRenderer.Object,
+                includeTransitive: true,
+                prerelease: false,
+                highestPatch: false,
+                highestMinor: false,
+                new List<PackageSource> { auditSource },
+                mockLogger.Object,
+                CancellationToken.None
+            );
+
+            var listPackageCommandRunner = new ListPackageCommandRunner(new MSBuildAPIUtility(mockLogger.Object, virtualProjectBuilder: null));
+
+            // Act
+            (_, ListPackageReportModel reportModel) = await listPackageCommandRunner.GetReportDataAsync(listPackageArgs);
+
+            // Assert
+            ListPackageProjectModel projectModel = Assert.Single(reportModel.Projects);
+            ListPackageReportFrameworkPackage framework = Assert.Single(projectModel.TargetFrameworkPackages);
+            ListReportPackage package = Assert.Single(framework.TopLevelPackages);
+            PackageVulnerabilityMetadata remainingAdvisory = Assert.Single(package.Vulnerabilities);
+            Assert.Equal("https://test/advisory-2", remainingAdvisory.AdvisoryUrl.OriginalString);
+            Assert.Equal(3, remainingAdvisory.Severity);
+        }
+
+        [Fact]
+        public async Task GetReportDataAsync_WhenReportTypeIsVulnerableWithAuditSources_AndAllAdvisoriesSuppressed_ExcludesPackage()
+        {
+            // Arrange
+            using var mockServer = SetupMockServer();
+            var auditSource = new PackageSource(mockServer.Uri + "v3/index.json") { AllowInsecureConnections = true };
+
+            var mockRenderer = new Mock<IReportRenderer>();
+            var mockLogger = new Mock<ILogger>();
+
+            using var pathContext = new SimpleTestPathContext();
+            var project = SetupTestProject(pathContext);
+            SetupAssetsAndProps(project, suppressedAdvisories: new[] { "https://test/" });
+
+            var listPackageArgs = new ListPackageArgs(
+                path: project.ProjectPath,
+                packageSources: new List<PackageSource> { new PackageSource(pathContext.PackageSource) },
+                frameworks: new List<string>(),
+                ReportType.Vulnerable,
+                mockRenderer.Object,
+                includeTransitive: true,
+                prerelease: false,
+                highestPatch: false,
+                highestMinor: false,
+                new List<PackageSource> { auditSource },
+                mockLogger.Object,
+                CancellationToken.None
+            );
+
+            var listPackageCommandRunner = new ListPackageCommandRunner(new MSBuildAPIUtility(mockLogger.Object, virtualProjectBuilder: null));
+
+            // Act
+            (_, ListPackageReportModel reportModel) = await listPackageCommandRunner.GetReportDataAsync(listPackageArgs);
+
+            // Assert
+            ListPackageProjectModel projectModel = Assert.Single(reportModel.Projects);
+            ListPackageReportFrameworkPackage framework = Assert.Single(projectModel.TargetFrameworkPackages);
+            Assert.Empty(framework.TopLevelPackages);
+            Assert.Empty(framework.TransitivePackages);
+        }
+
+        [Fact]
         public async Task GetReportDataAsync_WithSolutionFilePassed_ShouldList()
         {
             // Arrange
@@ -764,7 +864,7 @@ namespace NuGet.XPlat.FuncTest
             return project;
         }
 
-        private void SetupAssetsAndProps(SimpleTestProjectContext project)
+        private void SetupAssetsAndProps(SimpleTestProjectContext project, IEnumerable<string> suppressedAdvisories = null)
         {
             Directory.CreateDirectory(project.ProjectExtensionsPath);
 
@@ -775,6 +875,13 @@ namespace NuGet.XPlat.FuncTest
                 "NuGet.XPlat.FuncTest.compiler.resources.Test.OnePackage.project.assets.json",
                 GetType()
             );
+            if (suppressedAdvisories != null)
+            {
+                string suppressedEntries = string.Join(", ", suppressedAdvisories.Select(a => $"\"{a}\": \"\""));
+                assetsContent = assetsContent.Replace(
+                    "\"auditMode\": \"direct\"",
+                    $"\"auditMode\": \"direct\", \"suppressedAdvisories\": {{ {suppressedEntries} }}");
+            }
             string propsContent = ResourceTestUtility.GetResource(
                 "NuGet.XPlat.FuncTest.compiler.resources.Test.ProjectA.csproj.nuget.g.props",
                 GetType()
@@ -784,7 +891,7 @@ namespace NuGet.XPlat.FuncTest
             File.WriteAllText(propsPath, propsContent);
         }
 
-        private static MockServer SetupMockServer()
+        private static MockServer SetupMockServer(string baseVulnerabilityJson = null)
         {
             var mockServer = new MockServer();
 
@@ -810,7 +917,7 @@ namespace NuGet.XPlat.FuncTest
         }}
     ]";
 
-            string baseVulnerabilityJson = $@"
+            baseVulnerabilityJson ??= $@"
     {{
         ""task"": [
             {{

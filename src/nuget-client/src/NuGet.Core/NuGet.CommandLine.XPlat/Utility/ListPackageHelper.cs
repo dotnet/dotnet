@@ -4,6 +4,9 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using NuGet.Protocol;
 
 namespace NuGet.CommandLine.XPlat.Utility
 {
@@ -28,5 +31,38 @@ namespace NuGet.CommandLine.XPlat.Utility
             p => p.ResolvedPackageMetadata.Vulnerabilities != null;
         internal static readonly Func<InstalledPackageReference, bool> LatestPackagesFilterForVulnerable =
             p => p.LatestPackageMetadata.Vulnerabilities != null;
+
+        internal static bool IsVulnerabilitySuppressed(Uri? advisoryUrl, IReadOnlySet<string>? suppressedAdvisories)
+            => suppressedAdvisories is { Count: > 0 }
+                && advisoryUrl != null
+                && suppressedAdvisories.Contains(advisoryUrl.OriginalString);
+
+        internal static IEnumerable<PackageVulnerabilityMetadata>? GetUnsuppressedVulnerabilities(
+            IEnumerable<PackageVulnerabilityMetadata>? vulnerabilities,
+            IReadOnlySet<string>? suppressedAdvisories)
+        {
+            if (vulnerabilities == null)
+            {
+                return null;
+            }
+
+            if (suppressedAdvisories is not { Count: > 0 })
+            {
+                return vulnerabilities;
+            }
+
+            return vulnerabilities.Where(v => !IsVulnerabilitySuppressed(v?.AdvisoryUrl, suppressedAdvisories));
+        }
+
+        internal static bool HasUnsuppressedVulnerabilities(
+            InstalledPackageReference package,
+            IReadOnlySet<string>? suppressedAdvisories)
+        {
+            IEnumerable<PackageVulnerabilityMetadata>? vulnerabilities = GetUnsuppressedVulnerabilities(
+                package.ResolvedPackageMetadata.Vulnerabilities,
+                suppressedAdvisories);
+
+            return vulnerabilities?.Any() == true;
+        }
     }
 }

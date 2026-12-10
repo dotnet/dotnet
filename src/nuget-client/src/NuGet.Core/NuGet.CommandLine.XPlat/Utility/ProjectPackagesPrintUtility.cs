@@ -23,11 +23,13 @@ namespace NuGet.CommandLine.XPlat.Utility
         /// <param name="packages">A list of framework packages. Check <see cref="FrameworkPackages"/></param>
         /// <param name="listPackageArgs">Command line options</param>
         /// <param name="hasAutoReference">At least one discovered package is autoreference</param>
+        /// <param name="suppressedAdvisories">Optional set of suppressed advisory URLs to exclude from vulnerability reports</param>
         /// <returns>The list of package metadata</returns>
         internal static List<ListPackageReportFrameworkPackage> GetPackagesMetadata(
             IEnumerable<FrameworkPackages> packages,
             ListPackageArgs listPackageArgs,
-            ref bool hasAutoReference)
+            ref bool hasAutoReference,
+            IReadOnlySet<string> suppressedAdvisories = null)
         {
             var projectFrameworkPackages = new List<ListPackageReportFrameworkPackage>();
 
@@ -48,7 +50,7 @@ namespace NuGet.CommandLine.XPlat.Utility
                 {
 
                     targetFrameworkPackageMetadata.TopLevelPackages = GetFrameworkPackageMetadata(
-                        frameworkTopLevelPackages, printingTransitive: false, listPackageArgs.ReportType, ref tableHasAutoReference).ToList();
+                        frameworkTopLevelPackages, printingTransitive: false, listPackageArgs.ReportType, ref tableHasAutoReference, suppressedAdvisories).ToList();
                     hasAutoReference = hasAutoReference || tableHasAutoReference;
                 }
 
@@ -56,7 +58,7 @@ namespace NuGet.CommandLine.XPlat.Utility
                 if (listPackageArgs.IncludeTransitive && frameworkTransitivePackages.Any())
                 {
                     targetFrameworkPackageMetadata.TransitivePackages = GetFrameworkPackageMetadata(
-                        frameworkTransitivePackages, printingTransitive: true, listPackageArgs.ReportType, ref tableHasAutoReference).ToList();
+                        frameworkTransitivePackages, printingTransitive: true, listPackageArgs.ReportType, ref tableHasAutoReference, suppressedAdvisories).ToList();
                 }
             }
 
@@ -67,7 +69,8 @@ namespace NuGet.CommandLine.XPlat.Utility
             IEnumerable<InstalledPackageReference> frameworkPackages,
             bool printingTransitive,
             ReportType reportType,
-            ref bool tableHasAutoReference)
+            ref bool tableHasAutoReference,
+            IReadOnlySet<string> suppressedAdvisories = null)
         {
             if (!frameworkPackages.Any())
             {
@@ -82,7 +85,7 @@ namespace NuGet.CommandLine.XPlat.Utility
                 autoReference: printingTransitive ? false : p.AutoReference,
                 resolvedVersion: GetPackageVersion(p),
                 latestVersion: reportType == ReportType.Outdated ? GetPackageVersion(p, useLatest: true) : null,
-                vulnerabilities: reportType == ReportType.Vulnerable ? p.ResolvedPackageMetadata.Vulnerabilities?.ToList() : null,
+                vulnerabilities: reportType == ReportType.Vulnerable ? ListPackageHelper.GetUnsuppressedVulnerabilities(p.ResolvedPackageMetadata.Vulnerabilities, suppressedAdvisories)?.ToList() : null,
                 deprecationReasons: reportType == ReportType.Deprecated ? p.ResolvedPackageMetadata.GetDeprecationMetadataAsync().Result : null,
                 alternativePackage: reportType == ReportType.Deprecated ? (p.ResolvedPackageMetadata.GetDeprecationMetadataAsync().Result)?.AlternatePackage : null
             ));
