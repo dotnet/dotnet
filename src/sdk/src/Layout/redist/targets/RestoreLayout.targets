@@ -48,8 +48,8 @@
     <AspNetCoreSharedFxArchiveFileName>aspnetcore-runtime-$(MicrosoftAspNetCoreAppRuntimePackageVersion)-$(AspNetCoreArchiveRid)$(ArchiveExtension)</AspNetCoreSharedFxArchiveFileName>
 
     <!-- Untar/Unzip Include patterns that extract only a shared framework directory from its runtime archive. -->
-    <AspNetCoreSharedFxExtractInclude>shared$(DirectorySeparatorChar)Microsoft.AspNetCore.App$(DirectorySeparatorChar)**</AspNetCoreSharedFxExtractInclude>
-    <WinFormsAndWpfSharedFxExtractInclude>shared$(DirectorySeparatorChar)Microsoft.WindowsDesktop.App$(DirectorySeparatorChar)**</WinFormsAndWpfSharedFxExtractInclude>
+    <AspNetCoreSharedFxExtractInclude>shared$([System.IO.Path]::DirectorySeparatorChar)Microsoft.AspNetCore.App$([System.IO.Path]::DirectorySeparatorChar)**</AspNetCoreSharedFxExtractInclude>
+    <WinFormsAndWpfSharedFxExtractInclude>shared$([System.IO.Path]::DirectorySeparatorChar)Microsoft.WindowsDesktop.App$([System.IO.Path]::DirectorySeparatorChar)**</WinFormsAndWpfSharedFxExtractInclude>
 
     <!-- URLs -->
     <InternalBuild Condition="$(SYSTEM_TEAMPROJECT) == 'internal'">true</InternalBuild>

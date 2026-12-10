@@ -17,6 +17,29 @@ namespace Microsoft.CoreSdkTasks.Tests;
 public class IncrementalLayoutTests : SdkTest
 {
     [TestMethod]
+    public void RestoreLayoutArchiveFiltersUsePlatformDirectorySeparator()
+    {
+        string root = TestAssetsManager.CreateTestDirectory().Path;
+        string targetsPath = GetLayoutTargetsPath("RestoreLayout.targets");
+        string projectPath = Path.Combine(root, "restore-layout.proj");
+        File.WriteAllText(
+            projectPath,
+            $"""
+            <Project>
+              <Import Project="{Escape(targetsPath)}" />
+            </Project>
+            """);
+
+        using var collection = new ProjectCollection();
+        Project project = collection.LoadProject(projectPath);
+
+        project.GetPropertyValue("AspNetCoreSharedFxExtractInclude")
+            .Should().Be($"shared{Path.DirectorySeparatorChar}Microsoft.AspNetCore.App{Path.DirectorySeparatorChar}**");
+        project.GetPropertyValue("WinFormsAndWpfSharedFxExtractInclude")
+            .Should().Be($"shared{Path.DirectorySeparatorChar}Microsoft.WindowsDesktop.App{Path.DirectorySeparatorChar}**");
+    }
+
+    [TestMethod]
     public void GetArchiveLayoutEnumeratesFilteredZipAndTarEntries()
     {
         string root = TestAssetsManager.CreateTestDirectory().Path;
