@@ -99,7 +99,7 @@ public class GivenDotNetLinuxInstallers : SdkTest
             .Execute("x", installerPath)
             .Should().Pass();
 
-        // Find and extract data.tar (could be .gz, .xz, or .zst)
+        // Find and extract data.tar (arcade's CreateDebPackage writes data.tar.gz)
         var dataTar = Directory.GetFiles(tempDir, "data.tar*").FirstOrDefault();
         if (dataTar != null)
         {
