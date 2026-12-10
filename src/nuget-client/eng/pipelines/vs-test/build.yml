@@ -11,17 +11,19 @@ steps:
     displayName: "Install Swix Plugin"
     inputs:
       dropName: "Tests/$(System.TeamProject)/$(Build.DefinitionName)/$(SourceBranch)/$(Build.BuildId)"
-  - task: PowerShell@1
+  - task: PowerShell@2
     displayName: "Run Configure.ps1"
     inputs:
-      scriptName: "$(Build.Repository.LocalPath)\\configure.ps1"
+      filePath: "$(Build.Repository.LocalPath)\\configure.ps1"
       arguments: "-Force"
+      failOnStderr: true
 
-  - task: PowerShell@1
+  - task: PowerShell@2
     displayName: "Set build variables"
     inputs:
-      scriptType: "inlineScript"
-      inlineScript: |
+      targetType: "inline"
+      failOnStderr: true
+      script: |
         try {
           $buildNumber = dotnet msbuild -getProperty:PreReleaseVersion $(Build.Repository.LocalPath)\build\config.props
           Write-Host "Setting build number to: $buildNumber"
@@ -42,17 +44,19 @@ steps:
           throw $_
         }
 
-  - task: PowerShell@1
+  - task: PowerShell@2
     inputs:
-      scriptName: "$(Build.Repository.LocalPath)\\scripts\\cibuild\\ConfigureVstsBuild.ps1"
+      filePath: "$(Build.Repository.LocalPath)\\scripts\\cibuild\\ConfigureVstsBuild.ps1"
       arguments: "-BuildRTM false -RepositoryPath $(Build.Repository.LocalPath) -BranchName $(SourceBranch) -CommitHash $(Build.SourceVersion) -BuildNumber $(NuGetVersion)"
+      failOnStderr: true
     displayName: "Configure VSTS CI Environment"
 
-  - task: PowerShell@1
+  - task: PowerShell@2
     displayName: "Print Environment Variables"
     inputs:
-      scriptType: "inlineScript"
-      inlineScript: |
+      targetType: "inline"
+      failOnStderr: true
+      script: |
         Get-ChildItem Env: | Sort-Object Name | Format-Table -Wrap -AutoSize
     condition: "always()"
 
@@ -61,11 +65,12 @@ steps:
   # won't be able to determine the URL to embed in the pdbs.
   # Therefore, we need to add the GitHub repo URL as a remote, and tell SourceLink.GitHub what that remote name is.
   # We do this even when github is the origin URL, to avoid warnings in the CI logs.
-  - task: PowerShell@1
+  - task: PowerShell@2
     displayName: "Prepare for source link"
     inputs:
-      scriptType: "inlineScript"
-      inlineScript: |
+      targetType: "inline"
+      failOnStderr: true
+      script: |
         try {
           $nugetUrl = "https://github.com/NuGet/NuGet.Client.git"
           if (@(& git remote).Contains("github"))
@@ -113,11 +118,12 @@ steps:
       configuration: "$(BuildConfiguration)"
       msbuildArguments: "/restore:false /target:BuildVSIX /property:ExcludeTestProjects=false /property:IsCIBuild=true /binarylogger:$(Build.StagingDirectory)\\binlog\\07.PackVSIX.binlog"
 
-  - task: PowerShell@1
+  - task: PowerShell@2
     displayName: "Prepare for SBOM generation"
     inputs:
-      scriptType: "inlineScript"
-      inlineScript: |
+      targetType: "inline"
+      failOnStderr: true
+      script: |
         mkdir $(Build.ArtifactStagingDirectory)/sbom
 
   - task: ManifestGeneratorTask@0
@@ -202,13 +208,14 @@ steps:
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
-  - task: PowerShell@1
+  - task: PowerShell@2
     displayName: "Set DartLab variables for tests"
     name: "dartlab_variables"
     inputs:
-      scriptType: "inlineScript"
+      targetType: "inline"
+      failOnStderr: true
       # MicroBuildOutputFolderOverride defined by template and redirects MicroBuildBuildVSBootstrapper output https://dev.azure.com/devdiv/1ESPipelineTemplates/_git/MicroBuildTemplate?path=/azure-pipelines/Jobs/Job.yml&version=GBrelease&line=21&lineEnd=22&lineStartColumn=1&lineEndColumn=36&lineStyle=plain&_a=contents
-      inlineScript: |
+      script: |
         try {
           $json = Get-Content "${env:Build_StagingDirectory}\MicroBuild\Output\Bootstrapperinfo.json" | ConvertFrom-Json
 
@@ -239,11 +246,12 @@ steps:
       solution: 'build\runsettings.proj'
       msbuildArguments: '/restore:false /property:OutputPath="$(Build.StagingDirectory)\RunSettings" /property:TestDrop="$(RunSettingsDrop)" /binarylogger:$(Build.StagingDirectory)\\binlog\\13.GenerateRunSettings.binlog'
 
-  - task: PowerShell@1
+  - task: PowerShell@2
     displayName: "Copy VS integration test binaries"
     inputs:
-      scriptType: "inlineScript"
-      inlineScript: |
+      targetType: "inline"
+      failOnStderr: true
+      script: |
         try {
           Write-Output "Copying NuGet.OptProf binaries"
           Copy-Item "test\NuGet.Tests.Apex\NuGet.OptProf\bin\$(BuildConfiguration)" "$(Build.StagingDirectory)\RunSettings\NuGet.OptProf\" -Recurse -ErrorAction Stop
