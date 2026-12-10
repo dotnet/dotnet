@@ -138,19 +138,21 @@ stages:
 ## deployAndRunTestsStepList
 ##############################
     deployAndRunTestsStepList:
-    - task: PowerShell@1
+    - task: PowerShell@2
       displayName: "Define variables"
       inputs:
-        scriptType: "inlineScript"
-        inlineScript: |
+        targetType: "inline"
+        failOnStderr: true
+        script: |
           $EndToEndTestCommandToRunPart = '"' + "Run-Test -Exclude '${env:PART}' -Verbose *>&1 | Tee-Object $(System.DefaultWorkingDirectory)\artifacts\EndToEnd\FullLog_$(Build.BuildNumber).txt" +'"'
           Write-Host "##vso[task.setvariable variable=EndToEndTestCommandToRunPart]$EndToEndTestCommandToRunPart"
 
-    - task: PowerShell@1
+    - task: PowerShell@2
       displayName: "Print Environment Variables"
       inputs:
-        scriptType: "inlineScript"
-        inlineScript: |
+        targetType: "inline"
+        failOnStderr: true
+        script: |
           Get-ChildItem Env: | Sort-Object Name | Format-Table -Wrap -AutoSize
 
     - task: DownloadPipelineArtifact@2
@@ -175,18 +177,20 @@ stages:
         artifactName: "scripts"
         downloadPath: "$(Build.StagingDirectory)/scripts"
 
-    - task: PowerShell@1
+    - task: PowerShell@2
       displayName: "SetupFunctionalTests.ps1"
       inputs:
-        scriptName: "$(Build.StagingDirectory)/scripts/e2etests/SetupFunctionalTests.ps1"
+        filePath: "$(Build.StagingDirectory)/scripts/e2etests/SetupFunctionalTests.ps1"
+        failOnStderr: true
 
-    - task: PowerShell@1
+    - task: PowerShell@2
       displayName: "RunFunctionalTests.ps1"
       timeoutInMinutes: 75
       continueOnError: "false"
       inputs:
-        scriptName: "$(Build.StagingDirectory)/scripts/e2etests/RunFunctionalTests.ps1"
+        filePath: "$(Build.StagingDirectory)/scripts/e2etests/RunFunctionalTests.ps1"
         arguments: "-PMCCommand $(EndToEndTestCommandToRunPart) -PMCLaunchWaitTimeInSecs 30 -EachTestTimoutInSecs 600 -NuGetDropPath $(System.DefaultWorkingDirectory)\\artifacts -FuncTestRoot $(System.DefaultWorkingDirectory)\\artifacts -RunCounter $(Build.BuildNumber)"
+        failOnStderr: true
       condition: "and(succeeded(), not(eq(variables['IsOfficialBuild'], 'true')))"
 
     - task: PublishTestResults@2

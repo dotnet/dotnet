@@ -66,6 +66,7 @@ resources:
     ref: refs/tags/Production
 
 variables:
+  AGENT_RESTRICT_EOL_NODE_VERSIONS: true
   DOTNET_NOLOGO: 1
   CI: true
   Codeql.Enabled: false
