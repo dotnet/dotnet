@@ -153,8 +153,15 @@
     <!-- Ensure the target parent dir has been created. -->
     <MakeDir Directories="$(SourceBuiltAssetsDir)" />
 
-    <Exec Command="tar --numeric-owner --owner=2001 --group=2001 -czhf $(SourceBuiltTarballName) $([System.IO.Path]::GetFileName('$(SourceBuiltVersionName)')) *"
-          WorkingDirectory="$(SourceBuiltLayoutDir)" />
+    <!-- The layout is populated with symbolic links, so follow them to archive the files that they point to. -->
+    <TarDirectory SourceDirectory="$(SourceBuiltLayoutDir)"
+                  DestinationFile="$(SourceBuiltTarballName)"
+                  Overwrite="true"
+                  Compression="GZip"
+                  Format="Gnu"
+                  OwnerId="2001"
+                  GroupId="2001"
+                  FollowSymbolicLinks="true" />
 
     <Message Importance="High" Text="Packaged source-built artifacts to $(SourceBuiltTarballName)" />
 
