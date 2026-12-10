@@ -439,6 +439,159 @@ namespace NuGet.CommandLine.Xplat.Tests
                 Assert.Equal(includeTopLevelPositives ? 1 : 0, allPackages.First().TopLevelPackages.Count());
                 Assert.Equal(includeTransitivePositives ? 1 : 0, allPackages.First().TransitivePackages.Count());
             }
+
+            [Fact]
+            public void FilterPackages_WithSuppressedAdvisories_FiltersFullySuppressedAndKeepsPartiallySuppressed()
+            {
+                // Arrange
+                var packages = new FrameworkPackages("net8.0", "net8.0")
+                {
+                    TopLevelPackages = new List<InstalledPackageReference>
+                    {
+                        ListPackageTestHelper.CreateInstalledPackageReference(packageId: "FullySuppressedTop", vulnerabilityCount: 1),
+                        ListPackageTestHelper.CreateInstalledPackageReference(packageId: "PartiallySuppressedTop", vulnerabilityCount: 2),
+                    },
+                    TransitivePackages = new List<InstalledPackageReference>
+                    {
+                        ListPackageTestHelper.CreateInstalledPackageReference(packageId: "FullySuppressedTransitive", vulnerabilityCount: 1),
+                    }
+                };
+
+                var output = new StringBuilder();
+                var error = new StringBuilder();
+                using TextWriter consoleOut = new StringWriter(output);
+                using TextWriter consoleError = new StringWriter(error);
+
+                var allPackages = new List<FrameworkPackages> { packages };
+                var listPackageArgs = new ListPackageArgs(
+                    path: "",
+                    packageSources: new List<PackageSource>(),
+                    frameworks: new List<string>(),
+                    reportType: ReportType.Vulnerable,
+                    renderer: new ListPackageConsoleRenderer(consoleOut, consoleError),
+                    includeTransitive: true,
+                    prerelease: false,
+                    highestPatch: false,
+                    highestMinor: false,
+                    auditSources: null,
+                    logger: new Mock<ILogger>().Object,
+                    cancellationToken: CancellationToken.None);
+                var suppressedAdvisories = new HashSet<string>(StringComparer.Ordinal) { "http://example/advisory0" };
+
+                // Act
+                bool isFilteredSetNonEmpty = ListPackageCommandRunner.FilterPackages(allPackages, listPackageArgs, suppressedAdvisories);
+                bool hasAutoReference = false;
+                List<ListPackageReportFrameworkPackage> reportFrameworks = ProjectPackagesPrintUtility.GetPackagesMetadata(
+                    allPackages,
+                    listPackageArgs,
+                    ref hasAutoReference,
+                    suppressedAdvisories);
+
+                // Assert
+                Assert.True(isFilteredSetNonEmpty);
+                InstalledPackageReference remainingTopLevel = Assert.Single(allPackages.Single().TopLevelPackages);
+                Assert.Equal("PartiallySuppressedTop", remainingTopLevel.Name);
+                Assert.Empty(allPackages.Single().TransitivePackages);
+
+                ListPackageReportFrameworkPackage reportFramework = Assert.Single(reportFrameworks);
+                ListReportPackage reportedPackage = Assert.Single(reportFramework.TopLevelPackages);
+                Assert.Equal("PartiallySuppressedTop", reportedPackage.PackageId);
+                var reportedVulnerability = Assert.Single(reportedPackage.Vulnerabilities);
+                Assert.Equal("http://example/advisory1", reportedVulnerability.AdvisoryUrl.OriginalString);
+                Assert.Null(reportFramework.TransitivePackages);
+            }
+
+            [Fact]
+            public void FilterPackages_WhenAllAdvisoriesSuppressed_ReturnsFalse()
+            {
+                // Arrange
+                var packages = new FrameworkPackages("net8.0", "net8.0")
+                {
+                    TopLevelPackages = new List<InstalledPackageReference>
+                    {
+                        ListPackageTestHelper.CreateInstalledPackageReference(packageId: "PackageA", vulnerabilityCount: 1),
+                    },
+                    TransitivePackages = new List<InstalledPackageReference>
+                    {
+                        ListPackageTestHelper.CreateInstalledPackageReference(packageId: "PackageB", vulnerabilityCount: 2),
+                    }
+                };
+
+                var output = new StringBuilder();
+                var error = new StringBuilder();
+                using TextWriter consoleOut = new StringWriter(output);
+                using TextWriter consoleError = new StringWriter(error);
+
+                var allPackages = new List<FrameworkPackages> { packages };
+                var listPackageArgs = new ListPackageArgs(
+                    path: "",
+                    packageSources: new List<PackageSource>(),
+                    frameworks: new List<string>(),
+                    reportType: ReportType.Vulnerable,
+                    renderer: new ListPackageConsoleRenderer(consoleOut, consoleError),
+                    includeTransitive: true,
+                    prerelease: false,
+                    highestPatch: false,
+                    highestMinor: false,
+                    auditSources: null,
+                    logger: new Mock<ILogger>().Object,
+                    cancellationToken: CancellationToken.None);
+                var suppressedAdvisories = new HashSet<string>(StringComparer.Ordinal)
+                {
+                    "http://example/advisory0",
+                    "http://example/advisory1"
+                };
+
+                // Act
+                bool isFilteredSetNonEmpty = ListPackageCommandRunner.FilterPackages(allPackages, listPackageArgs, suppressedAdvisories);
+
+                // Assert
+                Assert.False(isFilteredSetNonEmpty);
+                Assert.Empty(allPackages.Single().TopLevelPackages);
+                Assert.Empty(allPackages.Single().TransitivePackages);
+            }
+
+            [Fact]
+            public void FilterPackages_WithSuppressedAdvisoryDifferentCase_DoesNotSuppress()
+            {
+                // Arrange
+                var packages = new FrameworkPackages("net8.0", "net8.0")
+                {
+                    TopLevelPackages = new List<InstalledPackageReference>
+                    {
+                        ListPackageTestHelper.CreateInstalledPackageReference(packageId: "PackageA", vulnerabilityCount: 1),
+                    },
+                    TransitivePackages = new List<InstalledPackageReference>()
+                };
+
+                var output = new StringBuilder();
+                var error = new StringBuilder();
+                using TextWriter consoleOut = new StringWriter(output);
+                using TextWriter consoleError = new StringWriter(error);
+
+                var allPackages = new List<FrameworkPackages> { packages };
+                var listPackageArgs = new ListPackageArgs(
+                    path: "",
+                    packageSources: new List<PackageSource>(),
+                    frameworks: new List<string>(),
+                    reportType: ReportType.Vulnerable,
+                    renderer: new ListPackageConsoleRenderer(consoleOut, consoleError),
+                    includeTransitive: false,
+                    prerelease: false,
+                    highestPatch: false,
+                    highestMinor: false,
+                    auditSources: null,
+                    logger: new Mock<ILogger>().Object,
+                    cancellationToken: CancellationToken.None);
+                var suppressedAdvisories = new HashSet<string>(StringComparer.Ordinal) { "HTTP://EXAMPLE/ADVISORY0" };
+
+                // Act
+                bool isFilteredSetNonEmpty = ListPackageCommandRunner.FilterPackages(allPackages, listPackageArgs, suppressedAdvisories);
+
+                // Assert
+                Assert.True(isFilteredSetNonEmpty);
+                Assert.Single(allPackages.Single().TopLevelPackages);
+            }
         }
 
         [Fact]
