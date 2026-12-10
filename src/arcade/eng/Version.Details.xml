@@ -114,6 +114,10 @@
       <Uri>https://github.com/dotnet/runtime</Uri>
       <Sha>6aa72daa24f66c01c3d7b6a32519e9d21396deec</Sha>
     </Dependency>
+    <Dependency Name="System.Text.Json" Version="10.0.16">
+      <Uri>https://github.com/dotnet/dotnet</Uri>
+      <Sha>70751fcf866e05a69b085a8d9e233b5da81aef80</Sha>
+    </Dependency>
     <Dependency Name="Microsoft.DncEng.SecretManager" Version="1.1.0-beta.26567.1">
       <Uri>https://github.com/dotnet/dnceng</Uri>
       <Sha>a8fe06508e3318b2c1c94234b81053326bd33e4c</Sha>

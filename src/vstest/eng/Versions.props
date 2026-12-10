@@ -87,6 +87,7 @@
     <!-- Source-only MTP server-mode client (compiled into CrossPlatEngine), shipped by microsoft/testfx#10085. Restored from the dotnet-tools feed already configured in NuGet.config. -->
     <MicrosoftTestingPlatformServerModeClientSourcesVersion>2.4.0-preview.26410.1</MicrosoftTestingPlatformServerModeClientSourcesVersion>
     <MoqVersion>4.16.1</MoqVersion>
+    <SystemTextJsonVersion>10.0.16</SystemTextJsonVersion>
     <!-- For coverage use our own package on latest stable -->
     <MicrosoftCodeCoverageVersion>18.3.0</MicrosoftCodeCoverageVersion>
     <!-- These versions are used for running unit tests, and running acceptance tests. They are also used as the default version for projects
