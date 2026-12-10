@@ -39,6 +39,18 @@ namespace Microsoft.Build.BackEnd.SdkResolution
             var resolvers = !string.Equals(IncludeDefaultResolver, "false", StringComparison.OrdinalIgnoreCase) ?
                 new List<SdkResolver> { new DefaultSdkResolver() }
                 : new List<SdkResolver>();
+
+            // Fold in any resolvers the host registered in-process via SdkResolver.Register. These run on
+            // this reflection-free path (no Assembly.LoadFrom), so they work in a trimmed / Native AOT host
+            // and never reach the dynamic-loading failure (MSB4282). They are ordered with the built-in
+            // resolver by Priority, matching how disk-discovered resolvers are ordered.
+            IReadOnlyList<SdkResolver> registeredResolvers = SdkResolver.RegisteredResolvers;
+            if (registeredResolvers.Count > 0)
+            {
+                resolvers.AddRange(registeredResolvers);
+                resolvers.Sort((left, right) => left.Priority.CompareTo(right.Priority));
+            }
+
             return resolvers;
         }
 

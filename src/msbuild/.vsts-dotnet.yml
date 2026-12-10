@@ -2,12 +2,6 @@ trigger:
 - main
 - vs*
 
-# If defined here, these values are not overrideable
-# Once they exist, we should define these as "runtime parameters"
-# https://github.com/Microsoft/azure-pipelines-yaml/pull/129
-# variables:
-#   SkipApplyOptimizationData: false
-
 parameters:
 - name: OptProfDropName
   displayName: Optional OptProfDrop Override
@@ -30,6 +24,13 @@ variables:
   # if OptProfDrop is not set, string '$(OptProfDrop)' will be passed to the build script.
   - name: OptProfDrop
     value: ''
+  # Hardcoded OptProf baseline: a known-good OptimizationData drop from vs18.11's
+  # MSBuild-OptProf pipeline. A freshly-cut vs* release branch has no OptProf data of its own,
+  # so it inherits this value (see the vs* block below) and its first official build succeeds
+  # without the manual OptProf bootstrap rerun. Refresh this each release in the main-bump PR
+  # (documentation/release-checklist.md, Phase 3) via scripts/Get-LatestOptProfDrop.ps1.
+  - name: OptProfBaselineDrop
+    value: 'OptimizationData/DotNet-msbuild-Trusted/vs18.11/20261022.3/15776691/1'
   - name: requireDefaultChannels
     value: false
   - name: SourceBranch
@@ -38,10 +39,12 @@ variables:
   - ${{ if not(startsWith(variables['Build.SourceBranch'], 'refs/heads/vs')) }}:
     - name: SourceBranch
       value: main
-  # Use a fixed branch-specific OptProf baseline for vs18.9.
-  - ${{ if eq(variables['Build.SourceBranch'], 'refs/heads/vs18.9') }}:
+  # On a vs* release branch, seed OptProf from the hardcoded baseline above instead of trying to
+  # resolve branch-specific data that does not exist yet at branch-cut time. (main is unaffected:
+  # it keeps collecting and resolving its own OptProf via SourceBranch.)
+  - ${{ if startsWith(variables['Build.SourceBranch'], 'refs/heads/vs') }}:
     - name: OptProfDrop
-      value: OptimizationData/DotNet-msbuild-Trusted/vs18.9/20260907.9/15235178/1
+      value: $(OptProfBaselineDrop)
     - name: SourceBranch
       value: ''
   # if OptProfDropName is set as a parameter, set OptProfDrop to the parameter and unset SourceBranch
@@ -50,10 +53,11 @@ variables:
       value: ${{ parameters.OptProfDropName }}
     - name: SourceBranch
       value: ''
-  # Override SkipApplyOptimizationData to true when disabling OptProf data collection
-  - ${{ if eq(parameters.enableOptProf, false) }}:
-    - name: SkipApplyOptimizationData
-      value: true
+  - name: SkipApplyOptimizationDataArg
+    ${{ if eq(parameters.enableOptProf, false) }}:
+      value: '/p:EnableNgenOptimization=false'
+    ${{ else }}:
+      value: ''
   - name: EnableReleaseOneLocBuild
     value: false
   - ${{ if eq(variables['Build.SourceBranch'], 'refs/heads/main') }}:

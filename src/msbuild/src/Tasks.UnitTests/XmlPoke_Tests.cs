@@ -23,6 +23,9 @@ namespace Microsoft.Build.UnitTests
     public sealed class XmlPoke_Tests
     {
         private const string XmlNamespaceUsedByTests = "http://nsurl";
+        private readonly ITestOutputHelper _output;
+
+        public XmlPoke_Tests(ITestOutputHelper output) => _output = output;
 
         private const string _xmlFileWithNs = @"<?xml version='1.0' encoding='utf-8'?>
 
@@ -41,6 +44,14 @@ namespace Microsoft.Build.UnitTests
   <variable Type='String' Name='c'></variable>
   <method AccessModifier='public static' Name='GetVal' />
 </class>";
+
+        private const string _xmlFileNoNsWithDtd = @"<?xml version='1.0' encoding='utf-8'?>
+
+<!DOCTYPE note SYSTEM ""Note.dtd"">
+<class AccessModifier='public' Name='test'>
+  <variable Type='String' Name='a'></variable>
+</class>";
+        private const string _malformedXml = "<class>";
 
         [Fact]
         public void PokeWithNamespace()
@@ -190,6 +201,114 @@ namespace Microsoft.Build.UnitTests
             };
 
             task.Execute().ShouldBeTrue();
+        }
+
+        [Fact]
+        public void PokeDtdShowsTaskSpecificErrorMessageWhenProhibited()
+        {
+            using TestEnvironment env = TestEnvironment.Create(_output);
+            var xmlInput = env.CreateFile("doc.xml", _xmlFileNoNsWithDtd);
+            MockEngine engine = new(_output);
+
+            XmlPoke task = new()
+            {
+                TaskEnvironment = TaskEnvironmentHelper.CreateForTest(),
+                BuildEngine = engine,
+                ProhibitDtd = true,
+                XmlInputPath = new TaskItem(xmlInput.Path),
+                Query = "//variable/@Name",
+                Value = new TaskItem("Mert"),
+            };
+
+            task.Execute().ShouldBeFalse();
+            engine.Log.ShouldContain("MSB3733");
+            engine.Log.ShouldContain("DTD");
+            engine.Log.ShouldContain(nameof(XmlPoke));
+            engine.Log.ShouldContain("ProhibitDtd");
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("18.11")]
+        [InlineData("999.999")]
+        public void PokeDtdBehaviorDependsOnRuntimeAndChangeWave(string disabledWave)
+        {
+            using TestEnvironment env = TestEnvironment.Create(_output);
+            env.SetEnvironmentVariable("MSBUILDDISABLEFEATURESFROMVERSION", disabledWave);
+            ChangeWaves.ResetStateForTests();
+
+#if NETFRAMEWORK
+            bool shouldProhibitDtd = disabledWave is null or "999.999";
+#else
+            bool shouldProhibitDtd = false;
+#endif
+
+            var xmlInput = env.CreateFile("doc.xml", _xmlFileNoNsWithDtd);
+            MockEngine engine = new(_output);
+            XmlPoke task = new()
+            {
+                TaskEnvironment = TaskEnvironmentHelper.CreateForTest(),
+                BuildEngine = engine,
+                XmlInputPath = new TaskItem(xmlInput.Path),
+                Query = "//variable/@Name",
+                Value = new TaskItem("updated"),
+            };
+
+            task.ProhibitDtd.ShouldBe(shouldProhibitDtd);
+            task.Execute().ShouldBe(!shouldProhibitDtd);
+            if (shouldProhibitDtd)
+            {
+                File.ReadAllText(xmlInput.Path).ShouldBe(_xmlFileNoNsWithDtd);
+            }
+            else
+            {
+                File.ReadAllText(xmlInput.Path).ShouldContain("Name=\"updated\"");
+            }
+        }
+
+        [Fact]
+        public void PokeMalformedXmlShowsGenericInputFileError()
+        {
+            using TestEnvironment env = TestEnvironment.Create(_output);
+            var xmlInput = env.CreateFile("doc.xml", _malformedXml);
+            MockEngine engine = new(_output);
+
+            XmlPoke task = new()
+            {
+                TaskEnvironment = TaskEnvironmentHelper.CreateForTest(),
+                BuildEngine = engine,
+                XmlInputPath = new TaskItem(xmlInput.Path),
+                Query = "//variable/@Name",
+                Value = new TaskItem("Mert"),
+            };
+
+            task.Execute().ShouldBeFalse();
+            engine.Log.ShouldContain("MSB3733");
+            engine.Log.ShouldNotContain("contains a DTD");
+        }
+
+        [WindowsOnlyFact]
+        public void PokeDtd_WhenReReadFails_ShouldNotThrowOutOfExecute()
+        {
+            using TestEnvironment env = TestEnvironment.Create(_output);
+            var xmlInput = env.CreateFile("doc.xml", _xmlFileNoNsWithDtd);
+            MockEngine engine = new(_output);
+
+            using var lingeringWriter =
+                new FileStream(xmlInput.Path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+
+            XmlPoke task = new()
+            {
+                TaskEnvironment = TaskEnvironmentHelper.CreateForTest(),
+                BuildEngine = engine,
+                ProhibitDtd = true,
+                XmlInputPath = new TaskItem(xmlInput.Path),
+                Query = "//variable/@Name",
+                Value = new TaskItem("x"),
+            };
+
+            Should.NotThrow(() => task.Execute().ShouldBeFalse());
+            engine.Log.ShouldContain("MSB3733");
         }
 
         [Fact]
