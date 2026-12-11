@@ -20,6 +20,37 @@
     "Microsoft.DotNet.Arcade.Sdk": "12.0.0-beta.26577.1"
   },
   "test": {
-    "runner": "Microsoft.Testing.Platform"
+    "runner": "Microsoft.Testing.Platform",
+    "affectedTests": {
+      "changes": {
+        "ignore": [
+          "docs/**",
+          "**/*.md"
+        ],
+        "forceAllTests": [
+          "global.json",
+          "**/Directory.Build.*",
+          "**/Directory.Packages.props",
+          "**/*.csproj",
+          "**/*.props",
+          "**/*.targets",
+          "**/*.slnx",
+          "NuGet.config",
+          "*.cmd",
+          "*.sh",
+          "eng/**",
+          "azure-pipelines*.yml",
+          ".github/workflows/**",
+          "test/TestAssets/**",
+          "test/Microsoft.TestPlatform.AdapterUtilities.UnitTests/**"
+        ]
+      },
+      "storage": {
+        "type": "azureDevOpsArtifact",
+        "project": "public",
+        "buildDefinitionId": 217,
+        "artifactName": "VSTest_AffectedTestsMaps"
+      }
+    }
   }
 }
