@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Dependencies>
-  <Source Uri="https://github.com/dotnet/dotnet" Mapping="nuget-client" Sha="0306f968a89b65e12593712eb984c952934cc869" BarId="343598" />
+  <Source Uri="https://github.com/dotnet/dotnet" Mapping="nuget-client" Sha="0306f968a89b65e12593712eb984c952934cc869" BarId="343671" />
   <!--
     Currently this file is required to publish builds to .NET build asset registry.
     See https://github.com/dotnet/arcade/issues/2396 for details.
@@ -56,11 +56,11 @@
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="11.0.0-beta.26578.111">
+    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="11.0.0-beta.26579.107">
       <Uri>https://github.com/dotnet/dotnet</Uri>
       <Sha>0306f968a89b65e12593712eb984c952934cc869</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.XliffTasks" Version="11.0.0-beta.26578.111">
+    <Dependency Name="Microsoft.DotNet.XliffTasks" Version="11.0.0-beta.26579.107">
       <Uri>https://github.com/dotnet/dotnet</Uri>
       <Sha>0306f968a89b65e12593712eb984c952934cc869</Sha>
     </Dependency>
