@@ -118,9 +118,6 @@
     <Analyzer_MicrosoftCodeAnalysisCSharpVersion_LatestVS>$(MicrosoftCodeAnalysisVersion_LatestVS)</Analyzer_MicrosoftCodeAnalysisCSharpVersion_LatestVS>
     <Analyzer_MicrosoftCodeAnalysisCSharpWorkspacesVersion_LatestVS>$(MicrosoftCodeAnalysisVersion_LatestVS)</Analyzer_MicrosoftCodeAnalysisCSharpWorkspacesVersion_LatestVS>
     <Analyzer_MicrosoftCodeAnalysisFeaturesExternalAccessVersion_LatestVS>$(MicrosoftCodeAnalysisVersion_LatestVS)</Analyzer_MicrosoftCodeAnalysisFeaturesExternalAccessVersion_LatestVS>
-    <!-- Lift System.Text.Json brought in transitively by the pinned Roslyn packages to a version without known vulnerabilities.
-         Must stay on 10.0.x (AssemblyVersion 10.0.0.0) to remain loadable in the compiler host. -->
-    <Analyzer_SystemTextJsonVersion>10.0.16</Analyzer_SystemTextJsonVersion>
     <MicrosoftCodeAnalysisPublicApiAnalyzersVersion>3.3.3</MicrosoftCodeAnalysisPublicApiAnalyzersVersion>
     <MicrosoftCodeAnalysisCSharpAnalyzerTestingVersion>1.1.2</MicrosoftCodeAnalysisCSharpAnalyzerTestingVersion>
     <MicrosoftCodeAnalysisCSharpCodeFixTestingVersion>1.1.2</MicrosoftCodeAnalysisCSharpCodeFixTestingVersion>

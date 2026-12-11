@@ -46,8 +46,7 @@
     <PackageVersion Include="SQLitePCLRaw.core" Version="$(SQLitePCLRawVersion)" />
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="$(SQLitePCLRawVersion)" />
     <PackageVersion Include="SQLite3MC.PCLRaw.bundle" Version="$(SQLite3MCPCLRawBundleVersion)" />
-    <!-- Transitive dependencies for Microsoft.Data.SqlClient -->
-    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
-    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+    <!-- Transitive dependency for Microsoft.Data.SqlClient -->
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
   </ItemGroup>
 </Project>
