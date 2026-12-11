@@ -109,6 +109,31 @@ You can use those packages in your own test projects to test your changes, by im
 
 Before using these packages directly, consider writing an Integration test instead, integration tests already do lot of the work for you automatically, and you can debug there easily as well.
 
+## Affected tests pilot
+
+The public Azure DevOps pipeline (`dnceng-public/public`, definition `217`) can collect an affected-test map on `main` for the Windows Release modern .NET AdapterUtilities unit tests. The SDK publishes it as `VSTest_AffectedTestsMaps`. The producer still runs the ordinary full suite. VSTest CI maintainers own the SDK and test-host package pins, artifact permissions, and rollout.
+
+The pilot is enabled by default. Same-repository PRs targeting `main` can use the map. Fork PRs, release PRs, manual and scheduled runs, other operating systems, .NET Framework, and integration suites retain their existing test commands.
+
+To turn off the pilot, set the Azure DevOps pipeline variable `VSTestEnableAffectedTests` to `false`. PRs then run the full suite and push-triggered `main` builds skip the build stage. To disable the pilot for a single queued run, set `disableAffectedTests` to `true`.
+
+The SDK runs the full module when no compatible map is available. If Git setup or selection infrastructure fails, the pipeline leaves that module in the ordinary unit-test run and discards any partial results. Failed, aborted, zero-test, maximum-failure, and cancelled test outcomes are not retried. A testhost crash also fails the run without retrying the module. A confirmed-empty selection is successful.
+
+Before widening the pilot, confirm that a trusted `main` run publishes a map, a same-repository PR consumes it and publishes TRX results, and a forced fallback runs the full module without duplicate results.
+
+For local validation, use a clean scratch checkout, remove `test.affectedTests.storage` from `global.json` to use local maps, and commit that configuration before collecting. On Windows, bootstrap the SDK with the normal build command, then run:
+
+```powershell
+$env:DOTNET_CLI_ENABLE_AFFECTED_TESTS = '1'
+$env:DOTNET_ROOT = "$PWD\.dotnet"
+$project = 'Microsoft.TestPlatform.AdapterUtilities.UnitTests'
+.\.dotnet\dotnet.exe build "test\$project\$project.csproj" -c Release -p:EnableAffectedTests=true
+.\eng\affected-tests.ps1 -Mode Collect -Configuration Release
+.\.dotnet\dotnet.exe test --root-directory "artifacts\bin\$project\Release\net12.0" --test-modules "$project.exe" --no-build --affected-tests --report-trx
+```
+
+Repeat selection after committing and building a mapped source change, and again after moving the local map out of `.cts/mappings`. Expect a subset in the first run and all tests in the second.
+
 ## Debugging Integration Tests
 
 Integration tests (in `test/Microsoft.TestPlatform.Acceptance.IntegrationTests`) run vstest.console and testhost as separate processes. You can attach Visual Studio to those processes automatically by using the `DebugInfo` properties on the test data source attributes.
