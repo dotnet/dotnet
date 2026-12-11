@@ -85,10 +85,10 @@
       "commitSha": "db54c5ce777521cca5965d7564c81d1fd5ebe38f"
     },
     {
-      "barId": 342321,
+      "barId": 344836,
       "path": "source-build-assets",
       "remoteUri": "https://github.com/dotnet/source-build-assets",
-      "commitSha": "d24dd546fe1ec319121d35c738b248c24632f398"
+      "commitSha": "903944d47528b7c4fdd124d58af169ebd51afe80"
     },
     {
       "barId": 344237,
@@ -109,10 +109,10 @@
       "commitSha": "7ab575f499a19faa2b96fcaa2610c7e38cd29eca"
     },
     {
-      "barId": 343251,
+      "barId": 344656,
       "path": "windowsdesktop",
       "remoteUri": "https://github.com/dotnet/windowsdesktop",
-      "commitSha": "f1f3e77fd8fde05e5b238083a9fb9767cc7faf2a"
+      "commitSha": "49d7aa8794d534af30c59b0b2d4156cbecd9eff8"
     },
     {
       "barId": 344848,
