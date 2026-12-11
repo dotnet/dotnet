@@ -51,19 +51,14 @@ internal sealed class ZipData
         return null;
     }
 
-    public static IEnumerable<ZipDataEntry> ReadEntries(string archivePath, string tempDir, string pkgToolPath, TaskLoggingHelper log, bool ignoreContent = false)
+    public static IEnumerable<ZipDataEntry> ReadEntries(string archivePath, string tempDir, string pkgToolPath, bool ignoreContent = false)
     {
         if (FileSignInfo.IsTarGZip(archivePath))
         {
-            // TODO: Remove workaround for https://github.com/dotnet/arcade/issues/16484
-            // Hardlinks are used on Windows but System.Formats.Tar doesn't fully support them yet.
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                return ReadTarGZipEntriesWithExternalTar(archivePath, tempDir, log, ignoreContent);
-            }
-
+            // Links have no content of their own. Their target is signed and the links are preserved on repack.
             return ReadTarGZipEntries(archivePath)
                 .Where(static entry => entry.EntryType != TarEntryType.SymbolicLink &&
+                                       entry.EntryType != TarEntryType.HardLink &&
                                        entry.EntryType != TarEntryType.Directory)
                 .Select(static entry => new ZipDataEntry(entry.Name, entry.DataStream, entry.Length)
                 {
@@ -394,15 +389,12 @@ internal sealed class ZipData
 
     private void RepackTarGZip(TaskLoggingHelper log, string tempDir)
     {
-        // TODO: Remove workaround for https://github.com/dotnet/arcade/issues/16484
-        // Hardlinks are used on Windows but System.Formats.Tar doesn't fully support them yet.
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-        {
-            RepackTarGZipWithExternalTar(log, tempDir);
-            return;
-        }
-
-        using MemoryStream streamToCompress = new();
+        // TarWriter can only copy the unseekable entry data streams of a TarReader into a seekable archive stream.
+        // Write the uncompressed tarball to a temporary file instead of memory, as it can be many times the size of
+        // the compressed one, and then compress it over the original tarball.
+        Directory.CreateDirectory(tempDir);
+        using FileStream streamToCompress = new(Path.Combine(tempDir, $"{Guid.NewGuid()}.tar"), FileMode.CreateNew,
+            FileAccess.ReadWrite, FileShare.None, bufferSize: 81920, FileOptions.DeleteOnClose);
         using (TarWriter writer = new(streamToCompress, leaveOpen: true))
         {
             foreach (TarEntry entry in ReadTarGZipEntries(FileSignInfo.FullPath))
@@ -434,103 +426,6 @@ internal sealed class ZipData
         {
             using GZipStream compressor = new(outputStream, CompressionMode.Compress);
             streamToCompress.CopyTo(compressor);
-        }
-    }
-
-    /// <summary>
-    /// Read tar.gz entries using external tar.exe to properly handle hardlinks.
-    /// Windows tarballs use hardlinks for deduplication, which System.Formats.Tar doesn't yet support.
-    /// When tar.exe extracts hardlinks, they become regular files with the same content.
-    /// </summary>
-    private static IEnumerable<ZipDataEntry> ReadTarGZipEntriesWithExternalTar(string archivePath, string tempDir, TaskLoggingHelper log, bool ignoreContent)
-    {
-        string extractDir = Path.Combine(tempDir, Guid.NewGuid().ToString());
-        Directory.CreateDirectory(extractDir);
-
-        try
-        {
-            // Extract the tarball - tar.exe will resolve hardlinks to regular files
-            if (!RunExternalProcess(log, "tar", $"-xzf \"{archivePath}\" -C \"{extractDir}\"", out _))
-            {
-                throw new Exception($"Failed to extract tar archive: {archivePath}");
-            }
-
-            foreach (var path in Directory.EnumerateFiles(extractDir, "*", SearchOption.AllDirectories))
-            {
-                // Symbolic links require elevated permissions to create on Windows. They should not be used therefore they are not supported.
-                if (new FileInfo(path).LinkTarget != null)
-                {
-                    throw new InvalidOperationException(
-                        $"Symbolic link detected in tar archive '{archivePath}': '{path}'. " +
-                        $"Tarballs containing symbolic links are not supported for signing on Windows.");
-                }
-
-                string relativePath = path.Substring(extractDir.Length + 1).Replace(Path.DirectorySeparatorChar, '/');
-                using var stream = ignoreContent ? null : (Stream)File.Open(path, FileMode.Open);
-                yield return new ZipDataEntry(relativePath, stream);
-            }
-        }
-        finally
-        {
-            if (Directory.Exists(extractDir))
-            {
-                Directory.Delete(extractDir, recursive: true);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Repack tar.gz using external tar.exe to preserve hardlinks.
-    /// Windows tarballs use hardlinks for deduplication, which System.Formats.Tar doesn't yet support.
-    /// </summary>
-    private void RepackTarGZipWithExternalTar(TaskLoggingHelper log, string tempDir)
-    {
-        string extractDir = Path.Combine(tempDir, Guid.NewGuid().ToString());
-        Directory.CreateDirectory(extractDir);
-
-        try
-        {
-            // Extract the tarball - tar.exe will recreate hardlinks
-            if (!RunExternalProcess(log, "tar", $"-xzf \"{FileSignInfo.FullPath}\" -C \"{extractDir}\"", out _))
-            {
-                log.LogError($"Failed to extract tar archive: {FileSignInfo.FullPath}");
-                return;
-            }
-
-            // Replace signed files in the extracted directory
-            foreach (var path in Directory.EnumerateFiles(extractDir, "*", SearchOption.AllDirectories))
-            {
-                // Symbolic links are not supported by the external tar.exe signing path.
-                if (new FileInfo(path).LinkTarget != null)
-                {
-                    throw new InvalidOperationException(
-                        $"Symbolic link detected in tar archive '{FileSignInfo.FullPath}': '{path}'. " +
-                        $"Tarballs containing symbolic links are not supported for signing on Windows.");
-                }
-
-                string relativePath = path.Substring(extractDir.Length + 1).Replace(Path.DirectorySeparatorChar, '/');
-                ZipPart? signedPart = FindNestedPart(relativePath);
-
-                if (signedPart.HasValue)
-                {
-                    log.LogMessage(MessageImportance.Low, $"Copying signed file from {signedPart.Value.FileSignInfo.FullPath} to {FileSignInfo.FullPath} -> {relativePath}");
-                    File.Copy(signedPart.Value.FileSignInfo.FullPath, path, overwrite: true);
-                }
-            }
-
-            // Repack the tarball - tar.exe will detect and preserve hardlinks
-            if (!RunExternalProcess(log, "tar", $"-czf \"{FileSignInfo.FullPath}\" -C \"{extractDir}\" .", out _))
-            {
-                log.LogError($"Failed to create tar archive: {FileSignInfo.FullPath}");
-                return;
-            }
-        }
-        finally
-        {
-            if (Directory.Exists(extractDir))
-            {
-                Directory.Delete(extractDir, recursive: true);
-            }
         }
     }
 

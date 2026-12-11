@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Formats.Tar;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -595,6 +596,36 @@ public class SignToolTests : IDisposable
             string resolvedTarget = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(layoutPath)!, expectedTarget));
             File.ReadAllBytes(layoutPath).Should().BeEquivalentTo(File.ReadAllBytes(resolvedTarget),
                 $"symlink '{symlinkPath}' should resolve to the signed file");
+        }
+    }
+
+    private static void ValidateProducedTarGZipHardlinks(
+        string tarGZipPath,
+        string signedFilePath,
+        (string path, string linkName)[] expectedHardlinks)
+    {
+        var entries = new Dictionary<string, (TarEntryType EntryType, string LinkName, byte[] Content)>();
+        using (FileStream stream = File.OpenRead(tarGZipPath))
+        using (GZipStream decompressor = new(stream, CompressionMode.Decompress))
+        using (TarReader reader = new(decompressor))
+        {
+            while (reader.GetNextEntry() is TarEntry entry)
+            {
+                using var content = new MemoryStream();
+                entry.DataStream?.CopyTo(content);
+                entries[entry.Name] = (entry.EntryType, entry.LinkName, content.ToArray());
+            }
+        }
+
+        byte[] signedContent = File.ReadAllBytes(signedFilePath);
+        foreach ((string path, string linkName) in expectedHardlinks)
+        {
+            entries.Should().ContainKey(path);
+            entries[path].EntryType.Should().Be(TarEntryType.HardLink, $"'{path}' should be preserved as a hardlink");
+            entries[path].LinkName.Should().Be(linkName);
+
+            entries.Should().ContainKey(linkName);
+            entries[linkName].Content.Should().Equal(signedContent, $"hardlink '{path}' should resolve to the signed file");
         }
     }
 
@@ -1222,6 +1253,220 @@ $@"
         });
     }
 
+    [Theory]
+    // Every container exceeds the size budget, so they are repacked one at a time.
+    [InlineData(2, 1)]
+    // Containers above the 40,000 byte budget are repacked alone, smaller ones together.
+    [InlineData(4, 10_000)]
+    // Default budget, all containers are repacked in parallel.
+    [InlineData(8, 0)]
+    public void RepackedContainersDoNotDependOnRepackScheduling(int repackParallelism, long maximumParallelFileSizeInBytes)
+    {
+        var expected = SignContainersAndGetContents("serial", repackParallelism: 1, maximumParallelFileSizeInBytes: 0);
+        var actual = SignContainersAndGetContents("scheduled", repackParallelism, maximumParallelFileSizeInBytes);
+
+        expected.Should().Contain(entry => entry.EndsWith(".dll signed"));
+        actual.Should().Equal(expected);
+    }
+
+    [Fact]
+    public void RunWithCostBudgetKeepsCombinedCostWithinBudget()
+    {
+        var items = new (string Item, long Cost)[] { ("a", 6), ("b", 5), ("c", 4), ("d", 3), ("e", 2), ("f", 1) };
+        var started = new System.Collections.Concurrent.ConcurrentDictionary<string, System.Threading.ManualResetEventSlim>(
+            items.Select(item => new KeyValuePair<string, System.Threading.ManualResetEventSlim>(item.Item, new System.Threading.ManualResetEventSlim())));
+        var ran = new System.Collections.Concurrent.ConcurrentBag<string>();
+        object inFlightLock = new object();
+        long costInFlight = 0, maxCostInFlight = 0;
+        bool cStartedWhileARan = false;
+
+        BatchSignUtil.RunWithCostBudget(items, parallelism: 4, costBudget: 10, item =>
+        {
+            long cost = items.Single(i => i.Item == item).Cost;
+            lock (inFlightLock)
+            {
+                costInFlight += cost;
+                maxCostInFlight = Math.Max(maxCostInFlight, costInFlight);
+            }
+
+            started[item].Set();
+
+            // Keep every item running for a bit, so that items admitted beyond the budget would overlap.
+            System.Threading.Thread.Sleep(50);
+
+            // "a" (6) and "c" (4) fill the budget together, so "a" doesn't finish before "c" starts.
+            if (item == "a")
+            {
+                cStartedWhileARan = started["c"].Wait(TimeSpan.FromSeconds(30));
+            }
+
+            lock (inFlightLock)
+            {
+                costInFlight -= cost;
+            }
+
+            ran.Add(item);
+        });
+
+        cStartedWhileARan.Should().BeTrue();
+        maxCostInFlight.Should().BeLessThanOrEqualTo(10);
+        ran.Should().BeEquivalentTo(items.Select(item => item.Item));
+    }
+
+    [Fact]
+    public void RunWithCostBudgetRunsOversizedItemsAlone()
+    {
+        var items = new (string Item, long Cost)[] { ("small1", 1), ("large", 100), ("small2", 1), ("small3", 1) };
+        object inFlightLock = new object();
+        var inFlight = new HashSet<string>();
+        var overlappedWithLarge = new List<string>();
+        var ran = new System.Collections.Concurrent.ConcurrentBag<string>();
+
+        BatchSignUtil.RunWithCostBudget(items, parallelism: 4, costBudget: 10, item =>
+        {
+            lock (inFlightLock)
+            {
+                if (item == "large" ? inFlight.Count > 0 : inFlight.Contains("large"))
+                {
+                    overlappedWithLarge.Add(item);
+                }
+
+                inFlight.Add(item);
+            }
+
+            // Give the other workers the chance to start an item while this one runs.
+            System.Threading.Thread.Sleep(100);
+
+            lock (inFlightLock)
+            {
+                inFlight.Remove(item);
+            }
+
+            ran.Add(item);
+        });
+
+        overlappedWithLarge.Should().BeEmpty();
+        ran.Should().BeEquivalentTo(items.Select(item => item.Item));
+    }
+
+    [Fact]
+    public void RunWithCostBudgetStartsFittingItemWhileLargerItemWaitsForBudget()
+    {
+        // With "a" (6) running, "b" (5) doesn't fit the budget but "c" (4) does. The second worker must start "c"
+        // instead of blocking on "b".
+        var items = new (string Item, long Cost)[] { ("a", 6), ("b", 5), ("c", 4) };
+        var cStarted = new System.Threading.ManualResetEventSlim();
+        bool cStartedWhileARan = false;
+
+        BatchSignUtil.RunWithCostBudget(items, parallelism: 2, costBudget: 10, item =>
+        {
+            if (item == "c")
+            {
+                cStarted.Set();
+            }
+            else if (item == "a")
+            {
+                cStartedWhileARan = cStarted.Wait(TimeSpan.FromSeconds(5));
+            }
+        });
+
+        cStartedWhileARan.Should().BeTrue();
+    }
+
+    [Fact]
+    public void RunWithCostBudgetStopsAndReleasesWaitersWhenActionThrows()
+    {
+        var items = new (string Item, long Cost)[] { ("throws", 10), ("waits", 6) };
+        bool waitsRan = false;
+
+        var run = System.Threading.Tasks.Task.Run(() => BatchSignUtil.RunWithCostBudget(items, parallelism: 2, costBudget: 10, item =>
+        {
+            if (item == "throws")
+            {
+                // Let the other worker block on the budget before failing.
+                System.Threading.Thread.Sleep(200);
+                throw new InvalidOperationException("repack failed");
+            }
+
+            waitsRan = true;
+        }));
+
+        // The waiting worker must wake up and stop instead of blocking forever, and no further items start.
+        Action wait = () => run.Wait(TimeSpan.FromSeconds(30));
+        wait.Should().Throw<AggregateException>()
+            .Which.Flatten().InnerExceptions.Should().ContainSingle(e => e is InvalidOperationException);
+        waitsRan.Should().BeFalse();
+    }
+
+    private List<string> SignContainersAndGetContents(string relativePath, int repackParallelism, long maximumParallelFileSizeInBytes)
+    {
+        var containers = new[] { "NestedContainer.1.0.0.nupkg", "test.zip", "PackageWithZip.nupkg", "test.vsix" };
+        var itemsToSign = containers.Select(name => new ItemToSign(GetResourcePath(name, relativePath))).ToList();
+
+        var strongNameSignInfo = new Dictionary<string, List<SignInfo>>()
+        {
+            { "581d91ccdfc4ea9c", new List<SignInfo>{ new SignInfo(certificate: "ArcadeCertTest", strongName: "ArcadeStrongTest") } }
+        };
+
+        var buildEngine = new FakeBuildEngine();
+        var task = new SignToolTask { BuildEngine = buildEngine };
+        var tempDir = Path.Combine(_tmpDir, relativePath, "temp");
+        var signToolArgs = new SignToolArgs(tempDir, microBuildCorePath: "MicroBuildCorePath", testSign: true, dotnetPath: null, msbuildVerbosity: "quiet", tempDir, enclosingDir: "", "", wix3ToolsPath: null, wixToolsPath: null, pkgToolPath: s_pkgToolPath, dotnetTimeout: -1);
+        var signTool = new FakeSignTool(signToolArgs, task.Log);
+        var configuration = new Configuration(signToolArgs.TempDir, itemsToSign, strongNameSignInfo, new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>(), s_fileExtensionSignInfo, null, null, pkgToolPath: s_pkgToolPath, snPath: s_snPath, task.Log);
+        var util = new BatchSignUtil(
+            task.BuildEngine,
+            task.Log,
+            signTool,
+            configuration.GenerateListOfFiles(),
+            new string[] { },
+            configuration._hashToCollisionIdMap,
+            repackParallelism,
+            maximumParallelFileSizeInBytes);
+
+        util.Go(doStrongNameCheck: true);
+
+        task.Log.HasLoggedErrors.Should().BeFalse();
+
+        var contents = new List<string>();
+        foreach (var item in itemsToSign)
+        {
+            using var stream = File.OpenRead(item.FullPath);
+            AddZipContents(signTool, stream, Path.GetFileName(item.FullPath), contents);
+        }
+
+        return contents;
+    }
+
+    private static void AddZipContents(FakeSignTool signTool, Stream stream, string prefix, List<string> contents)
+    {
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        foreach (var entry in archive.Entries.OrderBy(e => e.FullName, StringComparer.Ordinal))
+        {
+            using var entryStream = new MemoryStream();
+            using (var source = entry.Open())
+            {
+                source.CopyTo(entryStream);
+            }
+
+            entryStream.Position = 0;
+            var name = $"{prefix}/{entry.FullName}";
+            var extension = Path.GetExtension(entry.FullName);
+            if (extension is ".zip" or ".nupkg" or ".vsix")
+            {
+                AddZipContents(signTool, entryStream, name, contents);
+            }
+            else if (extension is ".dll" or ".exe")
+            {
+                contents.Add($"{name} {(signTool.VerifySignedPEFile(entryStream) == SigningStatus.Signed ? "signed" : "unsigned")}");
+            }
+            else
+            {
+                contents.Add(name);
+            }
+        }
+    }
+
     [Fact]
     public void NestedContainerWithCollisions()
     {
@@ -1770,8 +2015,8 @@ $@"
 
     /// <summary>
     /// Validates that tar.gz archives containing symbolic links are handled correctly.
-    /// On Windows, ReadTarGZipEntriesWithExternalTar throws when symlinks are detected,
-    /// so this test is skipped on Windows.
+    /// This test is Unix-only because validating the produced symlinks requires creating them,
+    /// which needs elevation on Windows.
     /// </summary>
     [UnixOnlyFactAttribute]
     public void SignTarGZipFileWithSymlinks()
@@ -1792,7 +2037,7 @@ $@"
         var fileSignInfo = new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>();
 
         // The symlink (test/this_is_a_big_folder_name_look/NativeLibrary.dll -> ../NativeLibrary.dll)
-        // is filtered out by System.Formats.Tar on non-Windows, so only regular files are signed.
+        // is skipped, so only regular files are signed.
         ValidateFileSignInfos(itemsToSign, strongNameSignInfo, fileSignInfo, s_fileExtensionSignInfo, new[]
         {
             "File 'NativeLibrary.dll' Certificate='Microsoft400'",
@@ -1808,8 +2053,7 @@ $@"
         });
     }
 
-    // TODO: Remove WindowsOnlyFact once https://github.com/dotnet/arcade/issues/16484 is resolved.
-    [WindowsOnlyFact]
+    [Fact]
     public void SignTarGZipFileWithHardlinks()
     {
         // List of files to be considered for signing
@@ -1827,19 +2071,16 @@ $@"
         // Overriding information
         var fileSignInfo = new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>();
 
-        // All three files (original + 2 hardlinks) should be detected for signing
+        // Only the regular file (hardlink1.dll) is signed. The hardlinks to it (hardlink2.dll and original.dll)
+        // are skipped and preserved on repack, so that they resolve to the signed file.
         ValidateFileSignInfos(itemsToSign, strongNameSignInfo, fileSignInfo, s_fileExtensionSignInfo, new[]
         {
             "File 'hardlink1.dll' TargetFramework='.NETStandard,Version=v2.0' Certificate='ArcadeCertTest' StrongName='ArcadeStrongTest'",
-            "File 'hardlink2.dll' TargetFramework='.NETStandard,Version=v2.0' Certificate='ArcadeCertTest' StrongName='ArcadeStrongTest'",
-            "File 'original.dll' TargetFramework='.NETStandard,Version=v2.0' Certificate='ArcadeCertTest' StrongName='ArcadeStrongTest'",
             "File 'testHardlinks.tgz'",
         },
         expectedWarnings: new[]
         {
             $@"SIGN004: Signing 3rd party library '{Path.Combine(_tmpDir, "ContainerSigning", "0", "hardlink1.dll")}' with Microsoft certificate 'ArcadeCertTest'. The library is considered 3rd party library due to its copyright: ''.",
-            $@"SIGN004: Signing 3rd party library '{Path.Combine(_tmpDir, "ContainerSigning", "1", "hardlink2.dll")}' with Microsoft certificate 'ArcadeCertTest'. The library is considered 3rd party library due to its copyright: ''.",
-            $@"SIGN004: Signing 3rd party library '{Path.Combine(_tmpDir, "ContainerSigning", "2", "original.dll")}' with Microsoft certificate 'ArcadeCertTest'. The library is considered 3rd party library due to its copyright: ''.",
         });
 
         ValidateGeneratedProject(itemsToSign, strongNameSignInfo, fileSignInfo, s_fileExtensionSignInfo, new[]
@@ -1849,15 +2090,13 @@ $@"
   <Authenticode>ArcadeCertTest</Authenticode>
   <StrongName>ArcadeStrongTest</StrongName>
 </FilesToSign>
-<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "1", "hardlink2.dll"))}"">
-  <Authenticode>ArcadeCertTest</Authenticode>
-  <StrongName>ArcadeStrongTest</StrongName>
-</FilesToSign>
-<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "2", "original.dll"))}"">
-  <Authenticode>ArcadeCertTest</Authenticode>
-  <StrongName>ArcadeStrongTest</StrongName>
-</FilesToSign>
 "
+        });
+
+        ValidateProducedTarGZipHardlinks(Path.Combine(_tmpDir, "testHardlinks.tgz"), Path.Combine(_tmpDir, "ContainerSigning", "0", "hardlink1.dll"), new[]
+        {
+            ("hardlink2.dll", "hardlink1.dll"),
+            ("original.dll", "hardlink1.dll"),
         });
     }
 
