@@ -36,8 +36,10 @@
     <BuildNative Condition=" '$(BuildNative)' == '' ">false</BuildNative>
   </PropertyGroup>
 
-  <!-- Don't restore w/ nuget.targets in VMR pass 2 -->
-  <!-- This allows us to hook targets before Restore in the SiteExtensions build -->
+  <!--
+    Don't restore w/ nuget.targets in VMR pass 2. This makes Arcade restore each pass-2 project individually,
+    which honors the RestoreInParallel=false mitigation for https://github.com/dotnet/dotnet/issues/4558 in eng/Build.props.
+  -->
   <PropertyGroup Condition=" '$(DotNetBuildPass)' == '2' " >
     <RestoreUsingNuGetTargets>false</RestoreUsingNuGetTargets>
   </PropertyGroup>

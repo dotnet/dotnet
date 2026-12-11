@@ -13,11 +13,4 @@
     <ProjectToBuild Include="$(RepoRoot)src\Workloads\VSInsertion\workloads.csproj" DotNetBuildPass="2" />
   </ItemGroup>
 
-  <!-- For product build, build the sdk bundle in the third build pass on windows as
-       it depends on assets from other verticals that are built in the second build pass. -->
-  <ItemGroup Condition="'$(DotNetBuildPass)' == '3' and
-                        '$(TargetOS)' == 'windows'">
-    <ProjectToBuild Include="$(RepoRoot)src\Layout\redist\redist.csproj" DotNetBuildPass="3" />
-  </ItemGroup>
-
 </Project>
