@@ -691,6 +691,15 @@ sealed class ResourceMonitor
             _previousProcesses?.TryGetValue(key, out previous);
 
             string? group = p.Pid == _selfPid || p.Pid == _launcherPid ? null : _attributor.Classify(p, _options.ParentPid);
+            // Peak sampling can observe a new build process while its short-lived parent is still
+            // alive. Do not lose that positive attribution when the full sample later sees the
+            // surviving process without enough ancestry, command-line or working-directory evidence.
+            if (group == OtherGroup &&
+                _knownGroups.TryGetValue(key, out string? knownGroup) &&
+                knownGroup is not null and not OtherGroup)
+            {
+                group = knownGroup;
+            }
             nextKnownGroups[key] = group;
             if (group is not null && group != OtherGroup)
             {
