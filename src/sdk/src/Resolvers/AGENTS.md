@@ -20,8 +20,8 @@ workload manifest reader.
   and compiles them **into itself** (to minimize DLLs loaded into MSBuild).
 - **Two target frameworks, two hosts.** net472 loads into VS/`MSBuild.exe`;
   `$(SdkTargetFramework)` loads into the .NET MSBuild. The **resolver projects'
-  (`MSBuildSdkResolver`, `SdkResolver`) net472 build is gated to `DotNetBuildPass == 2`**
-  (it depends on other verticals). Exercise both paths.
+  (`MSBuildSdkResolver`, `SdkResolver`) net472 build is gated to `BuildVSComponents == true`**
+  (the win-x64 vertical, which gets the other architectures' hostfxr from runtime's cross-build). Exercise both paths.
 - **hostfxr interop is a runtime contract.** `NativeWrapper` uses `LibraryImport`
   under `#if NET` and `DllImport` with manual x86/x64/arm64 preload on net472.
   Changing P/Invoke signatures must stay back-compatible and coordinate with

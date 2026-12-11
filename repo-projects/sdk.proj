@@ -12,6 +12,9 @@
     <BuildArgs>$(BuildArgs) /p:DotNetRuntimeSourceFeedKey=$(DotNetRuntimeSourceFeedKey)</BuildArgs>
 
     <BuildArgs Condition="'$(PgoInstrument)' == 'true'">$(BuildArgs) /p:PgoInstrument=true</BuildArgs>
+    <!-- Build the Visual Studio components, using the cross-built hostfxr when runtime is built in this vertical. -->
+    <BuildArgs Condition="'$(BuildVSComponents)' == 'true'">$(BuildArgs) /p:BuildVSComponents=true</BuildArgs>
+    <BuildArgs Condition="'$(BuildVSComponents)' == 'true' and '$(DotNetBuildSharedComponents)' == 'true'">$(BuildArgs) /p:UseCrossArchHostTransport=true</BuildArgs>
     <BuildArgs Condition="'$(EnablePoison)' == 'true' or '$(SkipUsingCrossgen)' == 'true'">$(BuildArgs) /p:SkipUsingCrossgen=true</BuildArgs>
 
     <BuildArgs Condition="'$(BuildWorkloads)' == 'true'">$(BuildArgs) /p:BuildWorkloads=true</BuildArgs>
