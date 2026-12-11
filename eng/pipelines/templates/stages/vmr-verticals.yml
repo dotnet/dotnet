@@ -158,6 +158,7 @@ stages:
           pool: ${{ parameters.pool_Windows }}
           targetOS: windows
           targetArchitecture: x64
+          extraProperties: /p:WorkloadBuildMode=Vertical
           tagPipelineBuildWithSdkVersion: ${{ parameters.isOfficialBuild }}
           tagPipelineBuildWithCodeql: ${{ parameters.isCodeqlActive }}
           enableAstred: ${{ parameters.isOfficialBuild }}
@@ -554,6 +555,7 @@ stages:
           pool: ${{ parameters.pool_Windows }}
           targetOS: windows
           targetArchitecture: arm64
+          extraProperties: /p:WorkloadBuildMode=Vertical
           brandingType: ${{ variables.brandingType }}
 
       - ${{ if and(not(parameters.excludeRuntimeDependentJobs), not(containsValue(parameters.verifications, 'unified-build-windows-x86'))) }}:
