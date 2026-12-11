@@ -5,27 +5,23 @@
          CoherentParentDependency="Microsoft.NETCore.App.Ref" to this dependency in the band's
          src/sdk/eng/Version.Details.xml; darc resolves it from this file at the 1xx commit.
          See docs/VMR-Managing-SDK-Bands.md. -->
-    <Dependency Name="Microsoft.NET.Runtime.Emscripten.Internal" Version="12.0.0-alpha.1.26575.1">
+    <Dependency Name="Microsoft.NET.Runtime.Emscripten.Internal" Version="12.0.0-alpha.1.26606.1">
       <Uri>https://github.com/dotnet/emsdk</Uri>
-      <Sha>60635abfeb24c06e22b0e1009bc78ca97ed3f65a</Sha>
+      <Sha>e9971ab9337dad5f4fbc857bf187f69e364502f2</Sha>
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="12.0.0-beta.26571.102">
+    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="12.0.0-beta.26609.104">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>8ec277fa3b0baf902dae79a70a3ff6493dcce2e0</Sha>
+      <Sha>a63f0c07b4b1868c6e730ded85b4eb96f5227fc8</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Build.Manifest" Version="12.0.0-beta.26571.102">
+    <Dependency Name="Microsoft.DotNet.Build.Manifest" Version="12.0.0-beta.26609.104">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>8ec277fa3b0baf902dae79a70a3ff6493dcce2e0</Sha>
+      <Sha>a63f0c07b4b1868c6e730ded85b4eb96f5227fc8</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.SignCheckTask" Version="12.0.0-beta.26571.102">
+    <Dependency Name="Microsoft.DotNet.SignCheckTask" Version="12.0.0-beta.26609.104">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>8ec277fa3b0baf902dae79a70a3ff6493dcce2e0</Sha>
-    </Dependency>
-    <Dependency Name="Microsoft.DotNet.DarcLib" Version="1.1.0-beta.26573.2">
-      <Uri>https://github.com/dotnet/arcade-services</Uri>
-      <Sha>dfab4e838620111edc0731d498741c16b4f0d03d</Sha>
+      <Sha>a63f0c07b4b1868c6e730ded85b4eb96f5227fc8</Sha>
     </Dependency>
   </ToolsetDependencies>
 </Dependencies>

@@ -3,6 +3,9 @@
   <PropertyGroup>
     <DisallowDotNetFinalVersionKindOverride>true</DisallowDotNetFinalVersionKindOverride>
 
+    <!-- Off the critical path (it finishes long before its first dependent starts), so yield the CPU to runtime. -->
+    <RepoBuildLowPriority Condition="'$(DotNetBuildSourceOnly)' != 'true'">true</RepoBuildLowPriority>
+
     <!-- Restore and Build actions are already passed in by the root script. -->
     <BuildActions>$(FlagParameterPrefix)pack $(FlagParameterPrefix)publish</BuildActions>
     <BuildActions Condition="'$(DotNetBuildSign)' == 'true'">$(BuildActions) $(FlagParameterPrefix)sign</BuildActions>

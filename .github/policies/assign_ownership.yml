@@ -141,24 +141,6 @@ configuration:
             action: Synchronize
       - or:
         - filesMatchPattern:
-            pattern: 'src/emsdk/.*'
-            matchAny: true
-        - titleContains:
-            pattern: 'dotnet/emsdk'
-            isRegex: False
-      then:
-      - requestReview:
-          teamReviewer: dnr-codeflow
-    - description: 
-      if:
-      - payloadType: Pull_Request
-      - or:
-        - isAction:
-            action: Opened
-        - isAction:
-            action: Synchronize
-      - or:
-        - filesMatchPattern:
             pattern: 'src/fsharp/.*'
             matchAny: true
         - titleContains:

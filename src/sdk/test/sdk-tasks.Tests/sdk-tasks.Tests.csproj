@@ -42,7 +42,7 @@
 
   <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
     <PackageDownload Include="Microsoft.WixToolset.Sdk" Version="[$(MicrosoftWixToolsetSdkVersion)]" />
-    <PackageDownload Include="Microsoft.WixToolset.Heat" Version="[$(MicrosoftWixToolsetSdkVersion)]" />
+    <PackageDownload Include="Microsoft.WixToolset.Heat" Version="[$(MicrosoftWixToolsetHeatVersion)]" />
     <PackageDownload Include="Microsoft.WixToolset.Util.wixext" Version="[$(MicrosoftWixToolsetSdkVersion)]" />
     <PackageDownload Include="Microsoft.WixToolset.UI.wixext" Version="[$(MicrosoftWixToolsetSdkVersion)]" />
     <PackageDownload Include="Microsoft.WixToolset.Dependency.wixext" Version="[$(MicrosoftWixToolsetSdkVersion)]" />
@@ -74,7 +74,7 @@
              Link="WixPackages\%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="$(NuGetPackageRoot)microsoft.wixtoolset.heat\$(MicrosoftWixToolsetSdkVersion)\microsoft.wixtoolset.heat.$(MicrosoftWixToolsetSdkVersion).nupkg"
+    <Content Include="$(NuGetPackageRoot)microsoft.wixtoolset.heat\$(MicrosoftWixToolsetHeatVersion)\microsoft.wixtoolset.heat.$(MicrosoftWixToolsetHeatVersion).nupkg"
              Link="WixPackages\%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />

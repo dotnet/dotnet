@@ -5,6 +5,8 @@
 
   <Target Name="GenerateDeb" DependsOnTargets="CreateDeb" />
   <Target Name="GenerateRpm" DependsOnTargets="CreateRpm" />
+  <!-- Dispatches to GenerateDeb or GenerateRpm based on the GenerateDeb/GenerateRpm property, so that both can be built by a single, parallel MSBuild invocation. -->
+  <Target Name="_GenerateLinuxInstaller" DependsOnTargets="$(_GenerateLinuxInstallerDependsOn)" />
   <Target Name="GenerateMsi" DependsOnTargets="CreateWixInstaller" />
   <Target Name="GenerateCrossArchMsi" DependsOnTargets="CreateCrossArchWixInstaller" />
   <Target Name="GeneratePkg" DependsOnTargets="CreatePkg" />
@@ -64,6 +66,8 @@
 
     <PropertyGroup>
       <_InstallerIntermediatesDir>$(IntermediateOutputPath)$(InstallerName)/$(InstallerPackageVersion)/</_InstallerIntermediatesDir>
+      <!-- The Debian and RPM packages can be built at the same time and can have the same package version. -->
+      <_InstallerIntermediatesDir Condition="'$(_LinuxPackageType)' != ''">$(_InstallerIntermediatesDir)$(_LinuxPackageType)/</_InstallerIntermediatesDir>
       <InstallerBuildPart>$(Version)-$(TargetRuntimeOS)-$(InstallerTargetArchitecture)</InstallerBuildPart>
     </PropertyGroup>
     
@@ -102,6 +106,8 @@
   <PropertyGroup>
     <_LinuxPackageType Condition="'$(GenerateDeb)' == 'true'">deb</_LinuxPackageType>
     <_LinuxPackageType Condition="'$(GenerateRpm)' == 'true'">rpm</_LinuxPackageType>
+    <_GenerateLinuxInstallerDependsOn Condition="'$(GenerateDeb)' == 'true'">GenerateDeb</_GenerateLinuxInstallerDependsOn>
+    <_GenerateLinuxInstallerDependsOn Condition="'$(GenerateRpm)' == 'true'">GenerateRpm</_GenerateLinuxInstallerDependsOn>
   </PropertyGroup>
 
   <Target Name="_CreateLinuxPackagingLayout">
@@ -286,8 +292,9 @@
           EchoOff="true"
           StandardOutputImportance="Low" />
 
-    <!-- For each filesystem entry, execute the 'file' command. We need to both shell-escape and MSBuild-escape the semicolon -->
-    <Exec Command="$(_FindAllPayloadFilesCommand) -exec file {} \%3B"
+    <!-- Execute the 'file' command for each filesystem entry. '+' passes many paths per 'file' invocation,
+         which is much faster than starting one process per entry. -->
+    <Exec Command="$(_FindAllPayloadFilesCommand) -exec file {} +"
           ConsoleToMsBuild="true"
           EchoOff="true"
           StandardOutputImportance="Low"

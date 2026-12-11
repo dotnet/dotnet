@@ -18,32 +18,46 @@ jobs:
       uses: actions/github-script@v9
       with:
         script: |
-          const repo_owner = context.payload.repository.owner.login;
-          const repo_name = context.payload.repository.name;
+          const { owner, repo } = context.repo;
 
           // look up workflow from current run
-          const currentWorkflowRun = await github.rest.actions.getWorkflowRun({
-            owner: repo_owner,
-            repo: repo_name,
+          const { data: currentWorkflowRun } = await github.rest.actions.getWorkflowRun({
+            owner,
+            repo,
             run_id: context.runId
           });
 
-          // get runs which are 'completed' (other candidate values of status field are e.g. 'queued' and 'in_progress')
-          for await (const response of github.paginate.iterator(
-            github.rest.actions.listWorkflowRuns, {
-              owner: repo_owner,
-              repo: repo_name,
-              workflow_id: currentWorkflowRun.data.workflow_id,
-              status: 'completed'
+          // get runs which are 'completed' (other candidate values of status field are e.g. 'queued' and 'in_progress').
+          // Always read the first page: deleting runs shifts later pages, so paging forward would skip runs.
+          const attempted = new Set();
+          while (true) {
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              owner,
+              repo,
+              workflow_id: currentWorkflowRun.workflow_id,
+              status: 'completed',
+              per_page: 100
+            });
+
+            // The list can briefly keep returning runs that were just deleted.
+            const runs = data.workflow_runs.filter(run => !attempted.has(run.id));
+            if (runs.length === 0) {
+              break;
             }
-          )) {
-            // delete each run
-            for (const run of response.data) {
+
+            for (const run of runs) {
+              attempted.add(run.id);
               console.log(`Deleting workflow run ${run.id}`);
-              await github.rest.actions.deleteWorkflowRun({
-                owner: repo_owner,
-                repo: repo_name,
-                run_id: run.id
-              });
+              try {
+                await github.rest.actions.deleteWorkflowRun({
+                  owner,
+                  repo,
+                  run_id: run.id
+                });
+              } catch (error) {
+                if (error.status !== 404) {
+                  throw error;
+                }
+              }
             }
           }

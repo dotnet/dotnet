@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Formats.Tar;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
@@ -18,16 +20,43 @@ internal static class FileLinkHelpers
     public const int MinExpectedDeduplicatedLinks = 100;
 
     /// <summary>
-    /// Extracts a tar archive to a directory using system tar command.
-    /// Auto-detects compression format (.gz, .xz, .zst, etc.).
+    /// Extracts a tar archive to a directory using System.Formats.Tar.
+    /// Auto-detects gzip and Zstandard compression; other archives are read as uncompressed tar.
     /// </summary>
     /// <param name="tarPath">Path to the tar archive to extract.</param>
     /// <param name="destinationDirectory">Directory to extract files into.</param>
     /// <param name="log">Test output logger.</param>
-    public static void ExtractTar(string tarPath, string destinationDirectory, ITestOutputHelper log) =>
-        new RunExeCommand(log, "tar")
-            .Execute("-xf", tarPath, "-C", destinationDirectory)
-            .Should().Pass();
+    public static void ExtractTar(string tarPath, string destinationDirectory, ITestOutputHelper log)
+    {
+        log.WriteLine($"Extracting {tarPath} to {destinationDirectory}");
+
+        using FileStream fileStream = File.OpenRead(tarPath);
+        using Stream tarStream = OpenDecompressedStream(fileStream);
+        TarFile.ExtractToDirectory(tarStream, destinationDirectory, overwriteFiles: true);
+    }
+
+    private static Stream OpenDecompressedStream(FileStream fileStream)
+    {
+        Span<byte> header = stackalloc byte[4];
+        header = header[..fileStream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false)];
+        fileStream.Position = 0;
+
+        if (header.StartsWith(GZipMagic))
+        {
+            return new GZipStream(fileStream, CompressionMode.Decompress);
+        }
+
+        if (header.StartsWith(ZstandardMagic))
+        {
+            return new ZstandardStream(fileStream, CompressionMode.Decompress);
+        }
+
+        return fileStream;
+    }
+
+    private static ReadOnlySpan<byte> GZipMagic => [0x1F, 0x8B];
+
+    private static ReadOnlySpan<byte> ZstandardMagic => [0x28, 0xB5, 0x2F, 0xFD];
 
     /// <summary>
     /// Verifies that an installer package preserves symbolic links. Handles platform checking,

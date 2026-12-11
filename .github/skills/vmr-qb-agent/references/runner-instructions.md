@@ -17,7 +17,7 @@ file is not permission to invent its contents. `model-issue-evidence.json` is be
 
 - `build-health`: use the pipeline-investigation skill, `triage.md`, and the Build Health section below. Title:
   `# Build Health Monitoring - <reportDate>`.
-- `code-flow`: use the flow-analysis skill, `triage.md` section 7, and the Code Flow section below. Title: `# Code Flow Monitoring - <reportDate>`.
+- `code-flow`: use the flow-analysis skill, `triage.md` sections 7 and 8, and the Code Flow section below. Title: `# Code Flow Monitoring - <reportDate>`.
 - `overall-summary`: read `report-contract.md`, `triage.md`, the current date's build-health/code-flow reports in
   `runContext.reportDirectory` (`build-health-<reportDate>.md` and `code-flow-<reportDate>.md`), and the issue evidence.
   Title: `# VMR QB Daily Overall Report - <reportDate>`.

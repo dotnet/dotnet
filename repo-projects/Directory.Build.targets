@@ -653,6 +653,18 @@
       <FullCommand Condition="'$(MinimalConsoleLogOutput)' == 'true'">$(FullCommand) &gt; $(RepoConsoleLogFile) 2&gt;&amp;1</FullCommand>
     </PropertyGroup>
 
+    <!-- Repositories with lots of slack before their first dependent starts (RepoBuildLowPriority=true) run at
+         below-normal CPU priority so that they yield the CPU to critical-path repositories (i.e. runtime)
+         building concurrently. The priority only matters under contention and is inherited by all child processes.
+         Opt out with /p:RepoBuildLowPriority=false.
+         Windows uses the BELOW_NORMAL priority class. Unix uses Idle, which maps to the lowest niceness (19):
+         with BelowNormal (niceness 10), the deferred low-priority work still took up to ~1.4 cores from runtime's
+         CPU-bound post-bootstrap build, cancelling most of the bootstrap gain. -->
+    <PropertyGroup Condition="'$(RepoBuildLowPriority)' == 'true'">
+      <_RepoBuildProcessPriority Condition="'$(BuildOS)' == 'windows'">BelowNormal</_RepoBuildProcessPriority>
+      <_RepoBuildProcessPriority Condition="'$(BuildOS)' != 'windows'">Idle</_RepoBuildProcessPriority>
+    </PropertyGroup>
+
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(RepoConsoleLogFile)'));
                           $(ArtifactsAssetsDir)" />
 
@@ -678,6 +690,7 @@
           EnvironmentVariables="@(EnvironmentVariables);@(BuildEnvironmentVariable)"
           YieldDuringToolExecution="true"
           IgnoreStandardErrorWarningFormat="true"
+          ProcessPriority="$(_RepoBuildProcessPriority)"
           Timeout="$(_RepoBuildTimeoutMilliseconds)"
           StandardOutputImportance="$(RepoStandardOutputImportance)">
       <Output TaskParameter="ExitCode" PropertyName="RepoBuildExitCode" />

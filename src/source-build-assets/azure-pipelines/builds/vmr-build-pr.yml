@@ -15,7 +15,7 @@ resources:
   - repository: vmr
     type: github
     name: dotnet/dotnet
-    endpoint: public
+    endpoint: 'GitHub - dotnet + NuGet'
     # AzDO pipeline names must follow source-build-assets-unified-build-<main|N>:
     # -main selects VMR main; a major version suffix (e.g. -11) selects release/N.0.1xx.
     ref: >-

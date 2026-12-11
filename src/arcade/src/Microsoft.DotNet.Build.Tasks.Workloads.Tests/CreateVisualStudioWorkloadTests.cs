@@ -77,12 +77,14 @@ public class CreateVisualStudioWorkloadTests : TestBase
         var groupIds = JsonSerializer.Deserialize<JsonElement>(json).EnumerateArray();
         groupIds.Count().Should().Be(groupIds.Distinct().Count(), "because there should be no duplicate pack group IDs");
 
-        // Verify that the workload component contains a reference to a workload pack group package.
+        // The iOS workload's own packs are only available for macOS hosts, so it shouldn't reference an (empty) workload
+        // pack group, but should still depend on the workload it extends.
         string iosComponentSwr = File.ReadAllText(
             Path.Combine(Path.GetDirectoryName(
                 createWorkloadTask.SwixProjects.FirstOrDefault(
                     i => i.ItemSpec.Contains("microsoft.net.runtime.ios.10.0.swixproj")).ItemSpec), "component.swr"));
-        iosComponentSwr.Should().Contain("vs.dependency id=microsoft.net.runtime.ios.WorkloadPacks");
+        iosComponentSwr.Should().NotContain("vs.dependency id=microsoft.net.runtime.ios.WorkloadPacks");
+        iosComponentSwr.Should().Contain("vs.dependency id=runtimes.ios");
     }
 
     [WindowsOnlyFact]
@@ -230,38 +232,19 @@ public class CreateVisualStudioWorkloadTests : TestBase
     [WindowsOnlyFact]
     public void ItUsesPrebuiltPackMsis()
     {
-        static bool IsPythonX64(ITaskItem item) =>
-            item.GetMetadata(Metadata.Platform) == "x64" && item.GetMetadata(Metadata.SwixPackageId).Contains("Python");
-
-        // Build the workload once to produce an MSI for the x64 Python pack.
+        // Build the workload once to produce the pack MSIs.
         CreateVisualStudioWorkload initialTask = CreateEmscriptenWorkloadTask(GetTestCaseDirectory(), prebuiltPackMsiPackages: null);
         Assert.True(initialTask.Execute());
-        string pythonMsi = initialTask.Msis.Single(IsPythonX64).ItemSpec;
+        ITaskItem[] packMsis = initialTask.Msis.Where(IsPackMsi).ToArray();
+        string pythonMsi = packMsis.Single(IsPythonX64).ItemSpec;
 
-        // Wrap the MSI in a payload package, similar to the ones previously published for CLI installs.
+        // Wrap the MSIs in payload packages, similar to the ones previously published for CLI installs.
         string testCaseDirectory = GetTestCaseDirectory();
-        string prebuiltMsiPackage = Path.Combine(testCaseDirectory, "prebuilt", "Microsoft.NET.Runtime.Emscripten.2.0.23.Python.win-x64.Msi.x64.6.0.4.nupkg");
-        Directory.CreateDirectory(Path.GetDirectoryName(prebuiltMsiPackage));
-        PackageBuilder builder = new()
-        {
-            Id = "Microsoft.NET.Runtime.Emscripten.2.0.23.Python.win-x64.Msi.x64",
-            Version = NuGetVersion.Parse("6.0.4"),
-            Description = "test"
-        };
-        builder.Authors.Add("test");
-        builder.Files.Add(new PhysicalPackageFile { SourcePath = pythonMsi, TargetPath = $"data/{Path.GetFileName(pythonMsi)}" });
-        using (FileStream fs = File.Create(prebuiltMsiPackage))
-        {
-            builder.Save(fs);
-        }
-
-        CreateVisualStudioWorkload createWorkloadTask = CreateEmscriptenWorkloadTask(testCaseDirectory, [new TaskItem(prebuiltMsiPackage)]);
+        CreateVisualStudioWorkload createWorkloadTask = CreateEmscriptenWorkloadTask(testCaseDirectory, CreateMsiPayloadPackages(testCaseDirectory, packMsis));
         Assert.True(createWorkloadTask.Execute());
 
-        // No MSI should be built (and hence packaged) for the prebuilt pack, but other packs are still built.
-        createWorkloadTask.Msis.Where(IsPythonX64).Should().BeEmpty();
-        createWorkloadTask.Msis.Should().Contain(m => m.GetMetadata(Metadata.PackageType) == DefaultValues.WorkloadPackMsi &&
-            m.GetMetadata(Metadata.SwixPackageId).Contains("Node"));
+        // No MSIs should be built (and hence packaged) for the prebuilt packs.
+        createWorkloadTask.Msis.Where(IsPackMsi).Should().BeEmpty();
 
         // The SWIX project should still be generated and use the MSI from the prebuilt package as its payload.
         ITaskItem pythonPackSwixItem = createWorkloadTask.SwixProjects.Single(s =>
@@ -270,6 +253,117 @@ public class CreateVisualStudioWorkloadTests : TestBase
         string payloadSource = XDocument.Load(pythonPackSwixItem.ItemSpec).Descendants().Single(e => e.Name.LocalName == "PayloadSource").Value;
         Assert.Equal(Path.GetFileName(pythonMsi), Path.GetFileName(payloadSource));
         Assert.Equal(File.ReadAllBytes(pythonMsi), File.ReadAllBytes(payloadSource));
+    }
+
+    [WindowsOnlyFact]
+    public void ItUsesPackMsisCreatedWithoutAManifest()
+    {
+        // Build the pack MSIs directly from the packs, the way a repo producing the packs would.
+        // Use the same casing as the paths CreateVisualStudioWorkload derives from the manifest since they determine the MSI file names.
+        string testCaseDirectory = GetTestCaseDirectory();
+        CreateWorkloadPackMsis createMsisTask = new()
+        {
+            BaseOutputPath = Path.Combine(testCaseDirectory, "msis", "bin"),
+            BaseIntermediateOutputPath = Path.Combine(testCaseDirectory, "msis"),
+            BuildEngine = new MockBuildEngine(),
+            ShortNames = [new TaskItem("Microsoft.NET.Runtime").WithMetadata("Replacement", "Microsoft")],
+            WixExe = ToolsetInfo.WixExePath,
+            HeatExe = ToolsetInfo.HeatExePath,
+            WixExtensions = WixExtensions,
+            WorkloadPackFiles =
+            [
+                new TaskItem(Path.Combine(TestAssetsPath, "Microsoft.NET.Runtime.Emscripten.2.0.23.Node.win-x64.6.0.4.nupkg")),
+                new TaskItem(Path.Combine(TestAssetsPath, "Microsoft.NET.Runtime.Emscripten.2.0.23.Python.win-x64.6.0.4.nupkg")),
+                new TaskItem(Path.Combine(TestAssetsPath, "Microsoft.NET.Runtime.Emscripten.2.0.23.Sdk.win-x64.6.0.4.nupkg"))
+            ]
+        };
+        Assert.True(createMsisTask.Execute());
+
+        createMsisTask.Msis.Should().HaveCount(3);
+        Assert.All(createMsisTask.Msis, m =>
+        {
+            Assert.Equal("x64", m.GetMetadata(Metadata.Platform));
+            Assert.True(File.Exists(m.GetMetadata(Metadata.PackageProject)));
+        });
+        createMsisTask.SwixProjects.Should().BeEmpty();
+        string pythonMsi = createMsisTask.Msis.Single(IsPythonX64).ItemSpec;
+
+        // The MSIs must be interchangeable with the ones CreateVisualStudioWorkload builds from the manifest.
+        CreateVisualStudioWorkload manifestTask = CreateEmscriptenWorkloadTask(GetTestCaseDirectory(), prebuiltPackMsiPackages: null);
+        Assert.True(manifestTask.Execute());
+        string manifestPythonMsi = manifestTask.Msis.Single(IsPythonX64).ItemSpec;
+        Assert.Equal(Path.GetFileName(manifestPythonMsi), Path.GetFileName(pythonMsi));
+        Assert.Equal(MsiUtils.GetProperty(manifestPythonMsi, MsiProperty.UpgradeCode), MsiUtils.GetProperty(pythonMsi, MsiProperty.UpgradeCode));
+        Assert.Equal(MsiUtils.GetProperty(manifestPythonMsi, MsiProperty.ProductVersion), MsiUtils.GetProperty(pythonMsi, MsiProperty.ProductVersion));
+        Assert.Equal(MsiUtils.GetProviderKeyName(manifestPythonMsi), MsiUtils.GetProviderKeyName(pythonMsi));
+
+        // CreateVisualStudioWorkload uses the MSIs instead of building new ones.
+        CreateVisualStudioWorkload createWorkloadTask = CreateEmscriptenWorkloadTask(testCaseDirectory, CreateMsiPayloadPackages(testCaseDirectory, createMsisTask.Msis));
+        Assert.True(createWorkloadTask.Execute());
+
+        createWorkloadTask.Msis.Where(IsPackMsi).Should().BeEmpty();
+        ITaskItem pythonPackSwixItem = createWorkloadTask.SwixProjects.Single(s =>
+            s.GetMetadata(Metadata.PackageType) == DefaultValues.PackageTypeMsiPack && IsPythonX64(s));
+        string payloadSource = XDocument.Load(pythonPackSwixItem.ItemSpec).Descendants().Single(e => e.Name.LocalName == "PayloadSource").Value;
+        Assert.Equal(File.ReadAllBytes(pythonMsi), File.ReadAllBytes(payloadSource));
+    }
+
+    [WindowsOnlyFact]
+    public void ItFailsWhenPrebuiltPackMsisAreMissing()
+    {
+        // Build the workload once and only provide the MSI for the x64 Python pack.
+        CreateVisualStudioWorkload initialTask = CreateEmscriptenWorkloadTask(GetTestCaseDirectory(), prebuiltPackMsiPackages: null);
+        Assert.True(initialTask.Execute());
+        string testCaseDirectory = GetTestCaseDirectory();
+        ITaskItem[] prebuiltPackages = CreateMsiPayloadPackages(testCaseDirectory, initialTask.Msis.Where(IsPythonX64));
+
+        CreateVisualStudioWorkload createWorkloadTask = CreateEmscriptenWorkloadTask(testCaseDirectory, prebuiltPackages);
+        MockBuildEngine buildEngine = (MockBuildEngine)createWorkloadTask.BuildEngine;
+
+        // The task fails instead of building the MSIs for the other packs.
+        Assert.False(createWorkloadTask.Execute());
+        buildEngine.BuildErrorEvents.Should().Contain(e => e.Message.Contains("Microsoft.NET.Runtime.Emscripten.2.0.23.Node.win-x64.Msi.x64"));
+        buildEngine.BuildErrorEvents.Should().NotContain(e => e.Message.Contains("Microsoft.NET.Runtime.Emscripten.2.0.23.Python.win-x64.Msi.x64"));
+        Assert.Null(createWorkloadTask.Msis);
+    }
+
+    private static bool IsPackMsi(ITaskItem item) =>
+        item.GetMetadata(Metadata.PackageType) == DefaultValues.WorkloadPackMsi;
+
+    private static bool IsPythonX64(ITaskItem item) =>
+        item.GetMetadata(Metadata.Platform) == "x64" && item.GetMetadata(Metadata.SwixPackageId).Contains("Python");
+
+    /// <summary>
+    /// Wraps MSIs in payload packages using the package ID and version from their generated payload package projects.
+    /// </summary>
+    private static ITaskItem[] CreateMsiPayloadPackages(string testCaseDirectory, IEnumerable<ITaskItem> msis)
+    {
+        string packageDirectory = Path.Combine(testCaseDirectory, "prebuilt");
+        Directory.CreateDirectory(packageDirectory);
+        List<ITaskItem> packages = new();
+
+        foreach (ITaskItem msi in msis)
+        {
+            XDocument project = XDocument.Load(msi.GetMetadata(Metadata.PackageProject));
+            PackageBuilder builder = new()
+            {
+                Id = project.Descendants("PackageId").Single().Value,
+                Version = NuGetVersion.Parse(project.Descendants("PackageVersion").Single().Value),
+                Description = "test"
+            };
+            builder.Authors.Add("test");
+            builder.Files.Add(new PhysicalPackageFile { SourcePath = msi.ItemSpec, TargetPath = $"data/{Path.GetFileName(msi.ItemSpec)}" });
+
+            string packagePath = Path.Combine(packageDirectory, $"{builder.Id}.{builder.Version}.nupkg");
+            using (FileStream fs = File.Create(packagePath))
+            {
+                builder.Save(fs);
+            }
+
+            packages.Add(new TaskItem(packagePath));
+        }
+
+        return packages.ToArray();
     }
 
     private static CreateVisualStudioWorkload CreateEmscriptenWorkloadTask(string testCaseDirectory, ITaskItem[] prebuiltPackMsiPackages) =>

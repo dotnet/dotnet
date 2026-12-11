@@ -52,8 +52,8 @@
       Condition="!Exists('$(PkgMicrosoft_WixToolset_Bal_wixext)')" />
 
     <PropertyGroup>
-      <WixExeDir>$(PkgMicrosoft_Wix)\tools\net6.0\any\</WixExeDir>
-      <WixExtensionsDir>wixext6</WixExtensionsDir>
+      <WixExeDir>$(PkgMicrosoft_Wix)\tools\net8.0\any\</WixExeDir>
+      <WixExtensionsDir>wixext7</WixExtensionsDir>
       <WixUIExtensionDir>$(PkgMicrosoft_WixToolset_UI_wixext)\$(WixExtensionsDir)\</WixUIExtensionDir>
       <WixDependencyExtensionDir>$(PkgMicrosoft_WixToolset_Dependency_wixext)\$(WixExtensionsDir)\</WixDependencyExtensionDir>
       <WixUtilExtensionDir>$(PkgMicrosoft_WixToolset_Util_wixext)\$(WixExtensionsDir)\</WixUtilExtensionDir>

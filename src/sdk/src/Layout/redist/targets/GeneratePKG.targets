@@ -136,11 +136,11 @@
           Outputs="$(SdkPKGInstallerFile)"
           DependsOnTargets="GenerateInstallerLayout;SetupPkgInputsOutputs;PrepareIntermediateSdkInstallerOutput">
     <!-- Copy ASP.NET runtime and targeting pack to the sdk layout, as we currently don't chain that in with a pkg dependency -->
-    <ExtractArchiveToDirectory SourceArchive="$(DownloadsFolder)$(AspNetCoreSharedFxArchiveFileName)"
-                               DestinationDirectory="$(IntermediateSdkInstallerOutputPath)"
-                               DirectoriesToCopy="shared/Microsoft.AspNetCore.App" />
-    <ExtractArchiveToDirectory SourceArchive="$(DownloadsFolder)$(AspNetTargetingPackArchiveFileName)"
-                               DestinationDirectory="$(IntermediateSdkInstallerOutputPath)" />
+    <Untar SourceFiles="$(DownloadsFolder)$(AspNetCoreSharedFxArchiveFileName)"
+           DestinationFolder="$(IntermediateSdkInstallerOutputPath)"
+           Include="$(AspNetCoreSharedFxExtractInclude)" />
+    <Untar SourceFiles="$(DownloadsFolder)$(AspNetTargetingPackArchiveFileName)"
+           DestinationFolder="$(IntermediateSdkInstallerOutputPath)" />
 
     <ItemGroup>
       <TemplateFiles Include="$(RedistInstallerLayoutPath)templates/**/*" />
