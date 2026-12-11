@@ -43,50 +43,30 @@
     </PropertyGroup>
 
     <!-- 1. OpenTelemetry.Api -->
-    <Exec Command="&quot;$(DotNetTool)&quot; restore /bl:$(ArtifactsLogRepoDir)restore_Api.binlog $(OTelApiProject) $(CommonBuildArgs)"
-          EnvironmentVariables="@(EnvironmentVariables)"
-          WorkingDirectory="$(ProjectDirectory)"
-          IgnoreStandardErrorWarningFormat="true" />
     <Exec Command="&quot;$(DotNetTool)&quot; pack /bl:$(ArtifactsLogRepoDir)pack_Api.binlog $(OTelApiProject) $(PackArgs)"
           EnvironmentVariables="@(EnvironmentVariables)"
           WorkingDirectory="$(ProjectDirectory)"
           IgnoreStandardErrorWarningFormat="true" />
 
     <!-- 2. OpenTelemetry.Api.ProviderBuilderExtensions -->
-    <Exec Command="&quot;$(DotNetTool)&quot; restore /bl:$(ArtifactsLogRepoDir)restore_ProviderExt.binlog $(OTelProviderExtProject) $(CommonBuildArgs)"
-          EnvironmentVariables="@(EnvironmentVariables)"
-          WorkingDirectory="$(ProjectDirectory)"
-          IgnoreStandardErrorWarningFormat="true" />
     <Exec Command="&quot;$(DotNetTool)&quot; pack /bl:$(ArtifactsLogRepoDir)pack_ProviderExt.binlog $(OTelProviderExtProject) $(PackArgs)"
           EnvironmentVariables="@(EnvironmentVariables)"
           WorkingDirectory="$(ProjectDirectory)"
           IgnoreStandardErrorWarningFormat="true" />
 
     <!-- 3. OpenTelemetry (SDK) -->
-    <Exec Command="&quot;$(DotNetTool)&quot; restore /bl:$(ArtifactsLogRepoDir)restore_Sdk.binlog $(OTelSdkProject) $(CommonBuildArgs)"
-          EnvironmentVariables="@(EnvironmentVariables)"
-          WorkingDirectory="$(ProjectDirectory)"
-          IgnoreStandardErrorWarningFormat="true" />
     <Exec Command="&quot;$(DotNetTool)&quot; pack /bl:$(ArtifactsLogRepoDir)pack_Sdk.binlog $(OTelSdkProject) $(PackArgs)"
           EnvironmentVariables="@(EnvironmentVariables)"
           WorkingDirectory="$(ProjectDirectory)"
           IgnoreStandardErrorWarningFormat="true" />
 
     <!-- 4. OpenTelemetry.Exporter.OpenTelemetryProtocol -->
-    <Exec Command="&quot;$(DotNetTool)&quot; restore /bl:$(ArtifactsLogRepoDir)restore_Otlp.binlog $(OTelOtlpProject) $(CommonBuildArgs)"
-          EnvironmentVariables="@(EnvironmentVariables)"
-          WorkingDirectory="$(ProjectDirectory)"
-          IgnoreStandardErrorWarningFormat="true" />
     <Exec Command="&quot;$(DotNetTool)&quot; pack /bl:$(ArtifactsLogRepoDir)pack_Otlp.binlog $(OTelOtlpProject) $(PackArgs)"
           EnvironmentVariables="@(EnvironmentVariables)"
           WorkingDirectory="$(ProjectDirectory)"
           IgnoreStandardErrorWarningFormat="true" />
 
     <!-- 5. OpenTelemetry.Exporter.InMemory -->
-    <Exec Command="&quot;$(DotNetTool)&quot; restore /bl:$(ArtifactsLogRepoDir)restore_InMemory.binlog $(OTelInMemoryProject) $(CommonBuildArgs)"
-          EnvironmentVariables="@(EnvironmentVariables)"
-          WorkingDirectory="$(ProjectDirectory)"
-          IgnoreStandardErrorWarningFormat="true" />
     <Exec Command="&quot;$(DotNetTool)&quot; pack /bl:$(ArtifactsLogRepoDir)pack_InMemory.binlog $(OTelInMemoryProject) $(PackArgs)"
           EnvironmentVariables="@(EnvironmentVariables)"
           WorkingDirectory="$(ProjectDirectory)"

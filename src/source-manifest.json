@@ -85,10 +85,10 @@
       "commitSha": "da250148a66bdf727a98464198934f8f60413d67"
     },
     {
-      "barId": 344836,
+      "barId": 344971,
       "path": "source-build-assets",
       "remoteUri": "https://github.com/dotnet/source-build-assets",
-      "commitSha": "903944d47528b7c4fdd124d58af169ebd51afe80"
+      "commitSha": "222c0cb1a4326916ec9407f0abe7ae178a2d85d3"
     },
     {
       "barId": 344237,
