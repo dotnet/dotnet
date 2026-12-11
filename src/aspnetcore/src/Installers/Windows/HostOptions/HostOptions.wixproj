@@ -2,13 +2,19 @@
 <Project>
   <Import Project="Sdk.props" Sdk="Microsoft.WixToolset.Sdk" />
   <PropertyGroup>
-    <Name>dotnet-hosting-options-$(_ProductVersionForInstallers)-win</Name>
+    <Name>dotnet-hosting-options-$(_ProductVersionForInstallers)-win-$(Platform)</Name>
     <OutputName>$(Name)</OutputName>
     <PackageFileName>$(Name).msi</PackageFileName>
     <OutputType>Package</OutputType>
     <ProductNameFolder>Microsoft ASP.NET Core Hosting Bundle Options</ProductNameFolder>
     <ProductNameShort>AspNetCore.HostOptions</ProductNameShort>
-    <Platform>x86</Platform>
+    <!--
+      Platform is the architecture of the hosting bundle that carries this package (each hosting bundle has its own options
+      product). The package itself is always 32-bit so that it writes to the same registry view the (x86) bundle engine reads.
+    -->
+    <InstallerPlatform>x86</InstallerPlatform>
+    <!-- Platform intentionally differs from InstallerPlatform; skip WiX's mismatch check (see AfterWix.Common.targets). -->
+    <SkipResolveInstallerPlatform>true</SkipResolveInstallerPlatform>
     <ProjectGuid>20248cd1-c5aa-4f42-ad88-bc260d64deea</ProjectGuid>
     <IsShipping>true</IsShipping>
     <SchemaVersion>2.0</SchemaVersion>
@@ -23,7 +29,8 @@
   <Import Project="$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildThisFileDirectory), Directory.Build.targets))\Directory.Build.targets" />
 
   <PropertyGroup>
-    <ProductName>Microsoft ASP.NET Core $(PackageBrandingVersion) Hosting Bundle Options</ProductName>
+    <ProductName>Microsoft ASP.NET Core $(PackageBrandingVersion) Hosting Bundle Options ($(Platform))</ProductName>
     <DefineConstants>$(DefineConstants);ProductName=$(ProductName)</DefineConstants>
+    <DefineConstants>$(DefineConstants);HostingBundleArch=$(Platform)</DefineConstants>
   </PropertyGroup>
 </Project>

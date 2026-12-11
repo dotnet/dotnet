@@ -8,8 +8,15 @@
     <HostArch>$(Platform)</HostArch>
     <HostArch Condition="'$(Platform)' == 'Win32'">x86</HostArch>
     <HostArch Condition="'$(Platform)' == 'AnyCPU'">x64</HostArch>
-    <HostArch Condition="'$(DotNetBuild)' == 'true' AND '$(DotNetBuildPass)' != '2'">$(TargetArchitecture)</HostArch>
+    <HostArch Condition="'$(DotNetBuild)' == 'true' AND '$(DotNetBuildPass)' != '2' AND ('$(MSBuildProjectExtension)' != '.vcxproj' OR '$(HostArch)' == '')">$(TargetArchitecture)</HostArch>
     <LibNetHostPath>$(NuGetPackageRoot)microsoft.netcore.app.host.win-$(HostArch)\$(LibNetHostAppPackVersion)\runtimes\win-$(HostArch)\native</LibNetHostPath>
+    <!--
+      In the .NET product build, only the current architecture's host pack is available. The ASP.NET Core Module installers
+      that the hosting bundle carries also need the module for other architectures (WoW64 / x64 emulation), so take
+      libnethost for those from the cross-architecture host transport package that runtime builds in the same vertical.
+    -->
+    <_CrossArchHostTransportPackageName>runtime.win-$(TargetArchitecture).Microsoft.DotNet.HostFxr.Transport</_CrossArchHostTransportPackageName>
+    <LibNetHostPath Condition="'$(DotNetBuild)' == 'true' AND '$(DotNetBuildPass)' != '2' AND '$(HostArch)' != '$(TargetArchitecture)'">$(NuGetPackageRoot)$(_CrossArchHostTransportPackageName.ToLowerInvariant())\$(MicrosoftNETCoreAppRefPackageVersion)\runtimes\win-$(HostArch.ToLowerInvariant())\native</LibNetHostPath>
     <!-- This tools version MUST match the same version as runtime uses to compile libnethost.lib -->
     <PlatformToolsetVersion>145</PlatformToolsetVersion>
   </PropertyGroup>
@@ -23,6 +30,10 @@
 
   <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.vcxproj' and '$(DotNetBuild)' == 'true' AND '$(DotNetBuildPass)' != '2' ">
     <PackageReference Include="Microsoft.NETCore.App.Host.win-$(TargetArchitecture)" VersionOverride="[$(LibNetHostAppPackVersion)]" PrivateAssets="all" ExcludeAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.vcxproj' and '$(DotNetBuild)' == 'true' AND '$(DotNetBuildPass)' != '2' AND '$(BuildWindowsHostingBundle)' == 'true' AND '$(TargetArchitecture)' != 'x86' ">
+    <PackageReference Include="$(_CrossArchHostTransportPackageName)" VersionOverride="[$(MicrosoftNETCoreAppRefPackageVersion)]" PrivateAssets="all" ExcludeAssets="all" />
   </ItemGroup>
 
 </Project>

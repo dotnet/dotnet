@@ -1,0 +1,4 @@
+<!-- Replaces WiX's ResolveInstallerPlatform target with a no-op. Imported only by AfterWix.Common.targets. -->
+<Project>
+  <Target Name="ResolveInstallerPlatform" Returns="$(InstallerPlatform)" />
+</Project>
