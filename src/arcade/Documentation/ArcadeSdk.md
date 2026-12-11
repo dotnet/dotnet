@@ -460,6 +460,8 @@ Alternatively, omit `tools/dotnet` to install the SDK version specified in `sdk/
 }
 ```
 
+An already installed SDK is used instead of installing one when `DOTNET_INSTALL_DIR`, the `dotnet` on `PATH`, or the repo's `.dotnet` directory contains the exact version to install. If `sdk/version` is specified, a compatible SDK that the .NET host resolves from there according to `sdk/rollForward`, `sdk/allowPrerelease` and `sdk/paths` is used as well (see [global.json](https://learn.microsoft.com/dotnet/core/tools/global-json#rollforward); `rollForward` defaults to `patch`). For example, with `"rollForward": "latestPatch"`, an installed 7.0.118 SDK satisfies `"version": "7.0.116"`.
+
 ### /NuGet.config
 
 `/NuGet.config` file is present and specifies the MyGet feed to retrieve Arcade SDK from and other feeds required by the repository like so:
