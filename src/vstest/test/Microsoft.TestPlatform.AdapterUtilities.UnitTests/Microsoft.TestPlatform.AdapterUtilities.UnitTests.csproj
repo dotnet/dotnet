@@ -18,6 +18,18 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(MicrosoftCodeAnalysisVersion)" />
   </ItemGroup>
 
+  <PropertyGroup Condition="'$(TargetFramework)' != '' and '$(TargetFramework)' == '$(NetCurrent)'">
+    <SkipTests Condition="'$(SkipAffectedTestsPilot)' == 'true'">true</SkipTests>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(EnableAffectedTests)' == 'true' and '$(TargetFramework)' != '' and '$(TargetFramework)' == '$(NetCurrent)'">
+    <PackageReference Include="Microsoft.Testing.Extensions.AffectedTests" Version="$(MicrosoftInternalCodeCoverageVersion)" />
+    <PackageReference Include="Microsoft.Testing.Extensions.AffectedTests.Storage.AzureDevOps" Version="$(MicrosoftInternalCodeCoverageVersion)" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="$(MicrosoftInternalCodeCoverageVersion)" />
+    <!-- AffectedTests brings MTP 3.0; the 2.x TRX reporter cannot read its test-node messages. -->
+    <PackageReference Update="Microsoft.Testing.Extensions.TrxReport" Version="3.0.0-preview.26580.3" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="$(RepoRoot)src\Microsoft.TestPlatform.AdapterUtilities\Microsoft.TestPlatform.AdapterUtilities.csproj" />
     <ProjectReference Include="..\Microsoft.TestPlatform.TestUtilities\Microsoft.TestPlatform.TestUtilities.csproj" />

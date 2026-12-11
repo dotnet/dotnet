@@ -147,6 +147,7 @@ logs/
 
 .idea/
 .tools/
+.cts/
 
 # ===========================
 # Language Server cache
