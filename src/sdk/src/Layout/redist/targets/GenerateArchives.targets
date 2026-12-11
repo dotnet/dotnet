@@ -28,7 +28,8 @@
         Format="Gnu"
         EntryNamePrefix="./"
         OwnerId="$(_SdkArchiveOwnerId)"
-        GroupId="$(_SdkArchiveOwnerId)" />
+        GroupId="$(_SdkArchiveOwnerId)"
+        CompressionLevel="SmallestSize" />
   </Target>
 
 </Project>
