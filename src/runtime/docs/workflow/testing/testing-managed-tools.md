@@ -10,8 +10,8 @@ To add a new test suite, create a new `.csproj` with a name that ends in `Tests`
 the repository root.  The property will, in turn, add references to the xunit package and the
 apropriate test runner.
 
-Now add a `ProjectToBuild` item in `eng/Substes.props` to one of the existing subsets, such as
-`clr.toolstests`, or a new subset.
+Now add a `ProjectReference` item in `src/coreclr/clr.proj` to one of the existing subsets, such as
+`clr.toolstests`, or a new subset defined in `eng/Subsets.props`.
 
 ## Adding new testsuites to CI
 

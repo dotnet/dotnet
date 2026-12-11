@@ -10,8 +10,8 @@
   </PropertyGroup>
 
   <!--
-    Explicitly build the externals.csproj project first to create the PlatformManifest for
-    the targeting and runtimepack before the test runners which consume that asset are built.
+    Explicitly build the externals.csproj project first to populate the targeting and runtime pack before the test
+    runners which consume them are built.
   -->
   <ItemGroup>
     <ExternalsProject Include="externals.csproj" Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == ''" />
@@ -20,8 +20,10 @@
                         Condition="'$(TargetOS)' == 'browser' and ('$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == '')" />
     <ProjectReference Include="@(BrowserHostProject)" Condition="'$(MSBuildRestoreSessionId)' != ''" />
 
-    <!-- Task for building the PlatformManifest and the sfx deps.json -->
-    <ProjectReference Include="$(RepoTasksDir)installer.tasks\installer.tasks.csproj" Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == ''" />
+    <!-- Task for building the PlatformManifest and the sfx deps.json. The targets that use it run after Build. -->
+    <ProjectReference Include="$(RepoTasksDir)installer.tasks\installer.tasks.csproj"
+                      AdditionalProperties="Configuration=$(TasksConfiguration)"
+                      Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == ''" />
 
     <!-- Hot reload delta generator tool, used by ApplyUpdate test projects -->
     <ProjectReference Include="$(ToolsProjectRoot)hotreload-delta-gen\Microsoft.DotNet.HotReload.Utils.Generator.BuildTool\Microsoft.DotNet.HotReload.Utils.Generator.BuildTool.csproj" />
@@ -91,7 +93,7 @@
   <UsingTask TaskName="GenerateFileVersionProps" AssemblyFile="$(InstallerTasksAssemblyPath)" Runtime="NET" TaskFactory="TaskHostFactory" />
   <Target Name="GenerateFileVersionPropsRuntimePack"
           DependsOnTargets="GetSharedFrameworkRuntimeFiles"
-          AfterTargets="BuildExternalsProject"
+          AfterTargets="Build"
           Inputs="@(SharedFrameworkRuntimeFile)"
           Outputs="$(MicrosoftNetCoreAppRuntimePackDir)data\PlatformManifest.txt"
           Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == ''">
@@ -106,7 +108,7 @@
   <!-- Generate the ref pack's PlatformManifest -->
   <Target Name="GenerateFileVersionPropsRefPack"
           DependsOnTargets="GetSharedFrameworkRuntimeFiles"
-          AfterTargets="BuildExternalsProject"
+          AfterTargets="Build"
           Inputs="@(SharedFrameworkRuntimeFile)"
           Outputs="$(MicrosoftNetCoreAppRefPackDataDir)PlatformManifest.txt"
           Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == ''">
@@ -121,7 +123,7 @@
   <!-- Generate the shared framework's deps.json -->
   <UsingTask TaskName="GenerateTestSharedFrameworkDepsFile" AssemblyFile="$(InstallerTasksAssemblyPath)" Runtime="NET" TaskFactory="TaskHostFactory" />
   <Target Name="GenerateTestSharedFrameworkAssets"
-          AfterTargets="BuildExternalsProject"
+          AfterTargets="Build"
           Inputs="$(NetCoreAppCurrentTestHostSharedFrameworkPath)*.*"
           Outputs="$(NetCoreAppCurrentTestHostSharedFrameworkPath)$(MicrosoftNetCoreAppFrameworkName).deps.json"
           Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == ''">

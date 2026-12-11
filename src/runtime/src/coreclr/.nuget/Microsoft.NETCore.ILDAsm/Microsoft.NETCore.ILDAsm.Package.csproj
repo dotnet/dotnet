@@ -24,6 +24,14 @@
     <None Include="$(IntermediateOutputPath)runtime.json" Pack="true" PackagePath="/" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Provides the GenerateRuntimeDependencies task. -->
+    <ProjectReference Include="$(RepoTasksDir)installer.tasks\installer.tasks.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false"
+                      SetConfiguration="Configuration=$(TasksConfiguration)" />
+  </ItemGroup>
+
   <UsingTask TaskName="GenerateRuntimeDependencies"
              AssemblyFile="$(InstallerTasksAssemblyPath)"
              Runtime="NET"

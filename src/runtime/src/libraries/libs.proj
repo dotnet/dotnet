@@ -1,0 +1,50 @@
+<!--
+  The libs lane: the libraries. Builds concurrently with the clr lane (src/coreclr/clr.proj).
+  Projects build in declaration order. Dependencies on projects outside of this lane, e.g. CoreLib and ILLink, are expressed with ProjectReferences.
+  The subset properties ($(_subset), ...) are defined in eng/Subsets.props. Build.proj builds this project in the libraries
+  configuration (Configuration=$(LibrariesConfiguration) and the other subset configurations), which the projects below inherit. Build.proj builds this project in the libraries configuration
+  (Configuration=$(LibrariesConfiguration) plus the other subset configurations), which the projects below inherit.
+-->
+<Project Sdk="Microsoft.Build.Traversal">
+
+  <PropertyGroup Condition="'$(IsGraphBuild)' == 'true'">
+    <AddTransitiveProjectReferencesInStaticGraph>false</AddTransitiveProjectReferencesInStaticGraph>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <Test>false</Test>
+      <Publish>false</Publish>
+      <BuildInParallel>false</BuildInParallel>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+
+  <!--
+    The wasm tool cache cleanup must not run while the cache is being populated. Both lanes reference it first with the same
+    properties (keep in sync with src/coreclr/clr.proj), so it builds once before either lane continues.
+  -->
+  <ItemGroup Condition="$(_subset.Contains('+clean.wasmtools+'))">
+    <ProjectReference Include="$(RepositoryEngineeringDir)wasm\PruneWasmToolCache.proj" AdditionalProperties="Configuration=$(LibrariesConfiguration);$(SubsetConfigurationProperties)" />
+  </ItemGroup>
+
+  <!--
+    On Windows, the clr lane builds the native libraries (see src/coreclr/clr.proj). Elsewhere, oob-src.proj builds the
+    runtime.<rid>.runtime.native.System.IO.Ports package, which packs the native library during Build, so build them here.
+  -->
+  <ItemGroup Condition="$(_subset.Contains('+libs.native+')) and '$(TargetsWindows)' != 'true'">
+    <ProjectReference Include="$(SharedNativeRoot)libs\build-native.proj"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+libs.sfx+'))">
+    <ProjectReference Include="$(LibrariesProjectRoot)sfx.proj"
+                      Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or
+                                 '$(BuildTargetFramework)' == '' or
+                                 '$(BuildAllConfigurations)' == 'true'" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+libs.oob+'))">
+    <ProjectReference Include="$(LibrariesProjectRoot)oob.proj" />
+  </ItemGroup>
+
+</Project>

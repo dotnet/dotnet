@@ -139,9 +139,27 @@
     </ItemGroup>
   </Target>
 
-  <Import Project="$(Crossgen2SdkOverridePropsPath)" Condition="'$(PublishReadyToRun)' == 'true' and '$(Crossgen2SdkOverridePropsPath)' != ''" />
+  <!--
+    Use the ReadyToRun targets and tasks from src/tasks/Crossgen2Tasks. Import the targets from the source tree rather than from the
+    Crossgen2Tasks build output so that evaluating this project doesn't depend on Crossgen2Tasks having been built already. The
+    ProjectReference builds the task assembly before it's used.
+  -->
+  <PropertyGroup Condition="'$(PublishReadyToRun)' == 'true' and '$(Crossgen2SdkOverridePropsPath)' != ''">
+    <_UseInTreeCrossgen2Tasks>true</_UseInTreeCrossgen2Tasks>
+    <Crossgen2TasksAssembly>$([MSBuild]::NormalizePath('$(ArtifactsBinDir)', 'Crossgen2Tasks', '$(TasksConfiguration)', 'Crossgen2Tasks.dll'))</Crossgen2TasksAssembly>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_UseInTreeCrossgen2Tasks)' == 'true'">
+    <ProjectReference Include="$(RepoTasksDir)Crossgen2Tasks\Crossgen2Tasks.csproj"
+                      ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      SetConfiguration="Configuration=$(TasksConfiguration)"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework" />
+  </ItemGroup>
+
+  <Import Project="$(RepoTasksDir)Crossgen2Tasks\ShimFilesSimulatingLogicInSdkRepo\Microsoft.NET.CrossGen.props" Condition="'$(_UseInTreeCrossgen2Tasks)' == 'true'" />
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
   <Import Project="Sdk.targets" Sdk="Microsoft.DotNet.SharedFramework.Sdk" />
   <Import Project="$(RepositoryEngineeringDir)codeOptimization.targets" />
-  <Import Project="$(Crossgen2SdkOverrideTargetsPath)" Condition="'$(PublishReadyToRun)' == 'true' and '$(Crossgen2SdkOverrideTargetsPath)' != ''" />
+  <Import Project="$(RepoTasksDir)Crossgen2Tasks\Microsoft.NET.CrossGen.targets" Condition="'$(_UseInTreeCrossgen2Tasks)' == 'true'" />
 </Project>

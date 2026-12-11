@@ -209,6 +209,13 @@
     <NoTargetFrameworkFiltering>true</NoTargetFrameworkFiltering>
 
     <NativeBuildPartitionPropertiesToRemove>ClrFullNativeBuild;ClrRuntimeSubset;ClrJitSubset;ClrPalTestsSubset;ClrAllJitsSubset;ClrAllJitsCommunitySubset;ClrILToolsSubset;ClrNativeAotSubset;ClrSpmiSubset;ClrCdacSubset;ClrHostsSubset;ClrWasmJitSubset;ClrCrossComponentsSubset;ClrDebugSubset;HostArchitecture;PgoInstrument;NativeOptimizationDataSupported;CMakeArgs;ClrCrossComponentsBuild;CxxStandardLibrary;CxxStandardLibraryStatic;CxxAbiLibrary</NativeBuildPartitionPropertiesToRemove>
+    <!--
+      The native version files are shared by all native builds (CoreCLR, the native libraries and the host), which build
+      concurrently. Reference the project that generates them with SetConfiguration="Configuration=$(RuntimeConfiguration)" and
+      these global properties removed so that all native builds share a single instance of it.
+    -->
+    <NativeVersionFilesProject>$(RepositoryEngineeringDir)NativeVersionFiles.proj</NativeVersionFilesProject>
+    <NativeVersionFilesGlobalPropertiesToRemove>$(NativeBuildPartitionPropertiesToRemove);HostCrossOS;NoPgoOptimize;CrossBuild;BuildSubdirectory;EnableNativeSanitizers;TargetOS;RuntimeIdentifier;TargetFramework;BuildNativeHostTests;BuildNativeHostProduct;Subset</NativeVersionFilesGlobalPropertiesToRemove>
     <UseSystemZlib Condition="'$(TargetsAppleMobile)' == 'true' or '$(TargetOS)' == 'android'">true</UseSystemZlib>
   </PropertyGroup>
 

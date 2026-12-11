@@ -1,0 +1,41 @@
+<!--
+  Generates the version and SourceLink files that are shared by all native builds in the repo
+  (artifacts/obj/_version.h or _version.c, NativeVersion.rc, runtime_version.h and native.sourcelink.json).
+
+  Native projects reference this project with SetConfiguration="Configuration=$(RuntimeConfiguration)"
+  and GlobalPropertiesToRemove="$(NativeVersionFilesGlobalPropertiesToRemove)" (see Directory.Build.props)
+  so that all native builds share a single instance of this project, which writes the files once and
+  before any native build reads them.
+-->
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.Build.NoTargets" />
+  <PropertyGroup>
+    <!--
+      The files only depend on the host OS so that all consumers agree on their contents. Windows hosts
+      use _version.h, also when targeting non-Windows platforms (https://github.com/dotnet/arcade/issues/15496).
+    -->
+    <NativeVersionFile Condition="$([MSBuild]::IsOsPlatform(Windows))">$(ArtifactsObjDir)_version.h</NativeVersionFile>
+    <NativeVersionFile Condition="!$([MSBuild]::IsOsPlatform(Windows))">$(ArtifactsObjDir)_version.c</NativeVersionFile>
+    <RuntimeVersionFile>$(ArtifactsObjDir)runtime_version.h</RuntimeVersionFile>
+    <NativeSourceLinkFile>$(ArtifactsObjDir)native.sourcelink.json</NativeSourceLinkFile>
+    <VerifySourceLinkFileExists>false</VerifySourceLinkFileExists>
+    <VerifySourceLinkFileExists Condition="'$(ContinuousIntegrationBuild)' == 'true' AND '$(EnableSourceControlManagerQueries)' == 'true'">true</VerifySourceLinkFileExists>
+    <AssemblyName>.NET Runtime</AssemblyName>
+  </PropertyGroup>
+
+  <Import Project="$(RepositoryEngineeringDir)versioning.targets" />
+
+  <Target Name="GenerateNativeVersionFiles"
+          BeforeTargets="Build"
+          DependsOnTargets="GenerateRuntimeVersionFile;GenerateNativeSourcelinkFile" />
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.Build.NoTargets" />
+  <!--
+    This is relatively ugly. The NoTargets SDK sets DebugType=None, but that makes it such that the sourcelink targets
+    don't run, and we wouldn't generate the sourcelink file for native compilation. It would be better if we could call
+    the target directly and have it generate the file, but it's guarded by this property anyway...
+  -->
+  <PropertyGroup>
+    <DebugType>Portable</DebugType>
+  </PropertyGroup>
+</Project>
