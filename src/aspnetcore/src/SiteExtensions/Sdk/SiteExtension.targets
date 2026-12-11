@@ -1,16 +1,8 @@
-<!--
-  This file is automatically imported by NuGet into a user's project
-  when it targets a single framework, or in classic (pre 2017) csproj projects.
--->
-
 <Project>
 
-  <Target Name="GenerateHostingStartupDeps" BeforeTargets="_GetPackageFiles" >
-
+  <Target Name="GenerateHostingStartupDeps" BeforeTargets="_GetPackageFiles">
     <PropertyGroup>
-      <_TemplatesDirectory>$(MSBuildThisFileDirectory)..\content\</_TemplatesDirectory>
       <_DepsOutputDirectory>$(IntermediateOutputPath)se\</_DepsOutputDirectory>
-      <_WorkingDirectory>$(_DepsOutputDirectory)depswork</_WorkingDirectory>
       <_BasePackagePath>content\additionaldeps\</_BasePackagePath>
       <_RuntimeStoreManifestFile>$(_DepsOutputDirectory)rs.csproj</_RuntimeStoreManifestFile>
       <_RuntimeStoreOutput>$(_DepsOutputDirectory)rs\</_RuntimeStoreOutput>
@@ -37,11 +29,6 @@
       ]]>
       </ManifestFileContents>
     </PropertyGroup>
-
-    <ItemGroup Condition="'@(HostingStartupRuntimeStoreTargets->Count())' == '0'">
-      <HostingStartupRuntimeStoreTargets Include="$(DefaultNetCoreTargetFramework)" Runtime="win-x64" />
-      <HostingStartupRuntimeStoreTargets Include="$(DefaultNetCoreTargetFramework)" Runtime="win-x86" />
-    </ItemGroup>
 
     <ItemGroup>
       <_TemplateFiles Include="$(MSBuildThisFileDirectory)HostingStartup\*.cs*" />
@@ -106,10 +93,11 @@
     <ItemGroup>
       <_RuntimeStoreFiles Include="$(_RuntimeStoreOutput)\%(HostingStartupRuntimeStoreTargets.Runtime)\**\*.dll" />
 
-      <Content Include="%(_RuntimeStoreFiles.Identity)" PackagePath="content\store\%(RecursiveDir)" />
-      <Content Include="%(_HostingStartupPackageReference.TrimmedDepsFile)" PackagePath="%(_HostingStartupPackageReference.PackagePath)" />
+      <Content Include="@(_RuntimeStoreFiles)" PackagePath="content\store\%(RecursiveDir)%(Filename)%(Extension)" />
+      <Content Include="%(_HostingStartupPackageReference.TrimmedDepsFile)" PackagePath="%(_HostingStartupPackageReference.PackagePath)%(_HostingStartupPackageReference.Identity).deps.json" />
+      <FileWrites Include="@(_RuntimeStoreFiles);@(_HostingStartupPackageReference->'%(TrimmedDepsFile)')" />
     </ItemGroup>
-
+    <Error Condition="'@(_RuntimeStoreFiles)' == ''" Text="No SiteExtension runtime store files were generated for $(TargetRuntimeIdentifier)." />
   </Target>
 
 </Project>

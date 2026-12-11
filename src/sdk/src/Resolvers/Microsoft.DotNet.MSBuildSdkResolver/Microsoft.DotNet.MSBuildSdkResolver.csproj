@@ -7,9 +7,9 @@
     <StrongNameKeyId>MicrosoftAspNetCore</StrongNameKeyId>
     <!-- Create FileDefinitions items for ResolveHostfxrCopyLocalContent target -->
     <EmitLegacyAssetsFileItems>true</EmitLegacyAssetsFileItems>
-    <!-- For product build, this project only builds in the second build pass as it depends on assets from other
-         verticals that are built in the first build pass. -->
-    <ExcludeFromDotNetBuild Condition="'$(DotNetBuild)' == 'true' and '$(DotNetBuildPass)' != '2'">true</ExcludeFromDotNetBuild>
+    <!-- For product build, this project only builds in the vertical that builds the Visual Studio components
+         (BuildVSComponents), as it needs hostfxr for every Windows architecture. -->
+    <ExcludeFromDotNetBuild Condition="'$(DotNetBuild)' == 'true' and '$(BuildVSComponents)' != 'true'">true</ExcludeFromDotNetBuild>
 
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
@@ -87,17 +87,35 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageDownload Include="Microsoft.NETCore.App.Runtime.win-x86" Version="[$(MicrosoftNETCoreAppRuntimePackageVersion)]" />
     <PackageDownload Include="Microsoft.NETCore.App.Runtime.win-x64" Version="[$(MicrosoftNETCoreAppRuntimePackageVersion)]" />
-    <PackageDownload Include="Microsoft.NETCore.App.Runtime.win-arm64" Version="[$(MicrosoftNETCoreAppRuntimePackageVersion)]" />
 
-    <Content Include="$(NuGetPackageRoot)/microsoft.netcore.app.runtime.win-x86/$(MicrosoftNETCoreAppRuntimePackageVersion)/runtimes/win-x86/native/hostfxr.dll"
-             Link="x86/hostfxr.dll"
-             CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(NuGetPackageRoot)/microsoft.netcore.app.runtime.win-x64/$(MicrosoftNETCoreAppRuntimePackageVersion)/runtimes/win-x64/native/hostfxr.dll"
              Link="x64/hostfxr.dll"
              CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="$(NuGetPackageRoot)/microsoft.netcore.app.runtime.win-arm64/$(MicrosoftNETCoreAppRuntimePackageVersion)/runtimes/win-arm64/native/hostfxr.dll"
+  </ItemGroup>
+
+  <!-- When runtime is built in the VMR's win-x64 vertical, use its cross-built hostfxr transport.
+       Otherwise use the runtime packs, including in non-1xx builds that consume shared components. -->
+  <PropertyGroup Condition="'$(UseCrossArchHostTransport)' != 'true'">
+    <_HostFxrX86Path>$(NuGetPackageRoot)/microsoft.netcore.app.runtime.win-x86/$(MicrosoftNETCoreAppRuntimePackageVersion)/runtimes/win-x86/native/hostfxr.dll</_HostFxrX86Path>
+    <_HostFxrArm64Path>$(NuGetPackageRoot)/microsoft.netcore.app.runtime.win-arm64/$(MicrosoftNETCoreAppRuntimePackageVersion)/runtimes/win-arm64/native/hostfxr.dll</_HostFxrArm64Path>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(UseCrossArchHostTransport)' == 'true'">
+    <_HostFxrTransportPackageName>runtime.win-x64.Microsoft.DotNet.HostFxr.Transport</_HostFxrTransportPackageName>
+    <_HostFxrTransportPackagePath>$(NuGetPackageRoot)/$(_HostFxrTransportPackageName.ToLowerInvariant())/$(MicrosoftNETCoreAppRuntimePackageVersion)</_HostFxrTransportPackagePath>
+    <_HostFxrX86Path>$(_HostFxrTransportPackagePath)/runtimes/win-x86/native/hostfxr.dll</_HostFxrX86Path>
+    <_HostFxrArm64Path>$(_HostFxrTransportPackagePath)/runtimes/win-arm64/native/hostfxr.dll</_HostFxrArm64Path>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageDownload Include="Microsoft.NETCore.App.Runtime.win-x86" Version="[$(MicrosoftNETCoreAppRuntimePackageVersion)]" Condition="'$(UseCrossArchHostTransport)' != 'true'" />
+    <PackageDownload Include="Microsoft.NETCore.App.Runtime.win-arm64" Version="[$(MicrosoftNETCoreAppRuntimePackageVersion)]" Condition="'$(UseCrossArchHostTransport)' != 'true'" />
+    <PackageDownload Include="$(_HostFxrTransportPackageName)" Version="[$(MicrosoftNETCoreAppRuntimePackageVersion)]" Condition="'$(UseCrossArchHostTransport)' == 'true'" />
+
+    <Content Include="$(_HostFxrX86Path)"
+             Link="x86/hostfxr.dll"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(_HostFxrArm64Path)"
              Link="arm64/hostfxr.dll"
              CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

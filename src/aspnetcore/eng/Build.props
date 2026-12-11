@@ -66,12 +66,6 @@
                       "
                       Condition=" '$(BuildNative)' == 'true' and '$(DotNetBuild)' == 'true' and ('$(DotNetBuildPass)' == '' or '$(DotNetBuildPass)' == '1') " />
 
-
-    <!-- This project requires inputs from x64, x86, and arm64 on Windows - therefore in the .NET product build mode, build it in pass 2 -->
-    <ProjectToExclude Include="
-                      $(RepoRoot)src\Servers\IIS/IntegrationTesting.IIS\src\Microsoft.AspNetCore.Server.IntegrationTesting.IIS.csproj;
-                      "
-                      Condition=" '$(TargetOsName)' == 'win' and '$(DotNetBuild)' == 'true' and ('$(DotNetBuildPass)' == '' or '$(DotNetBuildPass)' == '1') " />
   </ItemGroup>
 
   <!-- Build the RepoTasks before anything else -->
@@ -95,25 +89,8 @@
         </ProjectToBuild>
       </ItemGroup>
     </When>
-    <!-- Projects to build in .NET product build pass 2 -->
-    <When Condition="'$(DotNetBuildPass)' == '2'">
-      <ItemGroup Condition=" '$(DotNetBuild)' == 'true' AND '$(TargetOsName)' == 'win' AND '$(TargetArchitecture)' == 'x64' ">
-        <ProjectToBuild Include="$(RepoRoot)src\Installers\Windows\WindowsHostingBundle\WindowsHostingBundle.wixproj"
-                        BuildStep="bp2"
-                        DotNetBuildPass="$(DotNetBuildPass)"
-                        AdditionalProperties="Platform=x86" />
-        <ProjectToBuild Include="$(RepoRoot)src\Servers\IIS\IntegrationTesting.IIS\src\Microsoft.AspNetCore.Server.IntegrationTesting.IIS.csproj"
-                        BuildStep="bp2"
-                        DotNetBuildPass="$(DotNetBuildPass)" />
-        <ProjectToBuild Include="$(RepoRoot)src\SiteExtensions\LoggingAggregate\src\Microsoft.AspNetCore.AzureAppServices.SiteExtension\Microsoft.AspNetCore.AzureAppServices.SiteExtension.csproj"
-                        BuildStep="bp2"
-                        DotNetBuildPass="$(DotNetBuildPass)" />
-      </ItemGroup>
-      <!-- Disable parallel restore for all pass-2 projects to mitigate https://github.com/dotnet/dotnet/issues/4558 -->
-      <ItemGroup>
-        <ProjectToBuild Update="@(ProjectToBuild)" RestoreInParallel="false" />
-      </ItemGroup>
-    </When>
+    <!-- Nothing is built in .NET product build pass 2. -->
+    <When Condition="'$(DotNetBuildPass)' == '2'" />
     <Otherwise>
       <!-- BuildNative -->
       <ItemGroup Condition=" '$(TargetOsName)' == 'win' AND '$(DotNetBuild)' == 'true' ">
@@ -338,6 +315,7 @@
 
         <DotNetProjects Condition=" '$(HelixSubset)' == '' OR '$(HelixSubset)' == '1'" Include="@(ProjectsWithTestsSubset1)" />
         <DotNetProjects Condition=" '$(HelixSubset)' == '' OR '$(HelixSubset)' == '2'" Include="@(ProjectsWithTestsSubset2)" />
+        <DotNetProjects Remove="$(RepoRoot)src\SiteExtensions\LoggingAggregate\src\**\*.csproj" />
 
         <ProjectToBuild Condition=" '$(BuildManaged)' == 'true'" Include="@(DotNetProjects)" Exclude="@(ProjectToExclude)" BuildStep="managed" />
         <ProjectToExclude Condition=" '$(BuildManaged)' != 'true'" Include="@(DotNetProjects)" />
@@ -352,7 +330,7 @@
         <_VcxTargetPlatform Condition="'$(TargetArchitecture)' == 'arm64'">ARM64</_VcxTargetPlatform>
       </PropertyGroup>
 
-      <!-- In .NET product build mode, build the installers entirely via HostingBundle ProjectReferences in pass 2 -->
+      <!-- In .NET product build mode, the installers are built via the hosting bundle's ProjectReferences instead (see below). -->
       <ItemGroup Condition="'$(DotNetBuild)' != 'true' and '$(_BuildWindowsInstallers)' == 'true' ">
         <!-- Build the ANCM custom action -->
         <InstallerProject Include="$(RepoRoot)src\Installers\Windows\AspNetCoreModule-Setup\CustomAction\aspnetcoreCA.vcxproj" AdditionalProperties="Platform=x64" />
@@ -367,12 +345,23 @@
         <InstallerProject Include="$(RepoRoot)src\Installers\Windows\AspNetCoreModule-Setup\ANCMV2\ANCMV2.wixproj" AdditionalProperties="Platform=x86" />
         <InstallerProject Include="$(RepoRoot)src\Installers\Windows\AspNetCoreModule-Setup\ANCMV2\ANCMV2.wixproj" AdditionalProperties="Platform=arm64" />
 
-        <!-- Windows hosting bundle -->
+        <!-- Windows hosting bundles -->
+        <InstallerProject Include="$(RepoRoot)src\Installers\Windows\WindowsHostingBundle\WindowsHostingBundle.wixproj" AdditionalProperties="Platform=x64" />
         <InstallerProject Include="$(RepoRoot)src\Installers\Windows\WindowsHostingBundle\WindowsHostingBundle.wixproj" AdditionalProperties="Platform=x86" />
+        <InstallerProject Include="$(RepoRoot)src\Installers\Windows\WindowsHostingBundle\WindowsHostingBundle.wixproj" AdditionalProperties="Platform=arm64" />
+      </ItemGroup>
+
+      <!-- In .NET product build mode, each Windows vertical builds the hosting bundle for its own architecture. -->
+      <ItemGroup Condition="'$(DotNetBuild)' == 'true' and '$(BuildWindowsHostingBundle)' == 'true' and '$(_BuildWindowsInstallers)' == 'true' ">
+        <InstallerProject Include="$(RepoRoot)src\Installers\Windows\WindowsHostingBundle\WindowsHostingBundle.wixproj" AdditionalProperties="Platform=$(TargetArchitecture)" />
       </ItemGroup>
 
       <ItemGroup>
         <ProjectToBuild Condition=" '$(BuildInstallers)' == 'true'" Include="@(InstallerProject)" BuildStep="installer" />
+      </ItemGroup>
+
+      <ItemGroup Condition="'$(DotNetBuild)' == 'true' AND '$(DotNetBuildSourceOnly)' != 'true' AND '$(TargetOsName)' == 'win' AND ('$(TargetArchitecture)' == 'x64' OR '$(TargetArchitecture)' == 'x86') AND '$(BuildManaged)' == 'true' AND '$(PgoInstrument)' != 'true'">
+        <ProjectToBuild Include="$(RepoRoot)src\SiteExtensions\SiteExtensions.proj" BuildStep="siteextensions" />
       </ItemGroup>
     </Otherwise>
   </Choose>

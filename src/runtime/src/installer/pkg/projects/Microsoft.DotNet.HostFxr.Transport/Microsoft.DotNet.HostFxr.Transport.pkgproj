@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageDescription>Transport package for host components cross-built for other Windows architectures, to be used by the sdk to build Visual Studio components and by aspnetcore to build the ASP.NET Core Module</PackageDescription>
+    <!--
+      Build as a shipping package so that its version is stabilized along with the runtime packs (the sdk references it with
+      the runtime pack version). It is published with Vertical visibility and as non-shipping (see eng/Publishing.props).
+    -->
+  </PropertyGroup>
+
+  <!-- The binaries are built by the cross-architecture corehost.proj builds in eng/Subsets.props. -->
+  <ItemGroup>
+    <_CrossArchHostBinDir Include="$([MSBuild]::NormalizeDirectory('$(ArtifactsBinDir)', 'win-x64.$(HostConfiguration)', 'corehost'))" Rid="win-x64" Condition="'$(TargetArchitecture)' != 'x64'" />
+    <_CrossArchHostBinDir Include="$([MSBuild]::NormalizeDirectory('$(ArtifactsBinDir)', 'win-x86.$(HostConfiguration)', 'corehost'))" Rid="win-x86" Condition="'$(TargetArchitecture)' != 'x86'" />
+    <_CrossArchHostBinDir Include="$([MSBuild]::NormalizeDirectory('$(ArtifactsBinDir)', 'win-arm64.$(HostConfiguration)', 'corehost'))" Rid="win-arm64" Condition="'$(TargetArchitecture)' != 'arm64'" />
+
+    <!-- hostfxr for the sdk's Visual Studio components. -->
+    <_CrossArchHostFile Include="@(_CrossArchHostBinDir->'%(Identity)hostfxr.dll')" />
+    <!-- libnethost (and the static library's PDB, which the linker needs) for the ASP.NET Core Module. -->
+    <_CrossArchHostFile Include="@(_CrossArchHostBinDir->'%(Identity)libnethost.lib')" />
+    <_CrossArchHostFile Include="@(_CrossArchHostBinDir->'%(Identity)PDB\libnethost.pdb')" />
+    <_CrossArchHostFile Include="@(_CrossArchHostBinDir->'%(Identity)nethost.h')" />
+
+    <File Include="@(_CrossArchHostFile)">
+      <TargetPath>runtimes/%(Rid)/native</TargetPath>
+      <IsNative>true</IsNative>
+    </File>
+    <File Include="@(_CrossArchHostBinDir->'%(Identity)PDB\hostfxr.pdb')">
+      <TargetPath>runtimes/%(Rid)/native</TargetPath>
+      <IsSymbolFile>true</IsSymbolFile>
+    </File>
+
+    <!-- By default, the packaging infrastructure excludes all PDBs from implementation packages. Keep libnethost.pdb. -->
+    <LibPackageExcludes Include="%2A%2A\hostfxr.pdb" />
+  </ItemGroup>
+</Project>

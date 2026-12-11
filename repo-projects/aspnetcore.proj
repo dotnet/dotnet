@@ -26,8 +26,8 @@
 
     <BuildArgs>$(BuildArgs) /p:TargetRuntimeIdentifier=$(TargetRid)</BuildArgs>
     <BuildArgs>$(BuildArgs) /p:PublicBaseURL=file:%2F%2F$(ArtifactsAssetsDir)</BuildArgs>
-    <BuildArgs>$(BuildArgs) /p:CrossArchitectureInstallerBasePath=$(ArtifactsAssetsDir)</BuildArgs>
     <BuildArgs Condition="'$(PgoInstrument)' == 'true'">$(BuildArgs) /p:PgoInstrument=true</BuildArgs>
+    <BuildArgs Condition="'$(BuildWindowsHostingBundle)' == 'true'">$(BuildArgs) /p:BuildWindowsHostingBundle=true</BuildArgs>
 
     <!-- PackageValidation fails with desktop msbuild: https://github.com/dotnet/sdk/issues/45004. -->
     <BuildArgs>$(BuildArgs) /p:EnablePackageValidation=false</BuildArgs>
@@ -51,6 +51,13 @@
 
   <ItemGroup Condition="'$(DotNetBuildSourceOnly)' != 'true'">
     <RepositoryReference Include="efcore" />
+  </ItemGroup>
+
+  <!-- SiteExtensions restores the HostingStartup packages produced earlier in this build. Adding the output
+       directories to the generated NuGet.config gives them a package source mapping. -->
+  <ItemGroup Condition="'$(DotNetBuildSourceOnly)' != 'true' and '$(TargetOS)' == 'windows'">
+    <RepoLocalNuGetSource Include="$(RepoArtifactsDir)packages\$(Configuration)\Shipping\" SourceName="aspnetcore-local-shipping" />
+    <RepoLocalNuGetSource Include="$(RepoArtifactsDir)packages\$(Configuration)\NonShipping\" SourceName="aspnetcore-local-nonshipping" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(DotNetBuildSourceOnly)' == 'true'">

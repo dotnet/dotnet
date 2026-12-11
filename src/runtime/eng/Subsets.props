@@ -624,6 +624,20 @@
     <ProjectToBuild Include="@(PkgprojProjectToBuild)" Category="host" />
   </ItemGroup>
 
+  <!--
+    In the VMR, some Windows components need host bits for other Windows architectures: the Visual Studio components that
+    the sdk produces (MSBuildExtensions, VSTemplateLocator) carry hostfxr for every Windows architecture, and the ASP.NET Core
+    Module installers link libnethost for the other architectures that they install. Cross-build the host for the other Windows
+    architectures and ship it in a non-shipping transport package, so that those components can be built without waiting on
+    the other verticals.
+  -->
+  <ItemGroup Condition="$(_subset.Contains('+host.pkg+')) and '$(BuildCrossArchHostFxrTransport)' == 'true' and '$(TargetOS)' == 'windows' and ('$(TargetArchitecture)' == 'x64' or '$(TargetArchitecture)' == 'arm64')">
+    <ProjectToBuild Condition="'$(TargetArchitecture)' != 'x64'" Include="$(SharedNativeRoot)corehost\corehost.proj" AdditionalProperties="$(TargetCxxLibraryProperties);TargetArchitecture=x64;TargetRid=win-x64;PortableTargetRid=win-x64" Category="host" />
+    <ProjectToBuild Include="$(SharedNativeRoot)corehost\corehost.proj" AdditionalProperties="$(TargetCxxLibraryProperties);TargetArchitecture=x86;TargetRid=win-x86;PortableTargetRid=win-x86" Category="host" />
+    <ProjectToBuild Condition="'$(TargetArchitecture)' != 'arm64'" Include="$(SharedNativeRoot)corehost\corehost.proj" AdditionalProperties="$(TargetCxxLibraryProperties);TargetArchitecture=arm64;TargetRid=win-arm64;PortableTargetRid=win-arm64" Category="host" />
+    <ProjectToBuild Include="$(InstallerProjectRoot)pkg\projects\hostfxr-transport-packages.proj" Category="host" />
+  </ItemGroup>
+
   <!-- Libraries test sets -->
   <ItemGroup Condition="$(_subset.Contains('+libs.pretest+'))">
     <ProjectToBuild Include="$(LibrariesProjectRoot)pretest.proj" Category="libs"  />

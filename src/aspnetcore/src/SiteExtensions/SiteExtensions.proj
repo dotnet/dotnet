@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+  <PropertyGroup>
+    <TargetFramework>$(DefaultNetFxTargetFramework)</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsProjectReferenceProvider>false</IsProjectReferenceProvider>
+    <BuildProjectReferences>false</BuildProjectReferences>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="Runtime\Microsoft.AspNetCore.Runtime.SiteExtension.pkgproj" />
+    <ProjectReference Include="LoggingAggregate\src\Microsoft.AspNetCore.AzureAppServices.SiteExtension\Microsoft.AspNetCore.AzureAppServices.SiteExtension.csproj" />
+  </ItemGroup>
+
+  <!-- The native and managed builds must finish before packaging their outputs. -->
+  <Target Name="BuildSiteExtensions" BeforeTargets="Build;Pack">
+    <Error Condition="'$(TargetOsName)' != 'win' OR ('$(TargetArchitecture)' != 'x64' AND '$(TargetArchitecture)' != 'x86')"
+           Text="SiteExtensions supports Windows x64 and x86 only." />
+    <PropertyGroup>
+      <_SiteExtensionTargets>Pack</_SiteExtensionTargets>
+      <_SiteExtensionTargets Condition="'$(NoBuild)' != 'true'">Build;Pack</_SiteExtensionTargets>
+    </PropertyGroup>
+    <MSBuild Projects="@(ProjectReference)"
+             Targets="$(_SiteExtensionTargets)"
+             Properties="BuildProjectReferences=false"
+             BuildInParallel="false" />
+  </Target>
+
+  <Target Name="CleanSiteExtensions" BeforeTargets="Clean">
+    <MSBuild Projects="@(ProjectReference)" Targets="Clean" Properties="BuildProjectReferences=false" />
+  </Target>
+</Project>

@@ -40,22 +40,12 @@
     </DefineConstants>
   </PropertyGroup>
 
- <ItemGroup Condition="'$(BuildNative)' == 'true' AND ('$(DotNetBuild)' != 'true' OR '$(DotNetBuildPass)' == '2') ">
-    <ProjectReference Include="$(_ServerIISBasePath)AspNetCoreModuleV2\AspNetCore\AspNetCore.vcxproj">
-      <Name>AspNetCoreV2</Name>
-      <Private>True</Private>
-      <DoNotHarvest>True</DoNotHarvest>
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <SetPlatform>Platform=x64</SetPlatform>
-    </ProjectReference>
-    <ProjectReference Include="$(_ServerIISBasePath)AspNetCoreModuleV2\OutOfProcessRequestHandler\OutOfProcessRequestHandler.vcxproj">
-      <Name>AspNetCoreV2Handler</Name>
-      <Private>True</Private>
-      <DoNotHarvest>True</DoNotHarvest>
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <SetPlatform>Platform=x64</SetPlatform>
-    </ProjectReference>
-
+  <!--
+    Build the module for the architectures that each installer carries: every installer carries the 32-bit module (for
+    32-bit / WoW64 application pools), the x64 and arm64 installers carry the x64 module, and the arm64 installer carries
+    the arm64 module (and forwarders that load the x64 module under emulation).
+  -->
+  <ItemGroup Condition="'$(BuildNative)' == 'true' AND '$(DotNetBuildPass)' != '2' ">
     <ProjectReference Include="$(_ServerIISBasePath)AspNetCoreModuleV2\AspNetCore\AspNetCore.vcxproj">
       <Name>AspNetCoreV2WoW64</Name>
       <Private>True</Private>
@@ -70,7 +60,26 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <SetPlatform>Platform=Win32</SetPlatform>
     </ProjectReference>
-   
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BuildNative)' == 'true' AND '$(DotNetBuildPass)' != '2' AND ('$(Platform)' == 'x64' OR '$(Platform)' == 'arm64') ">
+    <ProjectReference Include="$(_ServerIISBasePath)AspNetCoreModuleV2\AspNetCore\AspNetCore.vcxproj">
+      <Name>AspNetCoreV2</Name>
+      <Private>True</Private>
+      <DoNotHarvest>True</DoNotHarvest>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <SetPlatform>Platform=x64</SetPlatform>
+    </ProjectReference>
+    <ProjectReference Include="$(_ServerIISBasePath)AspNetCoreModuleV2\OutOfProcessRequestHandler\OutOfProcessRequestHandler.vcxproj">
+      <Name>AspNetCoreV2Handler</Name>
+      <Private>True</Private>
+      <DoNotHarvest>True</DoNotHarvest>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <SetPlatform>Platform=x64</SetPlatform>
+    </ProjectReference>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BuildNative)' == 'true' AND '$(DotNetBuildPass)' != '2' AND '$(Platform)' == 'arm64' ">
     <ProjectReference Include="$(_ServerIISBasePath)AspNetCoreModuleV2\AspNetCore\AspNetCore.vcxproj">
       <Name>AspNetCoreV2ARM64</Name>
       <Private>True</Private>
@@ -84,23 +93,6 @@
       <DoNotHarvest>True</DoNotHarvest>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <SetPlatform>Platform=ARM64</SetPlatform>
-    </ProjectReference>
-  </ItemGroup>
-
- <ItemGroup Condition="'$(BuildNative)' == 'true' AND '$(DotNetBuild)' == 'true' AND '$(DotNetBuildPass)' != '2' ">
-    <ProjectReference Include="$(_ServerIISBasePath)AspNetCoreModuleV2\AspNetCore\AspNetCore.vcxproj">
-      <Name>AspNetCoreV2</Name>
-      <Private>True</Private>
-      <DoNotHarvest>True</DoNotHarvest>
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <SetPlatform>Platform=$(NativePlatform)</SetPlatform>
-    </ProjectReference>
-    <ProjectReference Include="$(_ServerIISBasePath)AspNetCoreModuleV2\OutOfProcessRequestHandler\OutOfProcessRequestHandler.vcxproj">
-      <Name>AspNetCoreV2Handler</Name>
-      <Private>True</Private>
-      <DoNotHarvest>True</DoNotHarvest>
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <SetPlatform>Platform=$(NativePlatform)</SetPlatform>
     </ProjectReference>
   </ItemGroup>
 

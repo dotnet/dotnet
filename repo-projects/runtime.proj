@@ -29,6 +29,8 @@
 
     <!-- Pass through special build modes controlled by properties -->
     <BuildArgs Condition="'$(PgoInstrument)' == 'true'">$(BuildArgs) $(FlagParameterPrefix)pgoinstrument</BuildArgs>
+    <!-- Cross-build the host for the sdk's Visual Studio components and the ASP.NET Core Module installers. -->
+    <BuildArgs Condition="'$(BuildCrossArchHostTransport)' == 'true'">$(BuildArgs) /p:BuildCrossArchHostFxrTransport=true</BuildArgs>
     <!-- Pass through the C++ library selection properties. -->
     <BuildArgs Condition="'$(TargetCxxStandardLibrary)' != ''">$(BuildArgs) /p:TargetCxxStandardLibrary=$(TargetCxxStandardLibrary)</BuildArgs>
     <BuildArgs Condition="'$(TargetCxxStandardLibraryStatic)' != ''">$(BuildArgs) /p:TargetCxxStandardLibraryStatic=$(TargetCxxStandardLibraryStatic)</BuildArgs>
