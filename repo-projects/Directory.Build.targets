@@ -178,8 +178,15 @@
   <UsingTask TaskName="Microsoft.DotNet.UnifiedBuild.Tasks.RemoveInternetSourcesFromNuGetConfig" AssemblyFile="$(MicrosoftDotNetUnifiedBuildTasksAssembly)" TaskFactory="TaskHostFactory" />
   <UsingTask TaskName="Microsoft.DotNet.UnifiedBuild.Tasks.RemoveBlockedAuditSourcesFromNuGetConfig" AssemblyFile="$(MicrosoftDotNetUnifiedBuildTasksAssembly)" TaskFactory="TaskHostFactory" />
   <UsingTask TaskName="Microsoft.DotNet.UnifiedBuild.Tasks.UpdateNuGetConfigPackageSourcesMappings" AssemblyFile="$(MicrosoftDotNetUnifiedBuildTasksAssembly)" TaskFactory="TaskHostFactory" />
+
+  <!-- NuGet fails restore if a local source doesn't exist. This runs even when UpdateNuGetConfig is up to date, in case
+       the repo's artifacts were cleaned since the NuGet.config was generated. -->
+  <Target Name="CreateRepoLocalNuGetSources" Condition="'@(RepoLocalNuGetSource)' != ''">
+    <MakeDir Directories="@(RepoLocalNuGetSource)" />
+  </Target>
+
   <Target Name="UpdateNuGetConfig"
-          DependsOnTargets="ResolveProjectReferences;GetRepositoryReferenceInfo"
+          DependsOnTargets="ResolveProjectReferences;GetRepositoryReferenceInfo;CreateRepoLocalNuGetSources"
           Condition="'$(NuGetConfigFile)' != ''"
           Inputs="$(MSBuildProjectFullPath)"
           Outputs="$(BaseIntermediateOutputPath)UpdateNuGetConfig.complete">
@@ -269,6 +276,12 @@
                             SourceName="$(ExtraTestDependenciesNuGetSourceName)"
                             SourcePath="$(ExtraTestDependenciesRestoreSourcePath)"
                             Condition="Exists('$(ExtraTestDependenciesRestoreSourcePath)')" />
+
+    <!-- Local package directories a repo restores from during its own build (e.g. packages it produced in an earlier build step). -->
+    <AddSourceToNuGetConfig NuGetConfigFile="$(NuGetConfigFile)"
+                            SourceName="%(RepoLocalNuGetSource.SourceName)"
+                            SourcePath="%(RepoLocalNuGetSource.Identity)"
+                            Condition="'@(RepoLocalNuGetSource)' != ''" />
 
     <ItemGroup>
       <_BuildSources Include="$(PrebuiltNuGetSourceName);

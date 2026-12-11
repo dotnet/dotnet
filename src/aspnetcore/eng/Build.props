@@ -338,6 +338,7 @@
 
         <DotNetProjects Condition=" '$(HelixSubset)' == '' OR '$(HelixSubset)' == '1'" Include="@(ProjectsWithTestsSubset1)" />
         <DotNetProjects Condition=" '$(HelixSubset)' == '' OR '$(HelixSubset)' == '2'" Include="@(ProjectsWithTestsSubset2)" />
+        <DotNetProjects Remove="$(RepoRoot)src\SiteExtensions\LoggingAggregate\src\**\*.csproj" />
 
         <ProjectToBuild Condition=" '$(BuildManaged)' == 'true'" Include="@(DotNetProjects)" Exclude="@(ProjectToExclude)" BuildStep="managed" />
         <ProjectToExclude Condition=" '$(BuildManaged)' != 'true'" Include="@(DotNetProjects)" />
@@ -380,6 +381,10 @@
 
       <ItemGroup>
         <ProjectToBuild Condition=" '$(BuildInstallers)' == 'true'" Include="@(InstallerProject)" BuildStep="installer" />
+      </ItemGroup>
+
+      <ItemGroup Condition="'$(DotNetBuild)' == 'true' AND '$(DotNetBuildSourceOnly)' != 'true' AND '$(TargetOsName)' == 'win' AND ('$(TargetArchitecture)' == 'x64' OR '$(TargetArchitecture)' == 'x86') AND '$(BuildManaged)' == 'true' AND '$(PgoInstrument)' != 'true'">
+        <ProjectToBuild Include="$(RepoRoot)src\SiteExtensions\SiteExtensions.proj" BuildStep="siteextensions" />
       </ItemGroup>
     </Otherwise>
   </Choose>
