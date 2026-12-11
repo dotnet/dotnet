@@ -28,7 +28,7 @@
 
     <Import Project="$(ArcadeSdkDir)Performance.targets" Condition="'$(DisableArcadeTestFramework)' != 'true'" />
     <Import Project="$(ArcadeSdkDir)Localization.targets" />
-    <Import Project="$(ArcadeSdkDir)VisualStudio.targets" Condition="'$(UsingToolVSSDK)' == 'true' and ('$(IsVsixProject)' == 'true' or '$(IsSwixProject)' == 'true' or '$(GeneratePkgDefFile)' == 'true') and '$(MSBuildRuntimeType)' != 'Core'"/>
+    <Import Project="$(ArcadeSdkDir)VisualStudio.targets" Condition="'$(UsingToolVSSDK)' == 'true' and ('$(IsVsixProject)' == 'true' or '$(IsSwixProject)' == 'true' or '$(GeneratePkgDefFile)' == 'true') and ('$(MSBuildRuntimeType)' != 'Core' or '$(UsingToolDotnetVSSDK)' == 'true')"/>
     <Import Project="$(ArcadeSdkDir)OptimizationData.targets" Condition="'$(UsingToolIbcOptimization)' == 'true'"/>
     <Import Project="$(ArcadeSdkDir)SymStore.targets" Condition="'$(ContinuousIntegrationBuild)' == 'true' and '$(OS)' == 'Windows_NT'"/>
   </ImportGroup>

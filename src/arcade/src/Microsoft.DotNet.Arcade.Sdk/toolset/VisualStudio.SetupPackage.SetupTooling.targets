@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Licensed to the .NET Foundation under one or more agreements. The .NET Foundation licenses this file to you under the MIT license. -->
+<Project>
+  <!--
+    Generates Visual Studio insertion manifests using Microsoft.VisualStudio.Internal.MicroBuild.SetupTooling.
+    Compatible with .NET Core MSBuild.
+
+    Required variables:
+      SetupToolingPath                Microsoft.VisualStudio.Internal.MicroBuild.SetupTooling package path.
+      VisualStudioBuildTasksAssembly  Path to Microsoft.DotNet.Build.Tasks.VisualStudio.dll.
+  -->
+
+  <Import Project="$(SetupToolingPath)build\Microsoft.VisualStudio.Setup.Tools.targets" />
+
+  <UsingTask TaskName="Microsoft.DotNet.Build.Tasks.VisualStudio.AddSbomToSetupManifest" AssemblyFile="$(VisualStudioBuildTasksAssembly)" Runtime="NET" />
+
+  <!--
+    Adds the SBOM specified by SBOMFileLocation metadata as a payload of each package in the manifests produced by the SWIX compiler.
+    Runs before SetPayloadInfo so that the payload info (size, hash) is calculated for the SBOM payload as well.
+  -->
+  <Target Name="_AddSbomToSetupManifests"
+          BeforeTargets="SetPayloadInfo"
+          DependsOnTargets="ComputePackagesToSetPayloadInfo"
+          Condition="'$(GenerateSbom)' != 'false'">
+
+    <Microsoft.DotNet.Build.Tasks.VisualStudio.AddSbomToSetupManifest Manifests="@(ManifestsToSetPayloadInfo)" Condition="'@(ManifestsToSetPayloadInfo)' != ''">
+      <Output TaskParameter="SbomFiles" ItemName="FileWrites" />
+    </Microsoft.DotNet.Build.Tasks.VisualStudio.AddSbomToSetupManifest>
+  </Target>
+
+  <!--
+    Overrides SetPayloadInfo target defined in Microsoft.VisualStudio.Setup.Tools.targets.
+    Invokes vsman.exe directly since the SetBulkPayloadInfo task requires a .NET Framework task host,
+    which is not available in .NET Core MSBuild.
+    The target is not incremental since payloads (VSIX, SBOM) may change, e.g. by signing, without changing the manifest.
+  -->
+  <Target Name="SetPayloadInfo"
+          DependsOnTargets="$(SetPayloadInfoDependsOn);ComputePackagesToSetPayloadInfo">
+
+    <ItemGroup>
+      <_SetPayloadInfoManifest Include="@(ManifestsToSetPayloadInfo)">
+        <VsmanArgs>setpayloadinfo &quot;%(ManifestsToSetPayloadInfo.FullPath)&quot; --output &quot;%(ManifestsToSetPayloadInfo.ResolvedPath)&quot; --relativeurl &quot;%(ManifestsToSetPayloadInfo.RelativeUrl)&quot; --verbose</VsmanArgs>
+      </_SetPayloadInfoManifest>
+
+      <_SetPayloadInfoManifest Condition="'%(_SetPayloadInfoManifest.ComputeHashes)' == 'true'">
+        <VsmanArgs>%(_SetPayloadInfoManifest.VsmanArgs) --computehashes</VsmanArgs>
+      </_SetPayloadInfoManifest>
+
+      <_SetPayloadInfoManifest Condition="'%(_SetPayloadInfoManifest.GetSigner)' == 'true'">
+        <VsmanArgs>%(_SetPayloadInfoManifest.VsmanArgs) --getsigner</VsmanArgs>
+      </_SetPayloadInfoManifest>
+
+      <_SetPayloadInfoManifest Condition="'%(_SetPayloadInfoManifest.InternalPublishLink)' != ''">
+        <VsmanArgs>%(_SetPayloadInfoManifest.VsmanArgs) --internalpublishlink &quot;%(_SetPayloadInfoManifest.InternalPublishLink)&quot;</VsmanArgs>
+      </_SetPayloadInfoManifest>
+
+      <_SetPayloadInfoManifest Condition="'%(_SetPayloadInfoManifest.StagingPublishLink)' != ''">
+        <VsmanArgs>%(_SetPayloadInfoManifest.VsmanArgs) --stagingpublishlink &quot;%(_SetPayloadInfoManifest.StagingPublishLink)&quot;</VsmanArgs>
+      </_SetPayloadInfoManifest>
+
+      <_SetPayloadInfoManifest Condition="'%(_SetPayloadInfoManifest.PublicPublishLink)' != ''">
+        <VsmanArgs>%(_SetPayloadInfoManifest.VsmanArgs) --publicpublishlink &quot;%(_SetPayloadInfoManifest.PublicPublishLink)&quot;</VsmanArgs>
+      </_SetPayloadInfoManifest>
+
+      <_SetPayloadInfoManifest Condition="'%(_SetPayloadInfoManifest.PackageHash)' != ''">
+        <VsmanArgs>%(_SetPayloadInfoManifest.VsmanArgs) --packagehash &quot;%(_SetPayloadInfoManifest.PackageHash)&quot;</VsmanArgs>
+      </_SetPayloadInfoManifest>
+    </ItemGroup>
+
+    <Exec Command="&quot;$([MSBuild]::NormalizePath('$(ManifestToolPath)', 'vsman.exe'))&quot; %(_SetPayloadInfoManifest.VsmanArgs)"
+          EnvironmentVariables="$(VsmanEnvironmentVariables)"
+          Condition="'@(_SetPayloadInfoManifest)' != ''" />
+
+    <ItemGroup>
+      <FileWrites Include="@(ManifestsToSetPayloadInfo->'%(ResolvedPath)')" />
+    </ItemGroup>
+  </Target>
+
+</Project>
