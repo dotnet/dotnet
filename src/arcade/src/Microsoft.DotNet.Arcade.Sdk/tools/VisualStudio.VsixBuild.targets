@@ -158,6 +158,20 @@
   </Target>
 
   <!--
+    Tooling used to build Willow VSIX from SWR files when UsingToolDotnetVSSDK is true.
+    swc.exe from Microsoft.VisualStudio.Internal.MicroBuild.SetupTooling is invoked via a task from Microsoft.DevDiv.Tasks2,
+    which is compatible with .NET Core MSBuild.
+  -->
+  <PropertyGroup Condition="'$(IsSwixProject)' == 'true' and '$(UsingToolDotnetVSSDK)' == 'true'">
+    <_SwixSetupToolingDir>$(NuGetPackageRoot)microsoft.visualstudio.internal.microbuild.setuptooling\$(MicrosoftVisualStudioInternalMicroBuildSetupToolingVersion)\</_SwixSetupToolingDir>
+    <_SwixTasksAssembly>$(NuGetPackageRoot)microsoft.devdiv.tasks2\$(MicrosoftDevDivTasks2Version)\build\Microsoft.DevDiv.Tasks2.dll</_SwixTasksAssembly>
+  </PropertyGroup>
+
+  <UsingTask TaskName="Microsoft.DevDiv.Tasks2.SimplifiedWixCompilerToolTask"
+             AssemblyFile="$(_SwixTasksAssembly)"
+             Condition="'$(IsSwixProject)' == 'true' and '$(UsingToolDotnetVSSDK)' == 'true'" />
+
+  <!--
     Build Willow VSIX from SWR files.
   -->
   <Target Name="SwixBuild"
@@ -169,12 +183,13 @@
     <Error Text="Visual Studio insertion component must either have extension.vsixmanifest or specify SwrFile items"
            Condition="'@(SwrFile)' == ''" />
 
-    <PropertyGroup>
+    <!-- Build using Microsoft.VisualStudioEng.MicroBuild.Plugins.SwixBuild -->
+    <PropertyGroup Condition="'$(UsingToolDotnetVSSDK)' != 'true'">
       <_SwrProperties>@(SwrProperty)</_SwrProperties>
       <_SwrFiles>@(SwrFile->'%(FullPath)')</_SwrFiles>
     </PropertyGroup>
 
-    <ItemGroup>
+    <ItemGroup Condition="'$(UsingToolDotnetVSSDK)' != 'true'">
       <_SwixArgs Include="SwrProperties=$([MSBuild]::Escape($(_SwrProperties)))"/>
       <_SwixArgs Include="SwrFiles=$([MSBuild]::Escape($(_SwrFiles)))"/>
       <_SwixArgs Include="SwrPackageName=$(_VsixPackageId)"/>
@@ -182,13 +197,33 @@
       <_SwixArgs Include="SwixBuildPath=$(NuGetPackageRoot)microsoft.visualstudioeng.microbuild.plugins.swixbuild\$(MicrosoftVisualStudioEngMicroBuildPluginsSwixBuildVersion)\"/>
     </ItemGroup>
 
-    <MSBuild Projects="$(MSBuildThisFileDirectory)VisualStudio.SetupPackage.swixproj" Properties="@(_SwixArgs)" Targets="Build"/>
+    <MSBuild Projects="$(MSBuildThisFileDirectory)VisualStudio.SetupPackage.swixproj"
+             Properties="@(_SwixArgs)"
+             Targets="Build"
+             Condition="'$(UsingToolDotnetVSSDK)' != 'true'" />
+
+    <!-- Build using Microsoft.VisualStudio.Internal.MicroBuild.SetupTooling and Microsoft.DevDiv.Tasks2 -->
+    <ItemGroup Condition="'$(UsingToolDotnetVSSDK)' == 'true'">
+      <_SwixSourceFile Include="@(SwrFile->'%(FullPath)')" />
+      <_SwixSourceFile Include="$(_SwixSetupToolingDir)tools\VsixExternalFolders.swr" />
+    </ItemGroup>
+
+    <Microsoft.DevDiv.Tasks2.SimplifiedWixCompilerToolTask
+        Architecture="neutral"
+        Extensions="$(_SwixSetupToolingDir)tools\VsixSwixExtension.dll"
+        OutputPath="$(IntermediateOutputPath)$(TargetVsixContainerName)"
+        PreprocessorDefines="@(SwrProperty)"
+        SourcePaths="@(_SwixSourceFile)"
+        Type="vsix"
+        ToolPath="$(_SwixSetupToolingDir)tools\bin"
+        Condition="'$(UsingToolDotnetVSSDK)' == 'true'" />
 
     <Copy SourceFiles="$(IntermediateOutputPath)$(TargetVsixContainerName);$(IntermediateOutputPath)$(_JsonFileName)"
           DestinationFolder="$(VisualStudioSetupInsertionPath)" />
 
     <ItemGroup>
       <FileWrites Include="@(_SwixBuildOutputs)"/>
+      <FileWrites Include="$(IntermediateOutputPath)$(TargetVsixContainerName);$(IntermediateOutputPath)$(_JsonFileName)" Condition="'$(UsingToolDotnetVSSDK)' == 'true'"/>
     </ItemGroup>
   </Target>
 

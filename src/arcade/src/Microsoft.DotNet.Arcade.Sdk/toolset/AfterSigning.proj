@@ -9,12 +9,12 @@
     These need to be calculated using signed VSIXes.
     Hence we need to run this task after signing.
   -->
-  <Import Project="VisualStudio.InsertionManifests.targets" Condition="'$(UsingToolVSSDK)' == 'true' and '$(MSBuildRuntimeType)' != 'Core'" />
+  <Import Project="VisualStudio.InsertionManifests.targets" Condition="'$(UsingToolVSSDK)' == 'true' and ('$(MSBuildRuntimeType)' != 'Core' or '$(UsingToolDotnetVSSDK)' == 'true')" />
 
   <!-- 
     Generate IBC training inputs for VS insertion components.
   -->
-  <Import Project="VisualStudio.BuildIbcTrainingInputs.targets" Condition="'$(UsingToolVSSDK)' == 'true' and '$(UsingToolVisualStudioIbcTraining)' == 'true' and '$(MSBuildRuntimeType)' != 'Core'" />
+  <Import Project="VisualStudio.BuildIbcTrainingInputs.targets" Condition="'$(UsingToolVSSDK)' == 'true' and '$(UsingToolVisualStudioIbcTraining)' == 'true' and ('$(MSBuildRuntimeType)' != 'Core' or '$(UsingToolDotnetVSSDK)' == 'true')" />
 
   <!-- Repository extension point -->
   <Import Project="$(RepositoryEngineeringDir)AfterSigning.targets" Condition="Exists('$(RepositoryEngineeringDir)AfterSigning.targets')"/>

@@ -7,7 +7,10 @@
       ComponentName                   Name of the component (VSIX)
       SetupOutputPath                 Directory to drop Willow manifests to.
       ComponentIntermediateOutputPath Intermediate directory where the component is being built.
-      SwixBuildPath                   SwixBuild package path.
+      SwixBuildPath                   SwixBuild package path. Required unless SetupToolingPath is specified.
+      SetupToolingPath                Microsoft.VisualStudio.Internal.MicroBuild.SetupTooling package path.
+                                      If specified, the manifest is generated using the setup tooling instead of SwixBuild.
+      VisualStudioBuildTasksAssembly  Path to Microsoft.DotNet.Build.Tasks.VisualStudio.dll. Required if SetupToolingPath is specified.
       VisualStudioDropName            The name of Visual Studio drop, e.g. 
                                       "Products/$(System.TeamProject)/$(Build.Repository.Name)/$(Build.SourceBranchName)/$(Build.BuildNumber)"
                                       The manifest will be published with URI
@@ -45,6 +48,7 @@
   </ItemGroup>
 
   <Import Project="$(SwixBuildPath)build\Microsoft.VisualStudioEng.MicroBuild.Plugins.SwixBuild.targets" Condition="'$(SwixBuildPath)' != ''" />
+  <Import Project="VisualStudio.SetupPackage.SetupTooling.targets" Condition="'$(SetupToolingPath)' != ''" />
 
   <Target Name="_BuildManifest" DependsOnTargets="_GetVsixFileInfo;_GenerateSbomForVsixAndAddManifestItem;_GenerateVSManifest;GenerateSetupManifest" />
 
