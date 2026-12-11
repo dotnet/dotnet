@@ -73,7 +73,7 @@ browser](https://grafana.com/docs/grafana/latest/setup-grafana/installation/#sup
 to navigate to [http://localhost:3000/](http://localhost:3000/).
 
 Follow the instructions in the Grafana getting started
-[doc](https://grafana.com/docs/grafana/latest/getting-started/getting-started/#step-2-log-in)
+[doc](https://grafana.com/docs/grafana/latest/fundamentals/getting-started/first-dashboards/)
 to log in.
 
 After successfully logging in, hover on the Configuration icon
