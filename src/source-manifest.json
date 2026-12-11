@@ -1,10 +1,10 @@
 {
   "repositories": [
     {
-      "barId": 344537,
+      "barId": 345104,
       "path": "arcade",
       "remoteUri": "https://github.com/dotnet/arcade",
-      "commitSha": "7946ca21ea5d4c40977e6decdd8fdeb09c135963"
+      "commitSha": "ddcbf8f43401fb7a295d81ec4b6aa60a0ab55729"
     },
     {
       "barId": 329538,
@@ -19,22 +19,22 @@
       "commitSha": "80f51a6e37e0bb302786a96d15574f9f78c74edf"
     },
     {
-      "barId": 344938,
+      "barId": 345103,
       "path": "fsharp",
       "remoteUri": "https://github.com/dotnet/fsharp",
-      "commitSha": "a4762581a279de911bb56a9f90b058f8ec69596d"
+      "commitSha": "9ed6f114ca756cbad9e84efc75f629ca81952487"
     },
     {
-      "barId": 344756,
+      "barId": 344915,
       "path": "msbuild",
       "remoteUri": "https://github.com/dotnet/msbuild",
-      "commitSha": "5533949cab5ba81b716f365ce1ef37376c7e32ff"
+      "commitSha": "f9803ea9d82528f367e26a521d8a183763222433"
     },
     {
-      "barId": 344843,
+      "barId": 345041,
       "path": "nuget-client",
       "remoteUri": "https://github.com/nuget/nuget.client",
-      "commitSha": "83d028f1170a021829953c6ce127ff683bbed677"
+      "commitSha": "f39589b5ce7f503dc8722e81b9d92a7f8deb0c02"
     },
     {
       "barId": 343533,
@@ -49,10 +49,10 @@
       "commitSha": "bf24f41a98492af58516d6aa654cf2ccf752b3f6"
     },
     {
-      "barId": 343943,
+      "barId": 345049,
       "path": "sdk",
       "remoteUri": "https://github.com/dotnet/sdk",
-      "commitSha": "6c47ae2cfeb03d11164885f7f085e04b9124af1e"
+      "commitSha": "a66fe59005e39b198ae6c1a7fe141c76a8ea8e73"
     },
     {
       "barId": 340294,
