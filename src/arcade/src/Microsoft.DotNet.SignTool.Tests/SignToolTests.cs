@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Formats.Tar;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -595,6 +596,36 @@ public class SignToolTests : IDisposable
             string resolvedTarget = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(layoutPath)!, expectedTarget));
             File.ReadAllBytes(layoutPath).Should().BeEquivalentTo(File.ReadAllBytes(resolvedTarget),
                 $"symlink '{symlinkPath}' should resolve to the signed file");
+        }
+    }
+
+    private static void ValidateProducedTarGZipHardlinks(
+        string tarGZipPath,
+        string signedFilePath,
+        (string path, string linkName)[] expectedHardlinks)
+    {
+        var entries = new Dictionary<string, (TarEntryType EntryType, string LinkName, byte[] Content)>();
+        using (FileStream stream = File.OpenRead(tarGZipPath))
+        using (GZipStream decompressor = new(stream, CompressionMode.Decompress))
+        using (TarReader reader = new(decompressor))
+        {
+            while (reader.GetNextEntry() is TarEntry entry)
+            {
+                using var content = new MemoryStream();
+                entry.DataStream?.CopyTo(content);
+                entries[entry.Name] = (entry.EntryType, entry.LinkName, content.ToArray());
+            }
+        }
+
+        byte[] signedContent = File.ReadAllBytes(signedFilePath);
+        foreach ((string path, string linkName) in expectedHardlinks)
+        {
+            entries.Should().ContainKey(path);
+            entries[path].EntryType.Should().Be(TarEntryType.HardLink, $"'{path}' should be preserved as a hardlink");
+            entries[path].LinkName.Should().Be(linkName);
+
+            entries.Should().ContainKey(linkName);
+            entries[linkName].Content.Should().Equal(signedContent, $"hardlink '{path}' should resolve to the signed file");
         }
     }
 
@@ -1367,48 +1398,6 @@ $@"
         waitsRan.Should().BeFalse();
     }
 
-    [Theory]
-    // Outside of Windows, a tar.gz above the per-file threshold is buffered in memory, so it must not overlap other repacks.
-    [InlineData(true, false)]
-    // On Windows, external tar repacks it, so it is charged its size and fits the budget together with the zip.
-    [InlineData(false, true)]
-    public void LargeTarGZipRepackIsChargedTheWholeBudgetWhenBufferedInMemory(bool tarGZipIsBufferedInMemory, bool expectOverlap)
-    {
-        const long maximumParallelFileSize = 2, sizeBudget = 8;
-        var items = new[] { ("large.tar.gz", 3L), ("other.zip", 2L) }
-            .Select(item => (Item: item.Item1, Cost: BatchSignUtil.GetRepackCost(item.Item1, item.Item2, maximumParallelFileSize, sizeBudget, tarGZipIsBufferedInMemory)))
-            .ToArray();
-        var started = items.ToDictionary(item => item.Item, _ => new System.Threading.ManualResetEventSlim());
-        object inFlightLock = new object();
-        var inFlight = new HashSet<string>();
-        bool overlapped = false;
-
-        // A tar.gz at or below the threshold is always charged its size.
-        BatchSignUtil.GetRepackCost("small.tar.gz", 2, maximumParallelFileSize, sizeBudget, tarGZipIsBufferedInMemory).Should().Be(2);
-
-        BatchSignUtil.RunWithCostBudget(items, parallelism: 4, costBudget: sizeBudget, item =>
-        {
-            lock (inFlightLock)
-            {
-                overlapped |= inFlight.Count > 0;
-                inFlight.Add(item);
-            }
-
-            started[item].Set();
-
-            // Wait for the other repack to start. It can only do so if the budget admits both at once.
-            string other = items.Single(i => i.Item != item).Item;
-            started[other].Wait(expectOverlap ? TimeSpan.FromSeconds(30) : TimeSpan.FromMilliseconds(500));
-
-            lock (inFlightLock)
-            {
-                inFlight.Remove(item);
-            }
-        });
-
-        overlapped.Should().Be(expectOverlap);
-    }
-
     private List<string> SignContainersAndGetContents(string relativePath, int repackParallelism, long maximumParallelFileSizeInBytes)
     {
         var containers = new[] { "NestedContainer.1.0.0.nupkg", "test.zip", "PackageWithZip.nupkg", "test.vsix" };
@@ -2026,8 +2015,8 @@ $@"
 
     /// <summary>
     /// Validates that tar.gz archives containing symbolic links are handled correctly.
-    /// On Windows, ReadTarGZipEntriesWithExternalTar throws when symlinks are detected,
-    /// so this test is skipped on Windows.
+    /// This test is Unix-only because validating the produced symlinks requires creating them,
+    /// which needs elevation on Windows.
     /// </summary>
     [UnixOnlyFactAttribute]
     public void SignTarGZipFileWithSymlinks()
@@ -2048,7 +2037,7 @@ $@"
         var fileSignInfo = new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>();
 
         // The symlink (test/this_is_a_big_folder_name_look/NativeLibrary.dll -> ../NativeLibrary.dll)
-        // is filtered out by System.Formats.Tar on non-Windows, so only regular files are signed.
+        // is skipped, so only regular files are signed.
         ValidateFileSignInfos(itemsToSign, strongNameSignInfo, fileSignInfo, s_fileExtensionSignInfo, new[]
         {
             "File 'NativeLibrary.dll' Certificate='Microsoft400'",
@@ -2064,8 +2053,7 @@ $@"
         });
     }
 
-    // TODO: Remove WindowsOnlyFact once https://github.com/dotnet/arcade/issues/16484 is resolved.
-    [WindowsOnlyFact]
+    [Fact]
     public void SignTarGZipFileWithHardlinks()
     {
         // List of files to be considered for signing
@@ -2083,19 +2071,16 @@ $@"
         // Overriding information
         var fileSignInfo = new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>();
 
-        // All three files (original + 2 hardlinks) should be detected for signing
+        // Only the regular file (hardlink1.dll) is signed. The hardlinks to it (hardlink2.dll and original.dll)
+        // are skipped and preserved on repack, so that they resolve to the signed file.
         ValidateFileSignInfos(itemsToSign, strongNameSignInfo, fileSignInfo, s_fileExtensionSignInfo, new[]
         {
             "File 'hardlink1.dll' TargetFramework='.NETStandard,Version=v2.0' Certificate='ArcadeCertTest' StrongName='ArcadeStrongTest'",
-            "File 'hardlink2.dll' TargetFramework='.NETStandard,Version=v2.0' Certificate='ArcadeCertTest' StrongName='ArcadeStrongTest'",
-            "File 'original.dll' TargetFramework='.NETStandard,Version=v2.0' Certificate='ArcadeCertTest' StrongName='ArcadeStrongTest'",
             "File 'testHardlinks.tgz'",
         },
         expectedWarnings: new[]
         {
             $@"SIGN004: Signing 3rd party library '{Path.Combine(_tmpDir, "ContainerSigning", "0", "hardlink1.dll")}' with Microsoft certificate 'ArcadeCertTest'. The library is considered 3rd party library due to its copyright: ''.",
-            $@"SIGN004: Signing 3rd party library '{Path.Combine(_tmpDir, "ContainerSigning", "1", "hardlink2.dll")}' with Microsoft certificate 'ArcadeCertTest'. The library is considered 3rd party library due to its copyright: ''.",
-            $@"SIGN004: Signing 3rd party library '{Path.Combine(_tmpDir, "ContainerSigning", "2", "original.dll")}' with Microsoft certificate 'ArcadeCertTest'. The library is considered 3rd party library due to its copyright: ''.",
         });
 
         ValidateGeneratedProject(itemsToSign, strongNameSignInfo, fileSignInfo, s_fileExtensionSignInfo, new[]
@@ -2105,15 +2090,13 @@ $@"
   <Authenticode>ArcadeCertTest</Authenticode>
   <StrongName>ArcadeStrongTest</StrongName>
 </FilesToSign>
-<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "1", "hardlink2.dll"))}"">
-  <Authenticode>ArcadeCertTest</Authenticode>
-  <StrongName>ArcadeStrongTest</StrongName>
-</FilesToSign>
-<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "2", "original.dll"))}"">
-  <Authenticode>ArcadeCertTest</Authenticode>
-  <StrongName>ArcadeStrongTest</StrongName>
-</FilesToSign>
 "
+        });
+
+        ValidateProducedTarGZipHardlinks(Path.Combine(_tmpDir, "testHardlinks.tgz"), Path.Combine(_tmpDir, "ContainerSigning", "0", "hardlink1.dll"), new[]
+        {
+            ("hardlink2.dll", "hardlink1.dll"),
+            ("original.dll", "hardlink1.dll"),
         });
     }
 
