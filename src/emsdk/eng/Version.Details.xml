@@ -2,37 +2,37 @@
 <Dependencies>
   <Source Uri="https://github.com/dotnet/dotnet" Mapping="emsdk" Sha="732780654ed96d87e7ab316858b2a03a3d8cacfe" BarId="343654" />
   <ProductDependencies>
-    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
     <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.Python.Transport" Version="10.0.0-alpha.1.26603.1">
       <Uri>https://github.com/dotnet/cpython</Uri>
@@ -50,101 +50,101 @@
       <Uri>https://github.com/dotnet/cpython</Uri>
       <Sha>a0c6d45553967078415426157ca1f7add024d399</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26573.3">
+    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>5b67b649181fc1e4ad466e632df70bcf0b83c21e</Sha>
+      <Sha>8ae8697e9df00fc5c2cec71bf30708ca48384cc0</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26573.3">
+    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>5b67b649181fc1e4ad466e632df70bcf0b83c21e</Sha>
+      <Sha>8ae8697e9df00fc5c2cec71bf30708ca48384cc0</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26573.3">
+    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>5b67b649181fc1e4ad466e632df70bcf0b83c21e</Sha>
+      <Sha>8ae8697e9df00fc5c2cec71bf30708ca48384cc0</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26573.3">
+    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>5b67b649181fc1e4ad466e632df70bcf0b83c21e</Sha>
+      <Sha>8ae8697e9df00fc5c2cec71bf30708ca48384cc0</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26573.3">
+    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>5b67b649181fc1e4ad466e632df70bcf0b83c21e</Sha>
+      <Sha>8ae8697e9df00fc5c2cec71bf30708ca48384cc0</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26573.3">
+    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>5b67b649181fc1e4ad466e632df70bcf0b83c21e</Sha>
+      <Sha>8ae8697e9df00fc5c2cec71bf30708ca48384cc0</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26573.3">
+    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>5b67b649181fc1e4ad466e632df70bcf0b83c21e</Sha>
+      <Sha>8ae8697e9df00fc5c2cec71bf30708ca48384cc0</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26573.3">
+    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="10.0.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>5b67b649181fc1e4ad466e632df70bcf0b83c21e</Sha>
+      <Sha>8ae8697e9df00fc5c2cec71bf30708ca48384cc0</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Wasm.LLVM.Transport" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
     <Dependency Name="Microsoft.NETCore.Runtime.Wasm.Emscripten.Transport" Version="10.0.0-alpha.1.26603.3">
       <Uri>https://github.com/dotnet/emscripten</Uri>
@@ -152,89 +152,89 @@
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Libclang" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Sdk" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.25461.1">
+    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Mono.LLVM.Tools" Version="19.1.0-alpha.1.26603.2">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>2cfe42ea4a7fe364dcb197beca469af8edec0ad6</Sha>
+      <Sha>782c7b98af1d62ed5644558cd02bf9bd04fe872d</Sha>
     </Dependency>
     <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="10.0.0-beta.26579.104">
       <Uri>https://github.com/dotnet/dotnet</Uri>

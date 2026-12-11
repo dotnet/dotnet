@@ -1,10 +1,10 @@
 {
   "repositories": [
     {
-      "barId": 343476,
+      "barId": 344534,
       "path": "arcade",
       "remoteUri": "https://github.com/dotnet/arcade",
-      "commitSha": "65c499e0d476a6fc4bc78cdca4df9f6e9308b6f2"
+      "commitSha": "a781696fc26fef676c9916c21471b3f38a40a2c7"
     },
     {
       "barId": 343949,
@@ -43,10 +43,10 @@
       "commitSha": "3cb797db45968df3fa5e6dfdda36aee68acb7dcc"
     },
     {
-      "barId": 344382,
+      "barId": 344592,
       "path": "emsdk",
       "remoteUri": "https://github.com/dotnet/emsdk",
-      "commitSha": "e3a09f039fd446da50830b7081da9e9a73bf41c2"
+      "commitSha": "71b90fe765e6cd77e050b6ca98392c534294931f"
     },
     {
       "barId": 315177,
@@ -61,10 +61,10 @@
       "commitSha": "4b44a43ef05b2382911ff144e8c6a2fa2a8ba198"
     },
     {
-      "barId": 343833,
+      "barId": 344651,
       "path": "nuget-client",
       "remoteUri": "https://github.com/nuget/nuget.client",
-      "commitSha": "3dd1f58968862de2fe121410d7927df4ab9a78ef"
+      "commitSha": "9e0132c1d9022241261032dd18b4270ee2cfbee9"
     },
     {
       "barId": 343935,
@@ -79,10 +79,10 @@
       "commitSha": "3210e18c8b340f9b45ad2788b2c4609df10e1bdd"
     },
     {
-      "barId": 343494,
+      "barId": 344511,
       "path": "runtime",
       "remoteUri": "https://github.com/dotnet/runtime",
-      "commitSha": "bc2f6acd3e876a7cf1fdb35750f674fa1fa8ad3f"
+      "commitSha": "fc943d89d90c4909943bfd9fbf4228841da150d0"
     },
     {
       "barId": 341694,
@@ -133,16 +133,16 @@
       "commitSha": "03d1319971e68e3676d567e7072921d35a9899c1"
     },
     {
-      "barId": 344251,
+      "barId": 344524,
       "path": "winforms",
       "remoteUri": "https://github.com/dotnet/winforms",
-      "commitSha": "e4070d6836554f2d0df873c5bb60c44878b1b51a"
+      "commitSha": "5e14dc56b1ce1130a823f46bd633fde4140121f3"
     },
     {
-      "barId": 344151,
+      "barId": 344551,
       "path": "wpf",
       "remoteUri": "https://github.com/dotnet/wpf",
-      "commitSha": "e423f2ed2afcd4cc1d3cf166ceaeb05fa6748d8a"
+      "commitSha": "8be229e442ceea8205a0076b084c83f071b2bd7e"
     },
     {
       "barId": 337098,
