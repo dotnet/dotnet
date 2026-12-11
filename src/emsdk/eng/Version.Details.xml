@@ -2,37 +2,37 @@
 <Dependencies>
   <Source Uri="https://github.com/dotnet/dotnet" Mapping="emsdk" Sha="732780654ed96d87e7ab316858b2a03a3d8cacfe" BarId="343654" />
   <ProductDependencies>
-    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26603.1">
+    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Wasm.Binaryen.Transport" Version="10.0.0-alpha.1.26607.3">
       <Uri>https://github.com/dotnet/binaryen</Uri>
-      <Sha>69e4fd782660c939775a0855bf9a4b1c954ddd57</Sha>
+      <Sha>c8365b2614e39cabf1ca330a10228630d3674289</Sha>
     </Dependency>
     <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.Python.Transport" Version="10.0.0-alpha.1.26603.1">
       <Uri>https://github.com/dotnet/cpython</Uri>
