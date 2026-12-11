@@ -38,6 +38,18 @@
               IsShipping="false" />
   </ItemGroup>
 
+  <!--
+    The cross-built hostfxr transport package (see eng/Subsets.props) is only consumed by the sdk within the same vertical.
+    Its symbol package keeps the default visibility so that the cross-built hostfxr's symbols are published.
+  -->
+  <ItemGroup Condition="'$(DotNetBuildFromVMR)' == 'true'">
+    <_HostFxrTransportArtifact Include="$(ArtifactsPackagesDir)**\runtime.*.Microsoft.DotNet.HostFxr.Transport.*.nupkg"
+                               Exclude="$(ArtifactsPackagesDir)**\runtime.*.Microsoft.DotNet.HostFxr.Transport.*.symbols.nupkg" />
+    <Artifact Update="@(_HostFxrTransportArtifact)"
+              Visibility="Vertical"
+              IsShipping="false" />
+  </ItemGroup>
+
   <Target Name="GetNonStableProductVersion">
     <!-- Retrieve the non-stable runtime pack product version.
          Don't stabilize the package version in order to retrieve the VersionSuffix. -->
