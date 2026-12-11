@@ -31,8 +31,9 @@ public class TemplateMsiIncrementalityTests : SdkTest
         CopyDirectory(authoringSource, root);
 
         string wixVersion = GetPackageVersion(packageFeed, "Microsoft.WixToolset.Sdk");
+        string heatVersion = GetPackageVersion(packageFeed, "Microsoft.WixToolset.Heat");
         string installersVersion = GetPackageVersion(packageFeed, "Microsoft.DotNet.Build.Tasks.Installers");
-        WriteBuildEnvironment(root, packageFeed, wixVersion, installersVersion);
+        WriteBuildEnvironment(root, packageFeed, wixVersion, heatVersion, installersVersion);
 
         string projectPath = Path.Combine(root, "pkg", "windows", "msis", "templates", "templates.wixproj");
         string packageCache = Path.Combine(root, "packages");
@@ -226,6 +227,7 @@ public class TemplateMsiIncrementalityTests : SdkTest
         string root,
         string packageFeed,
         string wixVersion,
+        string heatVersion,
         string installersVersion)
     {
         File.WriteAllText(Path.Combine(root, "global.json"), $$"""
@@ -252,7 +254,7 @@ public class TemplateMsiIncrementalityTests : SdkTest
                 <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
               </PropertyGroup>
               <ItemGroup>
-                <PackageVersion Include="Microsoft.WixToolset.Heat" Version="{{wixVersion}}" />
+                <PackageVersion Include="Microsoft.WixToolset.Heat" Version="{{heatVersion}}" />
                 <PackageVersion Include="Microsoft.WixToolset.Util.wixext" Version="{{wixVersion}}" />
                 <PackageVersion Include="Microsoft.WixToolset.UI.wixext" Version="{{wixVersion}}" />
                 <PackageVersion Include="Microsoft.WixToolset.Dependency.wixext" Version="{{wixVersion}}" />

@@ -97,8 +97,28 @@ namespace NuGet.CommandLine.XPlat
             ListPackageArgs listPackageArgs)
         {
             //Open project to evaluate properties for the assets
-            //file and the name of the project
-            Project project = _msbuildUtility.GetProject(projectPath).Project;
+            //file and the name of the project.
+            // This is read-only, so don't expand false-conditioned items (e.g. the SDK's default **/* globs, which
+            // otherwise walk the whole project directory), and unload the project so evaluations don't accumulate
+            // in the global project collection across every project in a solution.
+            Project project = _msbuildUtility.GetProject(projectPath, ProjectLoadSettings.DoNotEvaluateElementsWithFalseCondition).Project;
+            try
+            {
+                await GetProjectMetadataAsync(project, projectPath, listPackageReportModel, listPackageArgs);
+            }
+            finally
+            {
+                ProjectCollection.GlobalProjectCollection.UnloadProject(project);
+            }
+        }
+
+        [RequiresUnreferencedCode("In-process MSBuild execution loads task assemblies and loggers via reflection and is not trim-safe.")]
+        private async Task GetProjectMetadataAsync(
+            Project project,
+            string projectPath,
+            ListPackageReportModel listPackageReportModel,
+            ListPackageArgs listPackageArgs)
+        {
             var projectName = project.GetPropertyValue(ProjectName);
             ListPackageProjectModel projectModel = listPackageReportModel.CreateProjectReportData(projectPath: projectPath, projectName);
 
@@ -140,6 +160,7 @@ namespace NuGet.CommandLine.XPlat
 
             if (frameworks.Count > 0)
             {
+                HashSet<string> suppressedAdvisories = assetsFile.PackageSpec?.RestoreMetadata?.RestoreAuditProperties?.SuppressedAdvisories;
                 bool vulnerabilitiesCheckedFromAuditSources = false;
 
                 if (listPackageArgs.ReportType != ReportType.Default)  // generic list package is offline -- no server lookups
@@ -155,7 +176,7 @@ namespace NuGet.CommandLine.XPlat
 
                     if (listPackageArgs.ReportType == ReportType.Vulnerable && listPackageArgs.AuditSources != null && listPackageArgs.AuditSources.Count > 0)
                     {
-                        await GetVulnerabilitiesFromAuditSourcesAsync(listPackageArgs, listPackageReportModel, projectModel, frameworks);
+                        await GetVulnerabilitiesFromAuditSourcesAsync(listPackageArgs, listPackageReportModel, projectModel, frameworks, suppressedAdvisories);
                         vulnerabilitiesCheckedFromAuditSources = true;
                     }
                     else
@@ -167,12 +188,12 @@ namespace NuGet.CommandLine.XPlat
 
                 if (!vulnerabilitiesCheckedFromAuditSources)
                 {
-                    bool filterPackages = FilterPackages(frameworks, listPackageArgs) || ReportType.Default == listPackageArgs.ReportType;
+                    bool filterPackages = FilterPackages(frameworks, listPackageArgs, suppressedAdvisories) || ReportType.Default == listPackageArgs.ReportType;
 
                     if (filterPackages)
                     {
                         var hasAutoReference = false;
-                        List<ListPackageReportFrameworkPackage> projectFrameworkPackages = ProjectPackagesPrintUtility.GetPackagesMetadata(frameworks, listPackageArgs, ref hasAutoReference);
+                        List<ListPackageReportFrameworkPackage> projectFrameworkPackages = ProjectPackagesPrintUtility.GetPackagesMetadata(frameworks, listPackageArgs, ref hasAutoReference, suppressedAdvisories);
                         projectModel.TargetFrameworkPackages = projectFrameworkPackages;
                         projectModel.AutoReferenceFound = hasAutoReference;
                     }
@@ -188,7 +209,8 @@ namespace NuGet.CommandLine.XPlat
             ListPackageArgs listPackageArgs,
             ListPackageReportModel listPackageReportModel,
             ListPackageProjectModel projectModel,
-            List<FrameworkPackages> frameworks)
+            List<FrameworkPackages> frameworks,
+            IReadOnlySet<string> suppressedAdvisories)
         {
             List<IReadOnlyDictionary<string, IReadOnlyList<PackageVulnerabilityInfo>>> vulnerabilities = await GetVulnerabilityData(
                 projectModel,
@@ -205,8 +227,8 @@ namespace NuGet.CommandLine.XPlat
                     TopLevelPackages = new List<ListReportPackage>()
                 };
 
-                ProcessPackages(frameworkPackages.TopLevelPackages, vulnerabilities, frameworkPackage.TopLevelPackages);
-                ProcessPackages(frameworkPackages.TransitivePackages, vulnerabilities, frameworkPackage.TransitivePackages);
+                ProcessPackages(frameworkPackages.TopLevelPackages, vulnerabilities, suppressedAdvisories, frameworkPackage.TopLevelPackages);
+                ProcessPackages(frameworkPackages.TransitivePackages, vulnerabilities, suppressedAdvisories, frameworkPackage.TransitivePackages);
 
                 projectModel.TargetFrameworkPackages ??= new List<ListPackageReportFrameworkPackage>();
                 projectModel.TargetFrameworkPackages.Add(frameworkPackage);
@@ -216,6 +238,7 @@ namespace NuGet.CommandLine.XPlat
         private static void ProcessPackages(
             IEnumerable<InstalledPackageReference> packages,
             List<IReadOnlyDictionary<string, IReadOnlyList<PackageVulnerabilityInfo>>> vulnerabilities,
+            IReadOnlySet<string> suppressedAdvisories,
             List<ListReportPackage> reportPackages)
         {
             foreach (var package in packages)
@@ -223,7 +246,8 @@ namespace NuGet.CommandLine.XPlat
                 var vuln = GetPackageVulnerabilities(
                     vulnerabilities,
                     package.Name,
-                    package.ResolvedPackageMetadata.Identity.Version.ToNormalizedString()
+                    package.ResolvedPackageMetadata.Identity.Version.ToNormalizedString(),
+                    suppressedAdvisories
                     ).ToList();
 
                 if (vuln != null && vuln.Count > 0)
@@ -327,7 +351,8 @@ namespace NuGet.CommandLine.XPlat
         private static IEnumerable<PackageVulnerabilityMetadata> GetPackageVulnerabilities(
             IEnumerable<IReadOnlyDictionary<string, IReadOnlyList<PackageVulnerabilityInfo>>> vulnerabilities,
             string id,
-            string version)
+            string version,
+            IReadOnlySet<string> suppressedAdvisories)
         {
             if (vulnerabilities == null)
             {
@@ -340,7 +365,8 @@ namespace NuGet.CommandLine.XPlat
                 if (vulnFile.TryGetValue(id, out IReadOnlyList<PackageVulnerabilityInfo> vulnPackages) && vulnPackages != null)
                 {
                     return vulnPackages
-                        .Where(package => package.Versions.Satisfies(parsedVersion))
+                        .Where(package => package.Versions.Satisfies(parsedVersion)
+                            && !ListPackageHelper.IsVulnerabilitySuppressed(package.Url, suppressedAdvisories))
                         .Select(v => new PackageVulnerabilityMetadata(v.Url, (int)v.Severity))
                         .ToList();
                 }
@@ -349,7 +375,7 @@ namespace NuGet.CommandLine.XPlat
             return Enumerable.Empty<PackageVulnerabilityMetadata>();
         }
 
-        public static bool FilterPackages(IEnumerable<FrameworkPackages> packages, ListPackageArgs listPackageArgs)
+        public static bool FilterPackages(IEnumerable<FrameworkPackages> packages, ListPackageArgs listPackageArgs, IReadOnlySet<string> suppressedAdvisories = null)
         {
             switch (listPackageArgs.ReportType)
             {
@@ -367,10 +393,13 @@ namespace NuGet.CommandLine.XPlat
                         ListPackageHelper.PackagesFilterForDeprecated);
                     break;
                 case ReportType.Vulnerable:
+                    Func<InstalledPackageReference, bool> vulnerableFilter = suppressedAdvisories is { Count: > 0 }
+                        ? p => ListPackageHelper.HasUnsuppressedVulnerabilities(p, suppressedAdvisories)
+                        : ListPackageHelper.PackagesFilterForVulnerable;
                     FilterPackages(
                         packages,
-                        ListPackageHelper.PackagesFilterForVulnerable,
-                        ListPackageHelper.PackagesFilterForVulnerable);
+                        vulnerableFilter,
+                        vulnerableFilter);
                     break;
             }
 

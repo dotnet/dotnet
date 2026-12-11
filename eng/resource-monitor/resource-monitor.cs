@@ -40,7 +40,7 @@ sealed class Options
     public const string Usage =
         "Usage: resource-monitor --output <file.jsonl> [--summary <file.txt>] [--stop-file <file>] [--pid-file <file>]" + "\n" +
         "                        [--parent-pid <pid>] [--repo-root <dir>] [--interval <seconds>] [--label <text>]" + "\n" +
-        "                        [--max-duration-hours <hours>]";
+        "                        [--max-duration-hours <hours>] [--peak-interval <seconds>]";
 
     public string Output = "";
     public string? Summary;
@@ -49,6 +49,8 @@ sealed class Options
     public int ParentPid;
     public string? RepoRoot;
     public double IntervalSeconds = 15;
+    // Memory is also read in between samples, so that short peaks (e.g. parallel crossgen) aren't missed. 0 disables it.
+    public double PeakIntervalSeconds = 2;
     public double MaxDurationHours = 10;
     public string? Label;
 
@@ -67,6 +69,7 @@ sealed class Options
                 case "--parent-pid": int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out o.ParentPid); break;
                 case "--repo-root": o.RepoRoot = value; break;
                 case "--interval": if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double s) && s >= 1) { o.IntervalSeconds = s; } break;
+                case "--peak-interval": if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double p) && (p == 0 || p >= 0.25)) { o.PeakIntervalSeconds = p; } break;
                 case "--max-duration-hours": if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double h) && h > 0) { o.MaxDurationHours = h; } break;
                 case "--label": o.Label = value; break;
                 default: return null;
@@ -101,6 +104,10 @@ sealed class ResourceMonitor
     // repository that started it.
     Dictionary<(int Pid, long Start), JobMembership> _jobMemberships = new();
     Dictionary<string, double> _foreignJobCpu = new(StringComparer.Ordinal);
+    // The group of each process seen in the last sample or peak reading, and the peaks since the last sample.
+    Dictionary<(int Pid, long Start), string?> _knownGroups = new();
+    double _memUsedMax = double.NaN;
+    Dictionary<string, long>? _groupRssMax;
 
     public ResourceMonitor(Options options)
     {
@@ -108,7 +115,7 @@ sealed class ResourceMonitor
         _diskFreePath = Safe(() => Path.GetDirectoryName(Path.GetFullPath(options.Output)), null);
         _platform = Platform.Create(_diskFreePath ?? Environment.CurrentDirectory);
         _attributor = new Attributor(options.RepoRoot, _platform);
-        _summary = new Summary(_platform.CpuCount);
+        _summary = new Summary(_platform.CpuCount, _platform.IsLoweredPriority);
         _launcherPid = Safe(() => _platform.GetParentPid(_selfPid), 0);
     }
 
@@ -134,9 +141,11 @@ sealed class ResourceMonitor
             TakeSample(0, null);
 
             double interval = _options.IntervalSeconds;
+            double peakInterval = _options.PeakIntervalSeconds > 0 && _options.PeakIntervalSeconds < interval ? _options.PeakIntervalSeconds : 0;
             double maxDuration = _options.MaxDurationHours * 3600;
             double last = 0;
             double next = interval;
+            double nextPeak = peakInterval > 0 ? peakInterval : double.PositiveInfinity;
             while (true)
             {
                 bool stop = ShouldStop();
@@ -161,10 +170,18 @@ sealed class ResourceMonitor
                         next = now + interval;
                     }
 
+                    nextPeak = peakInterval > 0 ? _clock.Elapsed.TotalSeconds + peakInterval : double.PositiveInfinity;
                     continue;
                 }
 
-                Thread.Sleep(TimeSpan.FromSeconds(Math.Clamp(next - now, 0.05, 1.0)));
+                if (now >= nextPeak)
+                {
+                    ReadPeaks();
+                    nextPeak = _clock.Elapsed.TotalSeconds + peakInterval;
+                    continue;
+                }
+
+                Thread.Sleep(TimeSpan.FromSeconds(Math.Clamp(Math.Min(next, nextPeak) - now, 0.05, 1.0)));
             }
 
             WriteRecord(output, WriteSummaryRecord);
@@ -319,6 +336,16 @@ sealed class ResourceMonitor
         }
 
         w.WriteNumber("interval_s", _options.IntervalSeconds);
+        if (_options.PeakIntervalSeconds > 0 && _options.PeakIntervalSeconds < _options.IntervalSeconds)
+        {
+            WriteNumber(w, "peak_interval_s", _options.PeakIntervalSeconds);
+        }
+
+        if (_platform.PriorityScale is string priorityScale)
+        {
+            w.WriteString("priority_scale", priorityScale);
+        }
+
         if (_options.RepoRoot is not null)
         {
             w.WriteString("repo_root", _options.RepoRoot);
@@ -353,11 +380,26 @@ sealed class ResourceMonitor
 
         if (w is null)
         {
+            ResetPeaks();
             return;
         }
 
         double? diskFree = _diskFreePath is null ? null : Safe<double?>(() => new DriveInfo(_diskFreePath).AvailableFreeSpace, null);
         machine.Add("disk_free_bytes", diskFree);
+
+        // The peaks since the last sample, including this sample's values.
+        if (PeaksEnabled && machine.Get("mem_used_bytes") is double memUsed)
+        {
+            machine.Add("mem_used_max_bytes", double.IsNaN(_memUsedMax) ? memUsed : Math.Max(memUsed, _memUsedMax));
+        }
+
+        if (groups is not null && _groupRssMax is not null)
+        {
+            foreach ((string name, GroupSample g) in groups)
+            {
+                g.RssMaxBytes = Math.Max(g.RssBytes, _groupRssMax.GetValueOrDefault(name));
+            }
+        }
 
         double attributedCores = groups?.Values.Sum(g => g.CpuSeconds) / interval ?? 0;
         if (groups is not null && machine.Get("cpu_busy_pct") is double busy)
@@ -374,6 +416,22 @@ sealed class ResourceMonitor
         }
 
         _summary.Add(interval, machine, disks, groups);
+        _summary.AddGroupPeaks(_groupRssMax);
+
+        // Groups whose processes all exited before this sample still get their peak in the timeline. They are added
+        // after the summary so that they don't count as active in this sample.
+        if (groups is not null && _groupRssMax is not null)
+        {
+            foreach ((string name, long bytes) in _groupRssMax)
+            {
+                if (bytes > 0 && !groups.ContainsKey(name))
+                {
+                    groups[name] = new GroupSample { RssMaxBytes = bytes };
+                }
+            }
+        }
+
+        ResetPeaks();
 
         w.WriteString("type", "sample");
         w.WriteString("ts", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
@@ -409,6 +467,11 @@ sealed class ResourceMonitor
                 w.WriteStartObject(name);
                 WriteNumber(w, "cpu_cores", g.CpuSeconds / interval);
                 w.WriteNumber("rss_bytes", g.RssBytes);
+                if (g.RssMaxBytes > 0)
+                {
+                    w.WriteNumber("rss_max_bytes", g.RssMaxBytes);
+                }
+
                 w.WriteNumber("procs", g.Processes);
                 if (g.NewProcesses > 0)
                 {
@@ -467,6 +530,66 @@ sealed class ResourceMonitor
     }
 
     static bool IsRepositoryGroup(string group) => !group.StartsWith('_');
+
+    bool PeaksEnabled => _options.PeakIntervalSeconds > 0 && _options.PeakIntervalSeconds < _options.IntervalSeconds;
+
+    void ResetPeaks()
+    {
+        _memUsedMax = double.NaN;
+        _groupRssMax = null;
+    }
+
+    // Reads the machine's used memory and the resident memory of each group in between two samples. Only cheap
+    // readings: processes keep the group they had in the last sample, and only new processes are classified.
+    void ReadPeaks()
+    {
+        try
+        {
+            if (_platform.ReadMemoryUsed() is double used && (double.IsNaN(_memUsedMax) || used > _memUsedMax))
+            {
+                _memUsedMax = used;
+            }
+        }
+        catch { }
+
+        try
+        {
+            if (_previousProcesses is null || _platform.ReadProcessMemory() is not List<ProcInfo> processes)
+            {
+                return;
+            }
+
+            var byPid = new Dictionary<int, ProcInfo>(processes.Count);
+            foreach (ProcInfo p in processes)
+            {
+                byPid[p.Pid] = p;
+            }
+
+            _attributor.BeginSample(byPid);
+            var rss = new Dictionary<string, long>(StringComparer.Ordinal);
+            foreach (ProcInfo p in processes)
+            {
+                var key = (p.Pid, p.StartKey);
+                if (!_knownGroups.TryGetValue(key, out string? group))
+                {
+                    group = p.Pid == _selfPid || p.Pid == _launcherPid ? null : _attributor.Classify(p, _options.ParentPid);
+                    _knownGroups[key] = group;
+                }
+
+                if (group is not null)
+                {
+                    rss[group] = rss.GetValueOrDefault(group) + p.RssBytes;
+                }
+            }
+
+            _groupRssMax ??= new Dictionary<string, long>(StringComparer.Ordinal);
+            foreach ((string group, long bytes) in rss)
+            {
+                _groupRssMax[group] = Math.Max(bytes, _groupRssMax.GetValueOrDefault(group));
+            }
+        }
+        catch { }
+    }
 
     // Adds the CPU time of each repository's job (Windows), minus that of the processes in the job that belong to
     // another group, e.g. a compiler server started by the repository that also serves other repositories.
@@ -556,6 +679,7 @@ sealed class ResourceMonitor
         var next = new Dictionary<(int Pid, long Start), ProcState>(processes.Count);
         var nextCarried = new Dictionary<(int Pid, long Start), (double Cpu, long IoRead, long IoWrite)>();
         var nextJobMemberships = new Dictionary<(int Pid, long Start), JobMembership>();
+        var nextKnownGroups = new Dictionary<(int Pid, long Start), string?>(processes.Count);
         _foreignJobCpu = new Dictionary<string, double>(StringComparer.Ordinal);
         bool primed = _previousProcesses is not null;
         _attributor.BeginSample(byPid);
@@ -567,6 +691,7 @@ sealed class ResourceMonitor
             _previousProcesses?.TryGetValue(key, out previous);
 
             string? group = p.Pid == _selfPid || p.Pid == _launcherPid ? null : _attributor.Classify(p, _options.ParentPid);
+            nextKnownGroups[key] = group;
             if (group is not null && group != OtherGroup)
             {
                 _platform.ReadIo(p);
@@ -624,7 +749,10 @@ sealed class ResourceMonitor
                 continue;
             }
 
-            double cpu = Math.Max(0, p.CpuSeconds - (previous?.CpuSeconds ?? 0));
+            // Only the process's own CPU time has a known priority (and process name): reaped children can have run
+            // at another priority.
+            double ownCpu = Math.Max(0, p.CpuSeconds - (previous?.CpuSeconds ?? 0));
+            double cpu = ownCpu;
             if (_platform.IncludesReapedChildren)
             {
                 cpu += Math.Max(0, p.ChildCpuSeconds - (previous?.ChildCpuSeconds ?? 0) - deduction.Cpu);
@@ -638,6 +766,11 @@ sealed class ResourceMonitor
             g.CpuSeconds += cpu;
             g.RssBytes += p.RssBytes;
             g.Processes++;
+            if (p.Priority is int priority && ownCpu > 0)
+            {
+                g.CpuByPriority ??= new Dictionary<int, double>();
+                g.CpuByPriority[priority] = g.CpuByPriority.GetValueOrDefault(priority) + ownCpu;
+            }
             if (previous is null)
             {
                 g.NewProcesses++;
@@ -665,9 +798,6 @@ sealed class ResourceMonitor
                 }
             }
 
-            // Only the process's own CPU time: the CPU time of children it reaped can't be attributed to a process name.
-            double ownCpu = Math.Max(0, p.CpuSeconds - (previous?.CpuSeconds ?? 0));
-
             // "_other" can include build processes that outlived their repository's process; keep them out of the
             // lists of processes outside of the build.
             bool listed = group != OtherGroup || membership is not { InBuild: true };
@@ -678,7 +808,7 @@ sealed class ResourceMonitor
 
             if (group == CompilerServerGroup && _attributor.IsCompilerServer(p))
             {
-                _summary.AddCompilerServer(key, () => _platform.ReadCommandLine(p), cpu, p.RssBytes, _clock.Elapsed.TotalSeconds);
+                _summary.AddCompilerServer(key, () => _platform.ReadCommandLine(p), () => _platform.ReadCompilerPath(p), cpu, p.RssBytes, _clock.Elapsed.TotalSeconds);
                 _compilerServers.Add((p.Pid, interval > 0 ? cpu / interval : 0, p.RssBytes));
             }
 
@@ -698,6 +828,7 @@ sealed class ResourceMonitor
         _previousProcesses = next;
         _carriedDeductions = nextCarried;
         _jobMemberships = nextJobMemberships;
+        _knownGroups = nextKnownGroups;
         _attributor.EndSample(next.Keys);
         topOther = others.OrderByDescending(o => o.Cores).Take(5).ToList();
         return primed ? groups : null;
@@ -780,6 +911,8 @@ sealed class ProcInfo
     public long RssBytes;
     public long IoReadBytes = -1;
     public long IoWriteBytes = -1;
+    // The scheduling priority, see Platform.PriorityScale.
+    public int? Priority;
 }
 
 sealed record ProcState(int ParentPid, double CpuSeconds, double ChildCpuSeconds, long IoReadBytes, long IoWriteBytes);
@@ -788,8 +921,11 @@ sealed class GroupSample
 {
     public double CpuSeconds;
     public long RssBytes;
+    // The peak of the summed resident memory since the last sample, from the readings in between samples.
+    public long RssMaxBytes;
     public int Processes;
     public int NewProcesses;
+    public Dictionary<int, double>? CpuByPriority;
     public bool HasIo;
     public double IoReadBytes;
     public double IoWriteBytes;
@@ -1065,6 +1201,7 @@ sealed class Summary
     {
         public int Pid;
         public string? CommandLine;
+        public string? Path;
         public double CpuSeconds;
         public double PeakRssBytes;
         public double FirstSeenSeconds;
@@ -1083,9 +1220,16 @@ sealed class Summary
         public double JobCpuSeconds = double.NaN;
         public int JobProcessStarts;
         public double EffectiveCpuSeconds;
+        public Dictionary<int, double>? CpuByPriority;
     }
 
-    public Summary(int cpuCount) => _cpuCount = cpuCount;
+    readonly Func<int, bool> _isLoweredPriority;
+
+    public Summary(int cpuCount, Func<int, bool> isLoweredPriority)
+    {
+        _cpuCount = cpuCount;
+        _isLoweredPriority = isLoweredPriority;
+    }
 
     public void Add(double interval, Metrics m, SortedDictionary<string, Metrics> disks, Dictionary<string, GroupSample>? groups)
     {
@@ -1111,7 +1255,9 @@ sealed class Summary
         }
 
         Max(ref _peakMemUsed, m.Get("mem_used_bytes"));
+        Max(ref _peakMemUsed, m.Get("mem_used_max_bytes"));
         Min(ref _minMemAvailable, m.Get("mem_available_bytes"));
+        Min(ref _minMemAvailable, m.Get("mem_total_bytes") - m.Get("mem_used_max_bytes"));
         Max(ref _memTotal, m.Get("mem_total_bytes"));
         Max(ref _peakSwapUsed, m.Get("swap_used_bytes"));
         Max(ref _peakCommit, m.Get("commit_bytes"));
@@ -1174,12 +1320,40 @@ sealed class Summary
                 t.JobProcessStarts += g.JobProcessStarts;
             }
 
-            t.PeakRssBytes = Math.Max(t.PeakRssBytes, g.RssBytes);
+            t.PeakRssBytes = Math.Max(t.PeakRssBytes, Math.Max(g.RssBytes, g.RssMaxBytes));
             t.ActiveSeconds += interval;
             t.NewProcesses += g.NewProcesses;
             t.IoReadBytes += g.IoReadBytes;
             t.IoWriteBytes += g.IoWriteBytes;
             t.HasIo |= g.HasIo;
+            if (g.CpuByPriority is not null)
+            {
+                t.CpuByPriority ??= new Dictionary<int, double>();
+                foreach ((int priority, double cpu) in g.CpuByPriority)
+                {
+                    t.CpuByPriority[priority] = t.CpuByPriority.GetValueOrDefault(priority) + cpu;
+                }
+            }
+        }
+    }
+
+    // The peaks of groups that were read in between samples, including groups whose processes exited before the
+    // next sample.
+    public void AddGroupPeaks(Dictionary<string, long>? peaks)
+    {
+        if (peaks is null)
+        {
+            return;
+        }
+
+        foreach ((string name, long bytes) in peaks)
+        {
+            if (!_groups.TryGetValue(name, out GroupTotals? t))
+            {
+                _groups[name] = t = new GroupTotals();
+            }
+
+            t.PeakRssBytes = Math.Max(t.PeakRssBytes, bytes);
         }
     }
 
@@ -1200,7 +1374,7 @@ sealed class Summary
         names[name] = names.GetValueOrDefault(name) + cpuSeconds;
     }
 
-    public void AddCompilerServer((int Pid, long Start) key, Func<string?> readCommandLine, double cpuSeconds, long rssBytes, double now)
+    public void AddCompilerServer((int Pid, long Start) key, Func<string?> readCommandLine, Func<string?> readPath, double cpuSeconds, long rssBytes, double now)
     {
         if (!_compilerServers.TryGetValue(key, out CompilerServer? server))
         {
@@ -1208,6 +1382,7 @@ sealed class Summary
             {
                 Pid = key.Pid,
                 CommandLine = ResourceMonitor.Safe(readCommandLine, null),
+                Path = ResourceMonitor.Safe(readPath, null),
                 FirstSeenSeconds = now,
             };
         }
@@ -1216,6 +1391,45 @@ sealed class Summary
         server.PeakRssBytes = Math.Max(server.PeakRssBytes, rssBytes);
         server.LastSeenSeconds = now;
     }
+
+    // The full path of the compiler server's executable or assembly with "." and ".." segments resolved, so that
+    // servers that were started through different relative paths to the same compiler can be told apart from servers
+    // of different compilers. A flattened command line is ambiguous when an unquoted path contains spaces; platforms
+    // that can read the arguments separately use CompilerPathFromArguments instead.
+    internal static string? CompilerPath(string? commandLine)
+    {
+        if (commandLine is null)
+        {
+            return null;
+        }
+
+        Match match = Regex.Match(commandLine, "\"([^\"]*VBCSCompiler(?:\\.dll|\\.exe)?)\"|(\\S*VBCSCompiler(?:\\.dll|\\.exe)?)(?=\\s|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        return NormalizeCompilerPath(match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value);
+    }
+
+    internal static string? CompilerPathFromArguments(IEnumerable<string> arguments)
+    {
+        foreach (string argument in arguments)
+        {
+            string name = System.IO.Path.GetFileName(argument);
+            if (name.Equals("VBCSCompiler", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("VBCSCompiler.dll", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("VBCSCompiler.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                return NormalizeCompilerPath(argument);
+            }
+        }
+
+        return null;
+    }
+
+    static string NormalizeCompilerPath(string path) =>
+        System.IO.Path.IsPathFullyQualified(path) ? System.IO.Path.GetFullPath(path) : path;
 
     public void Write(Utf8JsonWriter w, double samplerCpuSeconds)
     {
@@ -1274,6 +1488,17 @@ sealed class Summary
                 ResourceMonitor.WriteNumber(w, "io_write_bytes", t.IoWriteBytes);
             }
 
+            if (t.CpuByPriority is { Count: > 0 })
+            {
+                w.WriteStartObject("cpu_s_by_priority");
+                foreach ((int priority, double cpu) in t.CpuByPriority.OrderByDescending(p => p.Value))
+                {
+                    ResourceMonitor.WriteNumber(w, priority.ToString(CultureInfo.InvariantCulture), cpu);
+                }
+
+                w.WriteEndObject();
+            }
+
             var top = TopProcesses(name, name == "_other" ? 20 : 10);
             if (top.Count > 0)
             {
@@ -1304,6 +1529,11 @@ sealed class Summary
                 if (s.CommandLine is not null)
                 {
                     w.WriteString("command_line", s.CommandLine.Length > 1000 ? s.CommandLine[..1000] : s.CommandLine);
+                }
+
+                if (s.Path is not null)
+                {
+                    w.WriteString("path", s.Path);
                 }
 
                 ResourceMonitor.WriteNumber(w, "cpu_s", s.CpuSeconds);
@@ -1422,7 +1652,10 @@ sealed class Summary
             sb.AppendLine("  CPU time by repository (peak RSS):");
             foreach ((string name, GroupTotals t) in top)
             {
-                sb.AppendLine($"    {name,-28} {Duration(t.EffectiveCpuSeconds),10}  ({Bytes(t.PeakRssBytes)})");
+                double total = t.CpuByPriority?.Values.Sum() ?? 0;
+                double lowered = t.CpuByPriority?.Where(p => _isLoweredPriority(p.Key)).Sum(p => p.Value) ?? 0;
+                string priority = total > 0 && lowered / total >= 0.01 ? $", {100 * lowered / total:0}% of sampled CPU at lowered priority" : "";
+                sb.AppendLine($"    {name,-28} {Duration(t.EffectiveCpuSeconds),10}  ({Bytes(t.PeakRssBytes)}{priority})");
             }
 
             if (!double.IsNaN(_buildUnattributedCpu))
@@ -1507,7 +1740,21 @@ abstract class Platform
 
     public abstract List<ProcInfo>? ReadProcesses(Metrics m, double interval);
 
+    // Cheap readings in between samples, without side effects on the counters of the samples.
+    public virtual double? ReadMemoryUsed() => null;
+
+    // Processes with PID, parent PID, start key, name and resident memory only.
+    public virtual List<ProcInfo>? ReadProcessMemory() => null;
+
+    // What ProcInfo.Priority means: the nice value (lower is higher priority) or the Windows base priority (higher is
+    // higher priority, 8 is normal).
+    public virtual string? PriorityScale => null;
+
+    public virtual bool IsLoweredPriority(int priority) => false;
+
     public virtual string? ReadCommandLine(ProcInfo p) => null;
+
+    public virtual string? ReadCompilerPath(ProcInfo p) => Summary.CompilerPath(ReadCommandLine(p));
 
     public virtual string? ReadCwd(ProcInfo p) => null;
 
@@ -2185,14 +2432,55 @@ sealed class LinuxPlatform : Platform
             IsZombie = f[0] == "Z",
             IsDead = f[0] == "X" || f[0] == "x",
             RssBytes = ParseLong(f[21]) * _pageSize,
+            Priority = (int)ParseLong(f[16]),
         };
     }
+
+    public override double? ReadMemoryUsed()
+    {
+        var m = new Metrics();
+        ReadMemInfo(m);
+        return m.Get("mem_used_bytes");
+    }
+
+    public override List<ProcInfo>? ReadProcessMemory()
+    {
+        var list = new List<ProcInfo>(512);
+        foreach (string dir in Directory.EnumerateDirectories("/proc"))
+        {
+            if (int.TryParse(Path.GetFileName(dir), NumberStyles.None, CultureInfo.InvariantCulture, out int pid))
+            {
+                try
+                {
+                    if (ParseStat(pid, File.ReadAllText(dir + "/stat")) is ProcInfo { IsDead: false } p)
+                    {
+                        list.Add(p);
+                    }
+                }
+                catch { }
+            }
+        }
+
+        return list;
+    }
+
+    public override string PriorityScale => "nice";
+
+    public override bool IsLoweredPriority(int priority) => priority > 0;
 
     public override string? ReadCommandLine(ProcInfo p)
     {
         string? commandLine = null;
         Try(() => commandLine = File.ReadAllText($"/proc/{p.Pid}/cmdline").Replace('\0', ' ').TrimEnd());
         return commandLine;
+    }
+
+    // The arguments are NUL-separated, so a path with spaces stays intact.
+    public override string? ReadCompilerPath(ProcInfo p)
+    {
+        string? path = null;
+        Try(() => path = Summary.CompilerPathFromArguments(File.ReadAllText($"/proc/{p.Pid}/cmdline").Split('\0', StringSplitOptions.RemoveEmptyEntries)));
+        return path;
     }
 
     public override string? ReadCwd(ProcInfo p)
@@ -2251,6 +2539,14 @@ sealed partial class MacPlatform : Platform
     private static partial int host_statistics(uint host, int flavor, [Out] int[] info, ref int count);
 
     [LibraryImport("/usr/lib/libSystem.dylib")]
+    private static partial int host_statistics64(uint host, int flavor, [Out] int[] info, ref int count);
+
+    const int HOST_VM_INFO64 = 4;
+    const int HOST_VM_INFO64_COUNT = 38; // sizeof(vm_statistics64_data_t) / sizeof(integer_t)
+
+    long _totalMemory = -1;
+
+    [LibraryImport("/usr/lib/libSystem.dylib")]
     private static partial int getloadavg([Out] double[] loadavg, int count);
 
     [LibraryImport("/usr/lib/libSystem.dylib", StringMarshalling = StringMarshalling.Utf8)]
@@ -2273,6 +2569,32 @@ sealed partial class MacPlatform : Platform
 
     // The CPU time of reaped children is read with proc_pid_rusage, which works for processes of the same user.
     public override bool IncludesReapedChildren => true;
+
+    public override string PriorityScale => "nice";
+
+    public override bool IsLoweredPriority(int priority) => priority > 0;
+
+    // Like vm_stat, which ReadMachine uses: its "Pages free" plus "Pages speculative" is free_count, so available is
+    // free_count plus inactive_count.
+    public override double? ReadMemoryUsed()
+    {
+        if (_totalMemory < 0)
+        {
+            nint size = sizeof(long);
+            _totalMemory = sysctlbyname("hw.memsize", out long total, ref size, 0, 0) == 0 ? total : 0;
+        }
+
+        int[] info = new int[HOST_VM_INFO64_COUNT];
+        int count = info.Length;
+        if (_totalMemory <= 0 || host_statistics64(mach_host_self(), HOST_VM_INFO64, info, ref count) != 0 || count < 3)
+        {
+            return null;
+        }
+
+        // natural_t free_count, active_count, inactive_count, ...
+        long available = ((long)(uint)info[0] + (uint)info[2]) * Environment.SystemPageSize;
+        return _totalMemory - available;
+    }
 
     public override void ReadMachine(Metrics m, SortedDictionary<string, Metrics> disks, double interval)
     {
@@ -2409,7 +2731,7 @@ sealed partial class MacPlatform : Platform
 
     public override List<ProcInfo>? ReadProcesses(Metrics m, double interval)
     {
-        if (RunTool("/bin/ps", "-axww -o pid=,ppid=,rss=,time=,lstart=,command=") is not string output)
+        if (RunTool("/bin/ps", "-axww -o pid=,ppid=,rss=,time=,nice=,lstart=,command=") is not string output)
         {
             return null;
         }
@@ -2434,13 +2756,13 @@ sealed partial class MacPlatform : Platform
         foreach (string line in output.Split('\n'))
         {
             // lstart is e.g. "Wed Dec  2 10:00:00 2026" (5 fields with LC_ALL=C).
-            string[] f = line.Trim().Split(' ', 10, StringSplitOptions.RemoveEmptyEntries);
-            if (f.Length < 10 || !int.TryParse(f[0], out int pid))
+            string[] f = line.Trim().Split(' ', 11, StringSplitOptions.RemoveEmptyEntries);
+            if (f.Length < 11 || !int.TryParse(f[0], out int pid))
             {
                 continue;
             }
 
-            string command = f[9];
+            string command = f[10];
             string executable = command.Split(' ')[0];
             _commandLines[pid] = command;
             var p = new ProcInfo
@@ -2449,10 +2771,11 @@ sealed partial class MacPlatform : Platform
                 PPid = (int)ParseLong(f[1]),
                 RssBytes = ParseLong(f[2]) * 1024,
                 CpuSeconds = ParseCpuTime(f[3]),
+                Priority = int.TryParse(f[4], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int nice) ? nice : null,
                 Name = Path.GetFileName(executable),
 
                 // The start time survives exec, unlike the command line.
-                StartKey = DateTime.TryParseExact($"{f[5]} {f[6]} {f[7]} {f[8]}", "MMM d HH:mm:ss yyyy", CultureInfo.InvariantCulture,
+                StartKey = DateTime.TryParseExact($"{f[6]} {f[7]} {f[8]} {f[9]}", "MMM d HH:mm:ss yyyy", CultureInfo.InvariantCulture,
                     DateTimeStyles.AssumeLocal | DateTimeStyles.AdjustToUniversal, out DateTime start)
                     ? start.Ticks / TimeSpan.TicksPerSecond
                     : StringComparer.Ordinal.GetHashCode(command),
@@ -2686,6 +3009,7 @@ sealed partial class WindowsPlatform : Platform
             long kernelTime = Marshal.ReadInt64(entry, 0x30);
             int nameLength = Marshal.ReadInt16(entry, 0x38) & 0xFFFF;
             nint nameBuffer = Marshal.ReadIntPtr(entry, 0x40);
+            int basePriority = Marshal.ReadInt32(entry, 0x48);
             int pid = (int)Marshal.ReadIntPtr(entry, 0x50);
             int ppid = (int)Marshal.ReadIntPtr(entry, 0x58);
             long workingSet = Marshal.ReadInt64(entry, 0x90);
@@ -2721,6 +3045,7 @@ sealed partial class WindowsPlatform : Platform
                     RssBytes = workingSet,
                     IoReadBytes = readTransfer,
                     IoWriteBytes = writeTransfer,
+                    Priority = basePriority,
                 });
 
                 var key = (pid, createTime);
@@ -2747,6 +3072,57 @@ sealed partial class WindowsPlatform : Platform
         if (interval > 0)
         {
             m.Add("hard_faults_per_s", hardFaultDelta / interval);
+        }
+
+        return list;
+    }
+
+    // Base priority of the process's priority class: 4 idle, 6 below normal, 8 normal, 10 above normal, 13 high.
+    public override string PriorityScale => "windows_base_priority";
+
+    public override bool IsLoweredPriority(int priority) => priority < 8;
+
+    public override double? ReadMemoryUsed()
+    {
+        var status = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
+        return GlobalMemoryStatusEx(ref status) ? status.ullTotalPhys - status.ullAvailPhys : null;
+    }
+
+    public override List<ProcInfo>? ReadProcessMemory()
+    {
+        if (IntPtr.Size != 8 || !QuerySystemProcessInformation())
+        {
+            return null;
+        }
+
+        var list = new List<ProcInfo>(512);
+        int offset = 0;
+        while (true)
+        {
+            nint entry = _buffer + offset;
+            int pid = (int)Marshal.ReadIntPtr(entry, 0x50);
+            if (pid != 0)
+            {
+                int nameLength = Marshal.ReadInt16(entry, 0x38) & 0xFFFF;
+                nint nameBuffer = Marshal.ReadIntPtr(entry, 0x40);
+                string name = nameBuffer != 0 && nameLength > 0 ? Marshal.PtrToStringUni(nameBuffer, nameLength / 2) : "";
+                list.Add(new ProcInfo
+                {
+                    Pid = pid,
+                    PPid = (int)Marshal.ReadIntPtr(entry, 0x58),
+                    StartKey = Marshal.ReadInt64(entry, 0x20),
+                    Name = name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name,
+                    RssBytes = Marshal.ReadInt64(entry, 0x90),
+                });
+            }
+
+            int next = Marshal.ReadInt32(entry, 0x00);
+            if (next == 0)
+            {
+                break;
+            }
+
+            offset += next;
         }
 
         return list;

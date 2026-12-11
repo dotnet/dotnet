@@ -1,8 +1,13 @@
-# The public pipeline is intended to run only on PRs, not on branch pushes.
-# An explicit `trigger: none` is required to satisfy the dnceng requirement
-# (dotnet/dnceng#6014) of having an explicit trigger section, while avoiding
-# duplicate builds for non-fork PRs (one for the push, one for the PR).
-trigger: none
+# Trusted main CI can produce affected-test maps. Feature-branch pushes remain disabled.
+trigger:
+  branches:
+    include:
+    - main
+
+parameters:
+- name: disableAffectedTests
+  type: boolean
+  default: false
 
 # Branch(es) that trigger(s) build(s) on PR
 pr:
@@ -48,11 +53,19 @@ variables:
     value: ' '
   - name: _ReleaseVersionKind
     value: ''
+  - name: AffectedTestsHandled
+    value: 'false'
+  - name: AffectedTestsEnabled
+    ${{ if parameters.disableAffectedTests }}:
+      value: 'false'
+    ${{ else }}:
+      value: $[ne(variables['VSTestEnableAffectedTests'], 'false')]
 
 stages:
 
 - stage: build
   displayName: Build
+  condition: and(succeeded(), or(notIn(variables['Build.Reason'], 'IndividualCI', 'BatchedCI'), eq(variables['AffectedTestsEnabled'], 'true')))
   jobs:
 
   - template: /eng/common/templates/jobs/jobs.yml
@@ -68,6 +81,13 @@ stages:
       jobs:
       - job: Windows
         timeoutInMinutes: 120
+        variables:
+          - name: CollectAffectedTests
+            value: $[and(eq(variables['AffectedTestsEnabled'], 'true'), eq(variables['Build.SourceBranch'], 'refs/heads/main'), in(variables['Build.Reason'], 'IndividualCI', 'BatchedCI'))]
+          - name: SelectAffectedTests
+            value: $[and(eq(variables['AffectedTestsEnabled'], 'true'), eq(variables['Build.Reason'], 'PullRequest'), in(variables['System.PullRequest.TargetBranch'], 'main', 'refs/heads/main'), eq(variables['System.PullRequest.IsFork'], 'false'))]
+          - name: EnableAffectedTests
+            value: $[or(eq(variables['CollectAffectedTests'], 'true'), eq(variables['SelectAffectedTests'], 'true'))]
         pool:
           name: NetCore-Public
           demands: ImageOverride -equals windows.vs2026preview.scout.amd64.open
@@ -92,6 +112,20 @@ stages:
             /p:SourceBranchName=$(Build.SourceBranchName)
           name: Build
           displayName: Build
+          env:
+            EnableAffectedTests: $(EnableAffectedTests)
+
+        - pwsh: eng/affected-tests.ps1 -Mode Select -Configuration $(_BuildConfig)
+          displayName: Run affected AdapterUtilities unit tests
+          condition: and(succeeded(), eq(variables['SelectAffectedTests'], 'true'))
+          env:
+            DOTNET_CLI_ENABLE_AFFECTED_TESTS: '1'
+            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+            CTS_ACCESSTOKEN: $(System.AccessToken)
+            CTS_COLLECTIONURI: $(System.CollectionUri)
+            CTS_TEMPDIRECTORY: $(Agent.TempDirectory)
+            CTS_BUILDID: $(Build.BuildId)
+            BUILD_CONTAINERID: $(Build.ContainerId)
         
         # -ci is allowing to import some environment variables and some required configurations
         # -nobl avoid overwriting binlog of the main Build
@@ -102,8 +136,10 @@ stages:
             /bl:$(Build.SourcesDirectory)/artifacts/TestResults/$(_BuildConfig)/UnitTest.binlog
           name: Test
           displayName: Unit Test
+          condition: or(succeeded(), and(failed(), eq(variables['AffectedTestsHandled'], 'true')))
           env:
             DOTNET_ROOT: $(Build.SourcesDirectory)/.dotnet
+            SkipAffectedTestsPilot: $(AffectedTestsHandled)
 
         # -ci is allowing to import some environment variables and some required configurations
         # -nobl avoid overwriting binlog of the main Build
@@ -117,6 +153,18 @@ stages:
           displayName: Integration Test
           env:
             DOTNET_ROOT: $(Build.SourcesDirectory)/.dotnet
+
+        - pwsh: eng/affected-tests.ps1 -Mode Collect -Configuration $(_BuildConfig)
+          displayName: Collect AdapterUtilities affected-test map
+          condition: and(succeeded(), eq(variables['CollectAffectedTests'], 'true'))
+          env:
+            DOTNET_CLI_ENABLE_AFFECTED_TESTS: '1'
+            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+            CTS_ACCESSTOKEN: $(System.AccessToken)
+            CTS_COLLECTIONURI: $(System.CollectionUri)
+            CTS_TEMPDIRECTORY: $(Agent.TempDirectory)
+            CTS_BUILDID: $(Build.BuildId)
+            BUILD_CONTAINERID: $(Build.ContainerId)
 
         # The test results folder is not produced when the job fails before any test runs,
         # and publishing a missing path would report a second, misleading failure.
@@ -179,7 +227,7 @@ stages:
               vmImage: ubuntu-22.04
               pwsh: true
             macOS:
-              vmImage: macos-14
+              vmImage: macos-15
               pwsh: true
         pool:
           vmImage: $[ variables['vmImage'] ]

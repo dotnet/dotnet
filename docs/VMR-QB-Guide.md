@@ -8,7 +8,7 @@ The VMR QB is responsible for keeping code flow into the [VMR](https://github.co
 
 Each morning:
 
-1. **Check build health** — Run the pipeline health assessment (see [Build Health Monitoring](#build-health-monitoring))
+1. **Check build health** — Run the pipeline health assessment (see [Build Health Monitoring](#build-health-monitoring)). On Mondays, also check the [weekend special builds](#weekend-special-builds).
 2. **Check dependency flow** — Run the flow analysis and check the [Maestro dashboard](https://maestro.dot.net/codeflows?branch=main) (see [Code Flow Monitoring](#code-flow-monitoring))
 3. **Merge green code flow PRs** — Approve and merge any [code flow](https://github.com/dotnet/dotnet/pulls/app%2Fdotnet-maestro) PRs that are green (see [Merging Code Flow PRs](#merging-code-flow-prs))
 4. **Merge re-bootstrap PRs** — Check for open re-bootstrap PRs opened by `dotnet-bot` (e.g. [PR #7149](https://github.com/dotnet/dotnet/pull/7149)) and merge any that are green (see [Merging Re-bootstrap PRs](#merging-re-bootstrap-prs))
@@ -34,6 +34,17 @@ This will generate a report covering pass/fail rates, failure patterns, and tren
 #### Authentication for Internal Builds
 
 The pipeline investigation skill needs an Azure token to access internal (dnceng/internal) build results. The first time you run it, do so interactively so you can observe the authentication flow — it will prompt you to authenticate via `azureauth` or `az account get-access-token`.
+
+### Weekend Special Builds
+
+The internal `dotnet-unified-build` pipeline ([`eng/pipelines/official.yml`](../eng/pipelines/official.yml)) runs two extra `main` builds every weekend. Check both on Monday:
+
+- **Saturday 12:00 UTC: signed build.** This is the only regular `main` build with real signing, so signing and publishing problems show up here first. Example: packages with a fixed version that unsigned weekday builds already published differ from the signed copies, and publishing fails with `ExistsAndDifferent` ([#11441](https://github.com/dotnet/dotnet/issues/11441)).
+- **Sunday 12:00 UTC: unsigned CodeQL build.** Runs CodeQL. A green build only means the CodeQL databases were uploaded; the analysis runs on the CodeQL backend and can still fail there. Check per-leg results in the CodeQL portal, e.g. [#11149](https://github.com/dotnet/dotnet/issues/11149) (`Windows_x86` not analyzed since September).
+
+### Missing Packages (NU1101 / NU1102 / NU1603)
+
+If restore can't find a package version that a flow PR just introduced, the temporary `darc-pub-*` feed it came from may have been deleted before the package was mirrored to `dotnet-public` (for example, during a package quarantine; see [#11365](https://github.com/dotnet/dotnet/issues/11365)). Check whether `dotnet-public` has the exact version (`https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public/nuget/v3/flat2/<id-lowercase>/index.json`) and whether the feed listed in the repo's `NuGet.config` still exists. If either is missing, route to **@dotnet/prodconsvcs**.
 
 ### Drilling Deeper
 
@@ -210,7 +221,6 @@ When you identify a failure, ping the appropriate team. This table is derived fr
 | command-line-api | [@dotnet/system-commandline](https://github.com/orgs/dotnet/teams/system-commandline) |
 | deployment-tools | [@dotnet/deployment-tools-admins](https://github.com/orgs/dotnet/teams/deployment-tools-admins) |
 | efcore | [@dotnet/efteam](https://github.com/orgs/dotnet/teams/efteam) |
-| emsdk | [@dotnet/dnr-codeflow](https://github.com/orgs/dotnet/teams/dnr-codeflow) |
 | fsharp | [@dotnet/fsharp](https://github.com/orgs/dotnet/teams/fsharp) |
 | msbuild | [@dotnet/msbuild](https://github.com/orgs/dotnet/teams/msbuild) |
 | nuget-client | [@dotnet/nuget-team](https://github.com/orgs/dotnet/teams/nuget-team) |

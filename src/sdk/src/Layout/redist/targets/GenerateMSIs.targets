@@ -91,9 +91,9 @@
         DestinationPath="$(WixDestinationPath)"
         Overwrite="false" />
 
-    <ExtractArchiveToDirectory
-        SourceArchive="$(WixDestinationPath)"
-        DestinationDirectory="$(WixRoot)" />
+    <Unzip
+        SourceFiles="$(WixDestinationPath)"
+        DestinationFolder="$(WixRoot)" />
   </Target>
 
   <Target Name="GenerateSdkMsi"

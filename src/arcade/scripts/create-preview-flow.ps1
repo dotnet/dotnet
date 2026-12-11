@@ -63,11 +63,15 @@ function DisableFlow($channel)
 }
 
 # Add non-source flow. This is for traditional style (package only) dependency updates.
-function AddPackageOnlyFlow($sourceRepo, $sourceChannel, $targetRepo, $targetBranch, $frequency)
+function AddPackageOnlyFlow($sourceRepo, $sourceChannel, $targetRepo, $targetBranch, $frequency, $targetDirectory)
 {
+    $targetDirectoryArg = @()
+    if ($targetDirectory) {
+        $targetDirectoryArg = @("--target-directory", $targetDirectory)
+    }
     Write-Host "Adding flow - $sourceRepo @ $sourceChannel -> $targetRepo @ $targetBranch ($frequency)"
     if (!$DryRun) {
-        & darc add-subscription --source-repo "$sourceRepo" --channel "$sourceChannel" --target-repo "$targetRepo" --target-branch "$targetBranch" --update-frequency "$frequency" --quiet --no-trigger --standard-automerge
+        & darc add-subscription --source-repo "$sourceRepo" --channel "$sourceChannel" --target-repo "$targetRepo" --target-branch "$targetBranch" $targetDirectoryArg --update-frequency "$frequency" --quiet --no-trigger --standard-automerge
     }
 }
 
@@ -189,10 +193,12 @@ if ($AddInternalFlow) {
 
 Write-Host "Adding arcade flow to repos not building in the VMR"
 AddArcadeFlow https://dev.azure.com/dnceng/internal/_git/dotnet-wpf-int $RuntimeBranch
+AddArcadeFlow https://github.com/dotnet/emsdk $RuntimeBranch
 
 Write-Host "Adding non-VMR runtime flow"
 AddPackageOnlyFlow https://dev.azure.com/dnceng/internal/_git/dotnet-wpf-int $RuntimeChannel https://github.com/dotnet/wpf $RuntimeBranch EveryBuild
 AddPackageOnlyFlow https://github.com/dotnet/icu $RuntimeChannel https://github.com/dotnet/runtime $RuntimeBranch EveryBuild
+AddPackageOnlyFlow https://github.com/dotnet/emsdk $RuntimeChannel $publicVMR $SdkBranch EveryBuild ".,src/runtime,src/sdk"
 
 Write-Host "Adding arcade VMR forward flow (non-automatic)"
 AddForwardFlow https://github.com/dotnet/arcade $RuntimeChannel $publicVMR arcade $SdkBranch None
@@ -200,7 +206,6 @@ AddForwardFlow https://github.com/dotnet/arcade $RuntimeChannel $publicVMR arcad
 Write-Host "Adding VMR runtime repo forward flow"
 AddForwardFlow https://github.com/dotnet/aspnetcore $RuntimeChannel $publicVMR aspnetcore $SdkBranch EveryBuild
 AddForwardFlow https://github.com/dotnet/efcore $RuntimeChannel $publicVMR efcore $SdkBranch EveryBuild
-AddForwardFlow https://github.com/dotnet/emsdk $RuntimeChannel $publicVMR emsdk $SdkBranch EveryBuild
 AddForwardFlow https://github.com/dotnet/runtime $RuntimeChannel $publicVMR runtime $SdkBranch EveryBuild
 AddForwardFlow https://github.com/dotnet/winforms $RuntimeChannel $publicVMR winforms $SdkBranch EveryBuild
 AddForwardFlow https://github.com/dotnet/windowsdesktop $RuntimeChannel $publicVMR windowsdesktop $SdkBranch EveryBuild
@@ -210,7 +215,6 @@ if ($AddInternalFlow) {
     Write-Host "Adding internal VMR runtime repo forward flow"
     AddForwardFlow https://dev.azure.com/dnceng/internal/_git/dotnet-aspnetcore $InternalRuntimeChannel $internalVMR aspnetcore $InternalSdkBranch EveryBuild
     AddForwardFlow https://dev.azure.com/dnceng/internal/_git/dotnet-efcore $InternalRuntimeChannel $internalVMR efcore $InternalSdkBranch EveryBuild
-    AddForwardFlow https://dev.azure.com/dnceng/internal/_git/dotnet-emsdk $InternalRuntimeChannel $internalVMR emsdk $InternalSdkBranch EveryBuild
     AddForwardFlow https://dev.azure.com/dnceng/internal/_git/dotnet-runtime $InternalRuntimeChannel $internalVMR runtime $InternalSdkBranch EveryBuild
     AddForwardFlow https://dev.azure.com/dnceng/internal/_git/dotnet-winforms $InternalRuntimeChannel $internalVMR winforms $InternalSdkBranch EveryBuild
     AddForwardFlow https://dev.azure.com/dnceng/internal/_git/dotnet-windowsdesktop $InternalRuntimeChannel $internalVMR windowsdesktop $InternalSdkBranch EveryBuild
@@ -256,7 +260,6 @@ Write-Host "Adding VMR->repo backflow."
 AddBackwardsFlow $publicVMR $SdkChannel https://github.com/dotnet/runtime runtime $RuntimeBranch EveryBuild
 AddBackwardsFlow $publicVMR $SdkChannel https://github.com/dotnet/aspnetcore aspnetcore $RuntimeBranch EveryBuild
 AddBackwardsFlow $publicVMR $SdkChannel https://github.com/dotnet/efcore efcore $RuntimeBranch EveryBuild
-AddBackwardsFlow $publicVMR $SdkChannel https://github.com/dotnet/emsdk emsdk $RuntimeBranch EveryBuild
 AddBackwardsFlow $publicVMR $SdkChannel https://github.com/dotnet/windowsdesktop windowsdesktop $RuntimeBranch EveryBuild
 AddBackwardsFlow $publicVMR $SdkChannel https://github.com/dotnet/winforms winforms $RuntimeBranch EveryBuild
 AddBackwardsFlow $publicVMR $SdkChannel https://github.com/dotnet/wpf wpf $RuntimeBranch EveryBuild

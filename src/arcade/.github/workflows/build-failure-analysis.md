@@ -640,6 +640,7 @@ steps:
       path: /tmp/binlogs
 
   - name: Export agent context
+    id: agent-context
     shell: bash
     env:
       GH_AW_BINLOG_FOUND_VALUE: ${{ needs.fetch-binlog.outputs.binlog-found }}
@@ -677,7 +678,7 @@ steps:
         echo "GH_AW_BINLOG_LIST<<GH_AW_EOF"
         printf '%s' "$LIST"
         echo "GH_AW_EOF"
-      } >> "$GITHUB_ENV"
+      } >> "$GITHUB_OUTPUT"
 
 tools:
   github:

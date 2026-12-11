@@ -293,11 +293,13 @@
       <MicrosoftNETBuildExtensions>$(RepoRoot)artifacts\bin\$(Configuration)\Sdks\Microsoft.NET.Build.Extensions</MicrosoftNETBuildExtensions>
     </PropertyGroup>
 
-    <TarGzFileCreateFromDirectory
+    <TarDirectory
         Condition=" '$([MSBuild]::IsOSPlatform(`Windows`))' == 'false' "
         SourceDirectory="$(TestHostDotNetRoot)"
-        DestinationArchive="$(HelixStage0Targz)"
-        OverwriteDestination="true" />
+        DestinationFile="$(HelixStage0Targz)"
+        Overwrite="true"
+        Compression="GZip"
+        Format="Gnu" />
 
     <ItemGroup>
       <HelixCorrelationPayload Include="$(HelixPayloadOnHost)">
