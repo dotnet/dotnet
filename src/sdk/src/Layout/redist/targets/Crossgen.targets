@@ -176,37 +176,29 @@
     <Error Text="Potentially missed crossgen for Razor, RazorToolTargets is empty" Condition= "@(RazorToolTargets) == ''" />
     <Error Text="Potentially missed crossgen for other SDK files, RemainingTargets is empty" Condition= "@(RemainingTargets) == ''" />
 
-    <Crossgen
-        Assemblies="@(RoslynTargets)"
-        TargetArchitecture="$(TargetArchitecture)"
-        TargetOS="$(_CrossgenTargetOS)"
-        CrossgenPath="$(CrossgenPath)"
-        CreateSymbols="$(CreateCrossgenSymbols)"
-        PlatformAssemblyPaths="@(RoslynFolders);$(SharedFrameworkNameVersionPath)" />
+    <!-- Compile everything in one queue so that no group waits for the slowest assembly of the previous one, and so
+         that identical copies of an assembly in different groups are compiled only once. Each group keeps its
+         reference folders. -->
+    <PropertyGroup>
+      <_RoslynCrossgenReferencePaths>@(RoslynFolders);$(SharedFrameworkNameVersionPath)</_RoslynCrossgenReferencePaths>
+      <_FSharpCrossgenReferencePaths>@(FSharpFolders);$(SharedFrameworkNameVersionPath)</_FSharpCrossgenReferencePaths>
+      <_RemainingCrossgenReferencePaths>@(RemainingFolders);$(SharedFrameworkNameVersionPath)</_RemainingCrossgenReferencePaths>
+      <_RazorToolCrossgenReferencePaths>@(RazorToolFolders);@(RoslynFolders);$(SharedFrameworkNameVersionPath)</_RazorToolCrossgenReferencePaths>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_CrossgenAssembly Include="@(RoslynTargets)" PlatformAssemblyPaths="$(_RoslynCrossgenReferencePaths)" />
+      <_CrossgenAssembly Include="@(FSharpTargets)" PlatformAssemblyPaths="$(_FSharpCrossgenReferencePaths)" />
+      <_CrossgenAssembly Include="@(RemainingTargets)" PlatformAssemblyPaths="$(_RemainingCrossgenReferencePaths)" />
+      <_CrossgenAssembly Include="@(RazorToolTargets)" PlatformAssemblyPaths="$(_RazorToolCrossgenReferencePaths)" />
+    </ItemGroup>
 
     <Crossgen
-        Assemblies="@(FSharpTargets)"
+        Assemblies="@(_CrossgenAssembly)"
         TargetArchitecture="$(TargetArchitecture)"
         TargetOS="$(_CrossgenTargetOS)"
         CrossgenPath="$(CrossgenPath)"
-        CreateSymbols="$(CreateCrossgenSymbols)"
-        PlatformAssemblyPaths="@(FSharpFolders);$(SharedFrameworkNameVersionPath)" />
-
-    <Crossgen
-        Assemblies="@(RemainingTargets)"
-        TargetArchitecture="$(TargetArchitecture)"
-        TargetOS="$(_CrossgenTargetOS)"
-        CrossgenPath="$(CrossgenPath)"
-        CreateSymbols="$(CreateCrossgenSymbols)"
-        PlatformAssemblyPaths="@(RemainingFolders);$(SharedFrameworkNameVersionPath)" />
-
-    <Crossgen
-        Assemblies="@(RazorToolTargets)"
-        TargetArchitecture="$(TargetArchitecture)"
-        TargetOS="$(_CrossgenTargetOS)"
-        CrossgenPath="$(CrossgenPath)"
-        CreateSymbols="$(CreateCrossgenSymbols)"
-        PlatformAssemblyPaths="@(RazorToolFolders);@(RoslynFolders);$(SharedFrameworkNameVersionPath)" />
+        CreateSymbols="$(CreateCrossgenSymbols)" />
 
     <ItemGroup>
       <PdbsToMove Include="$(InstallerOutputDirectory)**/*.pdb" />
