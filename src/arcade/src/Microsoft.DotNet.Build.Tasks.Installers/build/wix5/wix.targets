@@ -311,7 +311,26 @@
       OutputFile="%(DirectoryToHarvest.WixSourceFile)"
       FileElementToStabilize="@(HeatOutputFileElementToStabilize)" />
 
+    <!--
+      WiX compresses each cabinet on a single thread. Spread the harvested files across several cabinets so that
+      they are compressed in parallel. The task authors the Media elements, so product.common.wxi omits its
+      MediaTemplate when HarvestedMedia is defined. Only supported with a single DirectoryToHarvest because the
+      Media elements must be authored once.
+    -->
+    <PropertyGroup>
+      <_DirectoryToHarvestCount>@(DirectoryToHarvest->Count())</_DirectoryToHarvestCount>
+    </PropertyGroup>
+
+    <AssignFilesToCabinets
+      Condition="'$(WixAssignFilesToCabinets)' != 'false' and '$(_DirectoryToHarvestCount)' == '1'"
+      WixSourceFile="%(DirectoryToHarvest.WixSourceFile)"
+      PreprocessorVariable="%(DirectoryToHarvest.SubstituteVar)"
+      SourceDirectory="%(DirectoryToHarvest.Identity)">
+      <Output TaskParameter="CabinetCount" PropertyName="_HarvestedCabinetCount" />
+    </AssignFilesToCabinets>
+
     <ItemGroup>
+      <CandleVariables Include="HarvestedMedia" Value="true" Condition="'$(_HarvestedCabinetCount)' != '' and '$(_HarvestedCabinetCount)' != '0'" />
       <WixSrcFile Include="@(DirectoryToHarvest->'%(WixSourceFile)')" />
     </ItemGroup>
   </Target>
