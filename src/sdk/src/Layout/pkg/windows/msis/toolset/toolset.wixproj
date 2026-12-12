@@ -25,6 +25,23 @@
     <PackageReference Include="Microsoft.DotNet.Build.Tasks.Installers" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <!-- Number of Media elements in product.wxs. -->
+    <InstallFilesCabinetCount>8</InstallFilesCabinetCount>
+  </PropertyGroup>
+
+  <UsingTask TaskName="AssignFilesToCabinets" AssemblyFile="$(ArtifactsBinDir)sdk-tasks\$(Configuration)\sdk-tasks.dll" TaskFactory="TaskHostFactory" Runtime="NET" />
+
+  <!-- WiX compresses each cabinet on a single thread, and the default media template puts the ~500 MB SDK layout
+       into a few large cabinets. Spread the harvested files across several cabinets so that they are compressed in
+       parallel, keeping identical files in the same cabinet because WiX stores them only once per cabinet. -->
+  <Target Name="AssignInstallFilesToCabinets" AfterTargets="HarvestDirectory">
+    <AssignFilesToCabinets WixSourceFile="$(IntermediateOutputPath)_InstallFiles_dir.wxs"
+                           PreprocessorVariable="DotnetSrc"
+                           SourceDirectory="$(SdkLayoutDirectoryToHarvest)"
+                           CabinetCount="$(InstallFilesCabinetCount)" />
+  </Target>
+
   <Target Name="SetInstallerInfo" BeforeTargets="CoreCompile">
     <PropertyGroup>
       <!-- Templates support rebuilding the same project for multiple MSIs so we expect some properties to be passed to this project when building. -->

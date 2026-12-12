@@ -10,7 +10,16 @@
 
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
 
-    <MediaTemplate CompressionLevel="high" EmbedCab="yes" />
+    <!-- The harvested files are spread across these cabinets so that WiX compresses them in parallel; see the
+         AssignInstallFilesToCabinets target in toolset.wixproj. Keep the count in sync with InstallFilesCabinetCount. -->
+    <Media Id="1" Cabinet="cab1.cab" CompressionLevel="high" EmbedCab="yes" />
+    <Media Id="2" Cabinet="cab2.cab" CompressionLevel="high" EmbedCab="yes" />
+    <Media Id="3" Cabinet="cab3.cab" CompressionLevel="high" EmbedCab="yes" />
+    <Media Id="4" Cabinet="cab4.cab" CompressionLevel="high" EmbedCab="yes" />
+    <Media Id="5" Cabinet="cab5.cab" CompressionLevel="high" EmbedCab="yes" />
+    <Media Id="6" Cabinet="cab6.cab" CompressionLevel="high" EmbedCab="yes" />
+    <Media Id="7" Cabinet="cab7.cab" CompressionLevel="high" EmbedCab="yes" />
+    <Media Id="8" Cabinet="cab8.cab" CompressionLevel="high" EmbedCab="yes" />
 
     <Feature Id="MainFeature" Title="Main Feature" Level="1">
       <ComponentGroupRef Id="InstallFiles" />
