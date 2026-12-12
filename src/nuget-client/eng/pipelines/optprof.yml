@@ -10,6 +10,7 @@ resources:
       branches:
         include:
         - dev
+        - release/7.11.x
         - release-6.14.x
         - release-6.12.x
         - release-5.11.x
