@@ -55,8 +55,8 @@ public class AssignFilesToCabinets : Task, IMultiThreadableTask
     public int MaximumCabinetCount { get; set; } = 8;
 
     /// <summary>
-    /// The minimum amount of unique (uncompressed) content per cabinet, in megabytes. Small installers use fewer
-    /// cabinets because each additional cabinet slightly reduces the compression ratio.
+    /// The minimum average amount of unique (uncompressed) content per cabinet, in megabytes. Small installers use
+    /// fewer cabinets because each additional cabinet slightly reduces the compression ratio.
     /// </summary>
     public int MinimumCabinetSizeInMB { get; set; } = 8;
 
@@ -137,8 +137,9 @@ public class AssignFilesToCabinets : Task, IMultiThreadableTask
 
         long uniqueSize = groups.Values.Sum(g => g.Size);
         long minimumCabinetSize = Math.Max(1, (long)MinimumCabinetSizeInMB * 1024 * 1024);
-        // Every cabinet must get at least one file; RunLightLinker treats WiX's empty-cabinet warning as an error.
-        CabinetCount = (int)Math.Clamp((uniqueSize + minimumCabinetSize - 1) / minimumCabinetSize, 1, Math.Min(MaximumCabinetCount, groups.Count));
+        // Round down so that the cabinets get at least the minimum size on average. Every cabinet must get at least
+        // one file; RunLightLinker treats WiX's empty-cabinet warning as an error.
+        CabinetCount = (int)Math.Clamp(uniqueSize / minimumCabinetSize, 1, Math.Min(MaximumCabinetCount, groups.Count));
 
         long[] cabinetSizes = new long[CabinetCount];
         foreach (ComponentGroup group in groups.Values

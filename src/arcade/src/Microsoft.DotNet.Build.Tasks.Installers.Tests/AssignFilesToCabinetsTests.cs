@@ -76,17 +76,13 @@ public class AssignFilesToCabinetsTests : IDisposable
     [Fact]
     public void SmallInstallerUsesOneCabinet()
     {
-        CreateFile("1.dll", length: 100, seed: 1);
-        CreateFile("2.dll", length: 100, seed: 2);
+        // 1.07 MiB of unique content doesn't fill two cabinets of at least 1 MiB.
+        CreateFile("1.dll", length: 600 * 1024, seed: 1);
+        CreateFile("2.dll", length: 500 * 1024, seed: 2);
         string wxs = CreateWxs("1.dll", "2.dll");
 
-        AssignFilesToCabinets task = new()
-        {
-            BuildEngine = new MockBuildEngine(),
-            WixSourceFile = wxs,
-            PreprocessorVariable = "Src",
-            SourceDirectory = Path.Combine(_tempDir, "payload"),
-        };
+        AssignFilesToCabinets task = CreateTask(wxs, maximumCabinetCount: 8);
+        task.MinimumCabinetSizeInMB = 1;
 
         task.Execute().Should().BeTrue();
         task.CabinetCount.Should().Be(1);
