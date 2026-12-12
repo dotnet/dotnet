@@ -6,8 +6,13 @@
 
 #nullable disable
 
+using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
+using ThreadingTask = System.Threading.Tasks.Task;
 
 namespace Microsoft.NET.Build.Tasks
 {
@@ -16,8 +21,23 @@ namespace Microsoft.NET.Build.Tasks
         public ITaskItem CrossgenTool { get; set; }
         public ITaskItem Crossgen2Tool { get; set; }
 
-        [Required]
+        /// <summary>
+        /// The entry to compile. Either this or <see cref="CompilationEntries"/> must be specified.
+        /// </summary>
         public ITaskItem CompilationEntry { get; set; }
+
+        /// <summary>
+        /// Entries to compile with concurrently running compiler processes. When specified,
+        /// <see cref="CompilationEntry"/> is ignored.
+        /// </summary>
+        public ITaskItem[] CompilationEntries { get; set; }
+
+        /// <summary>
+        /// The maximum number of compiler processes to run concurrently for <see cref="CompilationEntries"/>.
+        /// Zero or a negative value means the number of processors. The build engine can grant fewer cores.
+        /// </summary>
+        public int MaxParallelism { get; set; }
+
         [Required]
         public ITaskItem[] ImplementationAssemblyReferences { get; set; }
         public ITaskItem[] ReadyToRunCompositeBuildReferences { get; set; }
@@ -33,12 +53,22 @@ namespace Microsoft.NET.Build.Tasks
         [Output]
         public bool WarningsDetected { get; set; }
 
+        /// <summary>
+        /// The entries of <see cref="CompilationEntries"/> whose compiler process exited with a non-zero exit code.
+        /// </summary>
+        [Output]
+        public ITaskItem[] FailedCompilationEntries { get; set; }
+
+        private readonly List<RunReadyToRunCompiler> _runningCompilers = new();
+        private volatile bool _canceled;
+
         private bool _emitSymbols;
         private string _inputAssembly;
         private string _outputR2RImage;
         private string _outputPDBImage;
         private string _createPDBCommand;
         private bool _createCompositeImage;
+        private int _crossgen2Parallelism;
         private bool _partialCompile;
         private string _r2rHeaderSymbolName;
 
@@ -80,6 +110,304 @@ namespace Microsoft.NET.Build.Tasks
         public RunReadyToRunCompiler()
         {
             LogStandardErrorAsError = true;
+        }
+
+        public override bool Execute()
+        {
+            if (CompilationEntries != null)
+            {
+                return ExecuteCompilationEntries();
+            }
+
+            // Returning false without logging an error makes MSBuild report that the task failed.
+            return CompilationEntry != null && base.Execute();
+        }
+
+        public override void Cancel()
+        {
+            lock (_runningCompilers)
+            {
+                _canceled = true;
+                foreach (RunReadyToRunCompiler compiler in _runningCompilers)
+                {
+                    compiler.Cancel();
+                }
+            }
+
+            base.Cancel();
+        }
+
+        private bool ExecuteCompilationEntries()
+        {
+            WarningsDetected = false;
+            FailedCompilationEntries = Array.Empty<ITaskItem>();
+
+            if (CompilationEntries.Length == 0)
+            {
+                return true;
+            }
+
+            int parallelism = Math.Min(MaxParallelism > 0 ? MaxParallelism : Environment.ProcessorCount, CompilationEntries.Length);
+
+            // Ask the engine for cores so that concurrent compilations don't oversubscribe the machine
+            // while other projects build. The first request never blocks and grants at least one core.
+            IBuildEngine9 coreProvider = parallelism > 1 ? BuildEngine as IBuildEngine9 : null;
+            int acquiredCores = 0;
+            if (coreProvider != null)
+            {
+                try
+                {
+                    acquiredCores = coreProvider.RequestCores(parallelism);
+                    parallelism = Math.Max(1, Math.Min(parallelism, acquiredCores));
+                }
+                catch (Exception e) when (e is NotImplementedException || e is NotSupportedException)
+                {
+                    // Out-of-proc task hosts may not support resource management.
+                    coreProvider = null;
+                }
+            }
+
+            try
+            {
+                return RunCompilers(parallelism);
+            }
+            finally
+            {
+                if (acquiredCores > 0)
+                {
+                    coreProvider.ReleaseCores(acquiredCores);
+                }
+            }
+        }
+
+        private bool RunCompilers(int parallelism)
+        {
+            var pendingEntries = new ConcurrentQueue<ITaskItem>(CompilationEntries);
+            var failedEntries = new List<ITaskItem>();
+            var engineSnapshot = new BufferingBuildEngine(BuildEngine);
+            bool success = true;
+            ExceptionDispatchInfo firstException = null;
+
+            using (var completedCompilations = new BlockingCollection<CompilationResult>())
+            {
+                var workers = new ThreadingTask[parallelism];
+                for (int i = 0; i < workers.Length; i++)
+                {
+                    workers[i] = ThreadingTask.Factory.StartNew(
+                        () => CompileEntries(pendingEntries, parallelism, engineSnapshot, completedCompilations),
+                        CancellationToken.None,
+                        TaskCreationOptions.LongRunning,
+                        TaskScheduler.Default);
+                }
+
+                ThreadingTask.Factory.ContinueWhenAll(workers, _ => completedCompilations.CompleteAdding(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+
+                // Forward the buffered events of each compilation from this thread, as the build engine
+                // isn't guaranteed to support logging from other threads.
+                foreach (CompilationResult result in completedCompilations.GetConsumingEnumerable())
+                {
+                    bool warningsPromotedToErrors = result.Events.Replay(BuildEngine);
+
+                    if (result.Exception != null)
+                    {
+                        firstException ??= result.Exception;
+                        continue;
+                    }
+
+                    // Like a serial compilation, treat warnings promoted to errors (e.g. by -warnAsError) as a failure.
+                    success &= result.Succeeded && !warningsPromotedToErrors;
+                    WarningsDetected |= result.Compiler.WarningsDetected;
+                    if (result.Compiler.ExitCode != 0 || warningsPromotedToErrors)
+                    {
+                        failedEntries.Add(result.Compiler.CompilationEntry);
+                    }
+                }
+            }
+
+            firstException?.Throw();
+
+            FailedCompilationEntries = failedEntries.ToArray();
+            return success && !_canceled;
+        }
+
+        private void CompileEntries(ConcurrentQueue<ITaskItem> pendingEntries, int parallelism, IBuildEngine engineSnapshot, BlockingCollection<CompilationResult> completedCompilations)
+        {
+            while (!_canceled && pendingEntries.TryDequeue(out ITaskItem entry))
+            {
+                var events = new BufferingBuildEngine(engineSnapshot);
+                RunReadyToRunCompiler compiler = CreateCompiler(entry, events);
+                compiler._crossgen2Parallelism = GetCrossgen2Parallelism(Math.Min(parallelism, pendingEntries.Count + 1));
+                var result = new CompilationResult(compiler, events);
+
+                lock (_runningCompilers)
+                {
+                    if (_canceled)
+                    {
+                        return;
+                    }
+
+                    _runningCompilers.Add(compiler);
+                }
+
+                try
+                {
+                    result.Succeeded = compiler.Execute();
+                }
+                catch (Exception e)
+                {
+                    result.Exception = ExceptionDispatchInfo.Capture(e);
+                }
+                finally
+                {
+                    lock (_runningCompilers)
+                    {
+                        _runningCompilers.Remove(compiler);
+                    }
+
+                    completedCompilations.Add(result);
+                }
+            }
+        }
+
+        // Split crossgen2's default thread count across the compilations that run concurrently so that they don't
+        // oversubscribe the machine. Returns 0 (use crossgen2's default) if the user specified a parallelism.
+        private int GetCrossgen2Parallelism(int concurrentCompilations)
+        {
+            if (concurrentCompilations <= 1 ||
+                (Crossgen2ExtraCommandLineArgs?.IndexOf("--parallelism", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0 ||
+                (Crossgen2CompositeExtraCommandLineArgs?.IndexOf("--parallelism", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0)
+            {
+                return 0;
+            }
+
+            // Mirrors crossgen2's default parallelism.
+            int defaultParallelism = Math.Min(Environment.Is64BitProcess ? 24 : 4, Environment.ProcessorCount);
+            return Math.Max(1, defaultParallelism / concurrentCompilations);
+        }
+
+        private RunReadyToRunCompiler CreateCompiler(ITaskItem entry, IBuildEngine buildEngine) => new()
+        {
+            BuildEngine = buildEngine,
+            HostObject = HostObject,
+            CompilationEntry = entry,
+            CrossgenTool = CrossgenTool,
+            Crossgen2Tool = Crossgen2Tool,
+            ImplementationAssemblyReferences = ImplementationAssemblyReferences,
+            ReadyToRunCompositeBuildReferences = ReadyToRunCompositeBuildReferences,
+            ReadyToRunCompositeBuildInput = ReadyToRunCompositeBuildInput,
+            ReadyToRunCompositeUnrootedBuildInput = ReadyToRunCompositeUnrootedBuildInput,
+            ShowCompilerWarnings = ShowCompilerWarnings,
+            UseCrossgen2 = UseCrossgen2,
+            Crossgen2ExtraCommandLineArgs = Crossgen2ExtraCommandLineArgs,
+            Crossgen2CompositeExtraCommandLineArgs = Crossgen2CompositeExtraCommandLineArgs,
+            Crossgen2PgoFiles = Crossgen2PgoFiles,
+            Crossgen2ContainerFormat = Crossgen2ContainerFormat,
+            EchoOff = EchoOff,
+            EnvironmentVariables = EnvironmentVariables,
+            LogStandardErrorAsError = LogStandardErrorAsError,
+            StandardErrorImportance = StandardErrorImportance,
+            StandardOutputImportance = StandardOutputImportance,
+            Timeout = Timeout,
+            ToolPath = ToolPath,
+        };
+
+        private sealed class CompilationResult
+        {
+            public CompilationResult(RunReadyToRunCompiler compiler, BufferingBuildEngine events)
+            {
+                Compiler = compiler;
+                Events = events;
+            }
+
+            public RunReadyToRunCompiler Compiler { get; }
+            public BufferingBuildEngine Events { get; }
+            public bool Succeeded { get; set; }
+            public ExceptionDispatchInfo Exception { get; set; }
+        }
+
+        /// <summary>
+        /// Records the events logged by a compilation so they can be forwarded to the build engine later.
+        /// </summary>
+        private sealed class BufferingBuildEngine : IBuildEngine
+        {
+            private readonly List<BuildEventArgs> _events = new();
+
+            public BufferingBuildEngine(IBuildEngine buildEngine)
+            {
+                ContinueOnError = buildEngine.ContinueOnError;
+                LineNumberOfTaskNode = buildEngine.LineNumberOfTaskNode;
+                ColumnNumberOfTaskNode = buildEngine.ColumnNumberOfTaskNode;
+                ProjectFileOfTaskNode = buildEngine.ProjectFileOfTaskNode;
+            }
+
+            public bool ContinueOnError { get; }
+            public int LineNumberOfTaskNode { get; }
+            public int ColumnNumberOfTaskNode { get; }
+            public string ProjectFileOfTaskNode { get; }
+
+            public bool BuildProjectFile(string projectFileName, string[] targetNames, System.Collections.IDictionary globalProperties, System.Collections.IDictionary targetOutputs)
+                => throw new NotSupportedException();
+
+            public void LogCustomEvent(CustomBuildEventArgs e) => Add(e);
+            public void LogErrorEvent(BuildErrorEventArgs e) => Add(e);
+            public void LogMessageEvent(BuildMessageEventArgs e) => Add(e);
+            public void LogWarningEvent(BuildWarningEventArgs e) => Add(e);
+
+            /// <summary>
+            /// Forwards the recorded events and returns whether any warnings were logged as errors.
+            /// </summary>
+            public bool Replay(IBuildEngine buildEngine)
+            {
+                bool warningsPromotedToErrors = false;
+                lock (_events)
+                {
+                    foreach (BuildEventArgs e in _events)
+                    {
+                        switch (e)
+                        {
+                            case BuildErrorEventArgs error:
+                                buildEngine.LogErrorEvent(error);
+                                break;
+                            // Compilations log through this buffer, which isn't an IBuildEngine8, so apply the
+                            // WarningsAsErrors handling of TaskLoggingHelper.LogWarning here.
+                            case BuildWarningEventArgs warning when buildEngine is IBuildEngine8 engine8 && engine8.ShouldTreatWarningAsError(warning.Code):
+                                buildEngine.LogErrorEvent(new BuildErrorEventArgs(
+                                    warning.Subcategory,
+                                    warning.Code,
+                                    warning.File,
+                                    warning.LineNumber,
+                                    warning.ColumnNumber,
+                                    warning.EndLineNumber,
+                                    warning.EndColumnNumber,
+                                    warning.Message,
+                                    warning.HelpKeyword,
+                                    warning.SenderName,
+                                    warning.Timestamp));
+                                warningsPromotedToErrors = true;
+                                break;
+                            case BuildWarningEventArgs warning:
+                                buildEngine.LogWarningEvent(warning);
+                                break;
+                            case BuildMessageEventArgs message:
+                                buildEngine.LogMessageEvent(message);
+                                break;
+                            case CustomBuildEventArgs custom:
+                                buildEngine.LogCustomEvent(custom);
+                                break;
+                        }
+                    }
+                }
+
+                return warningsPromotedToErrors;
+            }
+
+            private void Add(BuildEventArgs e)
+            {
+                lock (_events)
+                {
+                    _events.Add(e);
+                }
+            }
         }
 
         protected override bool ValidateParameters()
@@ -356,6 +684,11 @@ namespace Microsoft.NET.Build.Tasks
             if (!string.IsNullOrEmpty(Crossgen2ContainerFormat))
             {
                 result.AppendLine($"--obj-format:{Crossgen2ContainerFormat}");
+            }
+
+            if (_crossgen2Parallelism > 0)
+            {
+                result.AppendLine($"--parallelism:{_crossgen2Parallelism}");
             }
 
             if (!string.IsNullOrEmpty(Crossgen2ExtraCommandLineArgs))

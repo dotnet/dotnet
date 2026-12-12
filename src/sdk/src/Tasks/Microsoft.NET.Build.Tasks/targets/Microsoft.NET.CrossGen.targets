@@ -525,11 +525,17 @@ Copyright (c) .NET Foundation. All rights reserved.
        entry. Targets that change which files the compiler emits should update this metadata after
        _PrepareForReadyToRunCompilation. -->
   <UsingTask Condition="'$(Crossgen2TasksOverriden)' != 'true'" TaskName="RunReadyToRunCompiler" AssemblyFile="$(CrossGenTasksPath)" />
-  <Target Name="_CreateR2RImages"
-          Inputs="$(MSBuildAllProjects);@(CrossgenTool);@(Crossgen2Tool);@(_ReadyToRunCompilerInputs);@(_ReadyToRunCompileList);@(_ReadyToRunCompositeBuildInput);@(_ReadyToRunPgoFiles);$(_ReadyToRunCompilerArgumentsCacheFile)"
-          Outputs="%(_ReadyToRunCompileList.OutputR2RImage);%(_ReadyToRunCompileList.OutputPDBImage);%(_ReadyToRunCompileList.AdditionalOutputs)">
+  <Target Name="_CreateR2RImages">
+    <!-- CallTarget instead of DependsOnTargets: targets that hook BeforeTargets="_CreateR2RImages" can add compiler
+         inputs, and DependsOnTargets would run the up-to-date check before those hooks. -->
+    <CallTarget Targets="_ComputeOutOfDateReadyToRunCompileList">
+      <Output TaskParameter="TargetOutputs" ItemName="_ReadyToRunCompileListToCompile" />
+    </CallTarget>
 
-    <RunReadyToRunCompiler CrossgenTool="@(CrossgenTool)"
+    <!-- Compile the out-of-date entries with concurrent compiler processes. Set PublishReadyToRunMaxParallelism to 1 to
+         compile one entry at a time. -->
+    <RunReadyToRunCompiler Condition="'@(_ReadyToRunCompileListToCompile)' != ''"
+                           CrossgenTool="@(CrossgenTool)"
                            Crossgen2Tool="@(Crossgen2Tool)"
                            UseCrossgen2="$(PublishReadyToRunUseCrossgen2)"
                            Crossgen2PgoFiles="@(_ReadyToRunPgoFiles)"
@@ -538,12 +544,13 @@ Copyright (c) .NET Foundation. All rights reserved.
                            Crossgen2CompositeExtraCommandLineArgs="$(PublishReadyToRunCrossgen2CompositeExtraArgs)"
                            ImplementationAssemblyReferences="@(_ReadyToRunAssembliesToReference)"
                            ShowCompilerWarnings="$(PublishReadyToRunShowWarnings)"
-                           CompilationEntry="@(_ReadyToRunCompileList)"
+                           CompilationEntries="@(_ReadyToRunCompileListToCompile)"
+                           MaxParallelism="$(PublishReadyToRunMaxParallelism)"
                            ContinueOnError="ErrorAndContinue"
                            ReadyToRunCompositeBuildReferences="@(_ReadyToRunCompositeBuildReferences)"
                            ReadyToRunCompositeBuildInput="@(_ReadyToRunCompositeBuildInput)"
                            ReadyToRunCompositeUnrootedBuildInput="@(_ReadyToRunCompositeUnrootedBuildInput)">
-      <Output TaskParameter="ExitCode" PropertyName="_ReadyToRunCompilerExitCode" />
+      <Output TaskParameter="FailedCompilationEntries" ItemName="_ReadyToRunCompilationFailures" />
       <Output TaskParameter="WarningsDetected" PropertyName="_ReadyToRunWarningsDetected" />
     </RunReadyToRunCompiler>
 
@@ -551,11 +558,18 @@ Copyright (c) .NET Foundation. All rights reserved.
       <!-- Use distinct property here as any of the invocations can set it -->
       <_ReadyToRunCompilerHasWarnings Condition="'$(_ReadyToRunWarningsDetected)' == 'true'">true</_ReadyToRunCompilerHasWarnings>
     </PropertyGroup>
+  </Target>
 
-    <ItemGroup>
-      <_ReadyToRunCompilationFailures Condition="'$(_ReadyToRunCompilerExitCode)' != '' And $(_ReadyToRunCompilerExitCode) != 0"
-                                      Include="@(_ReadyToRunCompileList)" />
-    </ItemGroup>
+  <!-- Returns the _ReadyToRunCompileList entries whose outputs are out of date. Batching checks each entry separately.
+       A task output collects the entries because MSBuild doesn't infer the RemoveDuplicates Filtered output for
+       up-to-date entries, whereas an ItemGroup would also run for them. -->
+  <Target Name="_ComputeOutOfDateReadyToRunCompileList"
+          Inputs="$(MSBuildAllProjects);@(CrossgenTool);@(Crossgen2Tool);@(_ReadyToRunCompilerInputs);@(_ReadyToRunCompileList);@(_ReadyToRunCompositeBuildInput);@(_ReadyToRunPgoFiles);$(_ReadyToRunCompilerArgumentsCacheFile)"
+          Outputs="%(_ReadyToRunCompileList.OutputR2RImage);%(_ReadyToRunCompileList.OutputPDBImage);%(_ReadyToRunCompileList.AdditionalOutputs)"
+          Returns="@(_ReadyToRunOutOfDateCompileEntry)">
+    <RemoveDuplicates Inputs="@(_ReadyToRunCompileList)">
+      <Output TaskParameter="Filtered" ItemName="_ReadyToRunOutOfDateCompileEntry" />
+    </RemoveDuplicates>
   </Target>
 
   <!--
