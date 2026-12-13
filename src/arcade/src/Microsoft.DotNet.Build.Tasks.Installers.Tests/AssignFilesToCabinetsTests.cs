@@ -89,6 +89,25 @@ public class AssignFilesToCabinetsTests : IDisposable
         GetDiskIds(wxs).Values.Should().OnlyContain(id => id == "1");
     }
 
+    [Fact]
+    public void AddsCabinetsToStayWithinTheMaximumSize()
+    {
+        // 1.9 MiB fits into two cabinets of at most 1 MiB on average, but no two of the 600 KiB files fit into one.
+        CreateFile("1.dll", length: 600 * 1024, seed: 1);
+        CreateFile("2.dll", length: 600 * 1024, seed: 2);
+        CreateFile("3.dll", length: 600 * 1024, seed: 3);
+        CreateFile("4.dll", length: 100 * 1024, seed: 4);
+        string wxs = CreateWxs("1.dll", "2.dll", "3.dll", "4.dll");
+
+        AssignFilesToCabinets task = CreateTask(wxs, maximumCabinetCount: 1);
+        task.MaximumCabinetSizeInMB = 1;
+
+        task.Execute().Should().BeTrue();
+        task.CabinetCount.Should().Be(3);
+        Dictionary<string, string> diskIds = GetDiskIds(wxs);
+        new[] { diskIds["1.dll"], diskIds["2.dll"], diskIds["3.dll"] }.Should().OnlyHaveUniqueItems();
+    }
+
     private void CreateFile(string relativePath, int length, int seed = 0)
     {
         string path = Path.Combine(_tempDir, "payload", relativePath);

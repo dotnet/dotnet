@@ -50,7 +50,7 @@ public class AssignFilesToCabinets : Task, IMultiThreadableTask
     public string SourceDirectory { get; set; }
 
     /// <summary>
-    /// The maximum number of cabinets.
+    /// The maximum number of cabinets, unless more are needed to stay within <see cref="MaximumCabinetSizeInMB"/>.
     /// </summary>
     public int MaximumCabinetCount { get; set; } = 8;
 
@@ -59,6 +59,12 @@ public class AssignFilesToCabinets : Task, IMultiThreadableTask
     /// fewer cabinets because each additional cabinet slightly reduces the compression ratio.
     /// </summary>
     public int MinimumCabinetSizeInMB { get; set; } = 8;
+
+    /// <summary>
+    /// The maximum amount of unique (uncompressed) content per cabinet, in megabytes. Cabinets are limited to 2 GB.
+    /// Only a single file (or set of identical files) that is larger than this gets a cabinet with more content.
+    /// </summary>
+    public int MaximumCabinetSizeInMB { get; set; } = 1024;
 
     /// <summary>
     /// The compression level of the cabinets.
@@ -137,28 +143,30 @@ public class AssignFilesToCabinets : Task, IMultiThreadableTask
 
         long uniqueSize = groups.Values.Sum(g => g.Size);
         long minimumCabinetSize = Math.Max(1, (long)MinimumCabinetSizeInMB * 1024 * 1024);
-        // Round down so that the cabinets get at least the minimum size on average. Every cabinet must get at least
-        // one file; RunLightLinker treats WiX's empty-cabinet warning as an error.
-        CabinetCount = (int)Math.Clamp(uniqueSize / minimumCabinetSize, 1, Math.Min(MaximumCabinetCount, groups.Count));
+        long maximumCabinetSize = Math.Max(1, (long)MaximumCabinetSizeInMB * 1024 * 1024);
+        // Round down so that the cabinets get at least the minimum size on average, but use more cabinets than
+        // MaximumCabinetCount if the content doesn't fit into them otherwise. Every cabinet must get at least one
+        // file; RunLightLinker treats WiX's empty-cabinet warning as an error.
+        int cabinetCount = (int)Math.Clamp(uniqueSize / minimumCabinetSize, 1, MaximumCabinetCount);
+        cabinetCount = (int)Math.Min(Math.Max(cabinetCount, (uniqueSize + maximumCabinetSize - 1) / maximumCabinetSize), groups.Count);
 
-        long[] cabinetSizes = new long[CabinetCount];
-        foreach (ComponentGroup group in groups.Values
+        ComponentGroup[] orderedGroups = groups.Values
             .OrderByDescending(g => g.Size)
-            .ThenBy(g => g.FirstFile, StringComparer.Ordinal))
+            .ThenBy(g => g.FirstFile, StringComparer.Ordinal)
+            .ToArray();
+        int[] assignment = AssignToCabinets(orderedGroups, cabinetCount, out long[] cabinetSizes);
+        // The largest-first assignment can exceed the maximum in a cabinet even when the average is below it.
+        while (cabinetSizes.Max() > maximumCabinetSize && cabinetCount < orderedGroups.Length)
         {
-            int cabinet = 0;
-            for (int i = 1; i < cabinetSizes.Length; i++)
-            {
-                if (cabinetSizes[i] < cabinetSizes[cabinet])
-                {
-                    cabinet = i;
-                }
-            }
+            assignment = AssignToCabinets(orderedGroups, ++cabinetCount, out cabinetSizes);
+        }
 
-            cabinetSizes[cabinet] += group.Size;
-            foreach (XElement component in group.Components)
+        CabinetCount = cabinetCount;
+        for (int i = 0; i < orderedGroups.Length; i++)
+        {
+            foreach (XElement component in orderedGroups[i].Components)
             {
-                component.SetAttributeValue("DiskId", (cabinet + 1).ToString(CultureInfo.InvariantCulture));
+                component.SetAttributeValue("DiskId", (assignment[i] + 1).ToString(CultureInfo.InvariantCulture));
             }
         }
 
@@ -196,6 +204,28 @@ public class AssignFilesToCabinets : Task, IMultiThreadableTask
         }
 
         return TaskEnvironment.GetAbsolutePath(Path.Combine(sourceDirectory, source));
+    }
+
+    private static int[] AssignToCabinets(ComponentGroup[] orderedGroups, int cabinetCount, out long[] cabinetSizes)
+    {
+        int[] assignment = new int[orderedGroups.Length];
+        cabinetSizes = new long[cabinetCount];
+        for (int group = 0; group < orderedGroups.Length; group++)
+        {
+            int cabinet = 0;
+            for (int i = 1; i < cabinetCount; i++)
+            {
+                if (cabinetSizes[i] < cabinetSizes[cabinet])
+                {
+                    cabinet = i;
+                }
+            }
+
+            cabinetSizes[cabinet] += orderedGroups[group].Size;
+            assignment[group] = cabinet;
+        }
+
+        return assignment;
     }
 
     private static string ComputeHash(AbsolutePath path)
