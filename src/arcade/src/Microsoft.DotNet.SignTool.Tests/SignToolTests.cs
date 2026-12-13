@@ -2514,9 +2514,9 @@ $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "Container
         // List of files to be considered for signing
         var itemsToSign = new List<ItemToSign>()
         {
-            new ItemToSign(GetResourcePath("MsiBootstrapper5.exe")),
-            new ItemToSign(GetResourcePath("MsiBootstrapper5.exe.wixpack.zip")),
-            new ItemToSign(GetResourcePath("MsiSetup5.msi.wixpack.zip"))
+            new ItemToSign(GetResourcePath("MsiBootstrapperModernWix.exe")),
+            new ItemToSign(GetResourcePath("MsiBootstrapperModernWix.exe.wixpack.zip")),
+            new ItemToSign(GetResourcePath("MsiSetupModernWix.msi.wixpack.zip"))
         };
 
         // Default signing information
@@ -2531,8 +2531,8 @@ $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "Container
         ValidateFileSignInfos(itemsToSign, strongNameSignInfo, fileSignInfo, s_fileExtensionSignInfo, new[]
         {
             "File 'MsiApplication.exe' TargetFramework='.NETFramework,Version=v4.7.2' Certificate='Microsoft400'",
-            "File 'MsiSetup5.msi' Certificate='Microsoft400'",
-            "File 'MsiBootstrapper5.exe' Certificate='Microsoft400'"
+            "File 'MsiSetupModernWix.msi' Certificate='Microsoft400'",
+            "File 'MsiBootstrapperModernWix.exe' Certificate='Microsoft400'"
         }/*,
         Reenable after https://github.com/dotnet/arcade/issues/10293,
         expectedWarnings: new[]
@@ -2545,13 +2545,13 @@ $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "Container
 $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "0", "ABCDEFG/MsiApplication.exe"))}"">
   <Authenticode>Microsoft400</Authenticode>
 </FilesToSign>",
-$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "0", "ABCDEFG/MsiSetup5.msi"))}"">
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "0", "ABCDEFG/MsiSetupModernWix.msi"))}"">
   <Authenticode>Microsoft400</Authenticode>
 </FilesToSign>",
- $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "engines", "0", "MsiBootstrapper5.exe-engine.exe"))}"">
+ $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "engines", "0", "MsiBootstrapperModernWix.exe-engine.exe"))}"">
   <Authenticode>Microsoft400</Authenticode>
 </FilesToSign>",
- $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "MsiBootstrapper5.exe"))}"">
+ $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "MsiBootstrapperModernWix.exe"))}"">
   <Authenticode>Microsoft400</Authenticode>
 </FilesToSign>"
         },
@@ -3645,8 +3645,8 @@ $@"
     {
         var task = new SignToolTask { BuildEngine = new FakeBuildEngine() };
 
-        const string expectedExe = "MsiBootstrapper5.exe";
-        const string wixPack = "MsiBootstrapper5.exe.wixpack.zip";
+        const string expectedExe = "MsiBootstrapperModernWix.exe";
+        const string wixPack = "MsiBootstrapperModernWix.exe.wixpack.zip";
         var wixToolsPath = GetWixToolPath();
         var wixpackPath = GetResourcePath(wixPack);
         var tempDir = Path.GetTempPath();
