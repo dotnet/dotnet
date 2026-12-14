@@ -7,6 +7,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Text;
 
@@ -22,8 +23,9 @@ namespace Microsoft.DotNet.Build.Tasks
     ///
     /// Assemblies whose compilations would be identical are compiled only once, and the result is copied to each
     /// of them. Two compilations are identical when the input files have the same name and content and every
-    /// assembly that crossgen2 can load for them (the input's assembly references, transitively, plus
-    /// System.Private.CoreLib, bound by assembly name like crossgen2 binds them) has the same content.
+    /// assembly that crossgen2 can load for them has the same content. Those are the input's assembly references, the
+    /// assemblies that strings in the input's metadata name (see GetAssemblyNameCandidates) and System.Private.CoreLib,
+    /// transitively through assembly references, bound by assembly name like crossgen2 binds them.
     /// </remarks>
     public sealed class Crossgen : Task, ICancelableTask
     {
@@ -218,6 +220,21 @@ namespace Microsoft.DotNet.Build.Tasks
             var pending = new Stack<string>(inputAssembly.References);
             pending.Push(SystemModuleName);
 
+            // A candidate can continue with the bytes that follow the name in its blob, so push every reference name that
+            // starts it, except the ones that a longer dotted name continues.
+            Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> lookup = referenceBindings.GetAlternateLookup<ReadOnlySpan<char>>();
+            foreach (string candidate in GetAssemblyNameCandidates(input.Assembly))
+            {
+                for (int length = 1; length <= candidate.Length; length++)
+                {
+                    if ((length == candidate.Length || candidate[length] != '.') &&
+                        lookup.TryGetValue(candidate.AsSpan(0, length), out string referenceName, out _))
+                    {
+                        pending.Push(referenceName);
+                    }
+                }
+            }
+
             while (pending.TryPop(out string name))
             {
                 // crossgen2 loads the input before the references, so the input's own name binds to the input. Names are
@@ -321,6 +338,121 @@ namespace Microsoft.DotNet.Build.Tasks
             _assemblies.Add(path, assembly);
             return assembly;
         }
+
+        // Returns strings in the input's metadata that can name an assembly that crossgen2 loads by name rather than through
+        // an assembly reference. crossgen2 reads them only for the assembly it compiles: the assembly names of
+        // TypeMapAssemblyTarget attributes, and the assembly part of the assembly-qualified type names in TypeMap,
+        // TypeMapAssociation and UnsafeAccessorType attributes and in marshalling descriptors (custom marshalers). The
+        // blobs aren't decoded, so the candidates are a superset.
+        private static HashSet<string> GetAssemblyNameCandidates(string inputPath)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (FileStream stream = File.OpenRead(inputPath))
+            using (var peReader = new PEReader(stream))
+            {
+                MetadataReader metadata = peReader.GetMetadataReader();
+                foreach (CustomAttributeHandle handle in metadata.GetAssemblyDefinition().GetCustomAttributes())
+                {
+                    CustomAttribute attribute = metadata.GetCustomAttribute(handle);
+                    switch (GetAttributeTypeName(metadata, attribute))
+                    {
+                        case "TypeMapAssemblyTargetAttribute`1":
+                            BlobReader value = metadata.GetBlobReader(attribute.Value);
+                            if (value.Length > 2 && value.ReadUInt16() == 1 && value.ReadSerializedString() is string target)
+                            {
+                                names.Add(target.Split(',')[0].Trim());
+                            }
+
+                            break;
+                        case "TypeMapAttribute`1":
+                        case "TypeMapAssociationAttribute`1":
+                            AddAssemblyQualifiedNameCandidates(metadata, attribute.Value, names);
+                            break;
+                    }
+                }
+
+                foreach (FieldDefinitionHandle handle in metadata.FieldDefinitions)
+                {
+                    AddAssemblyQualifiedNameCandidates(metadata, metadata.GetFieldDefinition(handle).GetMarshallingDescriptor(), names);
+                }
+
+                for (int row = 1; row <= metadata.GetTableRowCount(TableIndex.Param); row++)
+                {
+                    Parameter parameter = metadata.GetParameter(MetadataTokens.ParameterHandle(row));
+                    AddAssemblyQualifiedNameCandidates(metadata, parameter.GetMarshallingDescriptor(), names);
+                    foreach (CustomAttributeHandle handle in parameter.GetCustomAttributes())
+                    {
+                        CustomAttribute attribute = metadata.GetCustomAttribute(handle);
+                        if (GetAttributeTypeName(metadata, attribute) == "UnsafeAccessorTypeAttribute")
+                        {
+                            AddAssemblyQualifiedNameCandidates(metadata, attribute.Value, names);
+                        }
+                    }
+                }
+            }
+
+            return names;
+        }
+
+        // Returns the name of the attribute's type, or of its generic type definition.
+        private static string GetAttributeTypeName(MetadataReader metadata, CustomAttribute attribute)
+        {
+            EntityHandle type = attribute.Constructor.Kind switch
+            {
+                HandleKind.MemberReference => metadata.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent,
+                HandleKind.MethodDefinition => metadata.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).GetDeclaringType(),
+                _ => default,
+            };
+
+            if (type.Kind == HandleKind.TypeSpecification)
+            {
+                BlobReader signature = metadata.GetBlobReader(metadata.GetTypeSpecification((TypeSpecificationHandle)type).Signature);
+                if (signature.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance)
+                {
+                    return null;
+                }
+
+                signature.ReadSignatureTypeCode();
+                type = signature.ReadTypeHandle();
+            }
+
+            return type.Kind switch
+            {
+                HandleKind.TypeReference => metadata.GetString(metadata.GetTypeReference((TypeReferenceHandle)type).Name),
+                HandleKind.TypeDefinition => metadata.GetString(metadata.GetTypeDefinition((TypeDefinitionHandle)type).Name),
+                _ => null,
+            };
+        }
+
+        // An assembly-qualified type name names its assembly after the first comma: 'Namespace.Type, Assembly, Version=...'.
+        private static void AddAssemblyQualifiedNameCandidates(MetadataReader metadata, BlobHandle handle, HashSet<string> names)
+        {
+            if (handle.IsNil)
+            {
+                return;
+            }
+
+            ReadOnlySpan<byte> blob = metadata.GetBlobContent(handle).AsSpan();
+            int comma;
+            while ((comma = blob.IndexOf((byte)',')) >= 0)
+            {
+                blob = blob.Slice(comma + 1).TrimStart((byte)' ');
+                int length = 0;
+                while (length < blob.Length && IsAssemblyNameByte(blob[length]))
+                {
+                    length++;
+                }
+
+                if (length > 0)
+                {
+                    names.Add(Encoding.UTF8.GetString(blob.Slice(0, length)));
+                }
+            }
+        }
+
+        // Non-ASCII bytes are part of UTF-8 encoded names.
+        private static bool IsAssemblyNameByte(byte value) =>
+            value >= 0x80 || char.IsAsciiLetterOrDigit((char)value) || value is (byte)'.' or (byte)'_' or (byte)'-';
 
         private string GetFileHash(string path)
         {
