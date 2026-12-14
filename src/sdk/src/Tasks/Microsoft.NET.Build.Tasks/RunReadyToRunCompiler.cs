@@ -159,11 +159,15 @@ namespace Microsoft.NET.Build.Tasks
                 return RunCompilers(parallelism, crossgen2Parallelism: 0);
             }
 
-            // The concurrent compilations share a thread budget: crossgen2's default thread count, or one thread per
-            // compilation if that's more. Ask the engine for that many cores so that the compilations don't oversubscribe
-            // the machine while other projects build, and limit the compilations and their threads to the granted cores.
-            // The first request never blocks and grants at least one core.
-            int threadBudget = Math.Max(parallelism, DefaultCrossgen2Parallelism);
+            // The concurrent compilations share a thread budget: the thread count the user passed to crossgen2 for each
+            // compilation, or else crossgen2's default thread count (or one thread per compilation if that's more). Ask the
+            // engine for that many cores so that the compilations don't oversubscribe the machine while other projects build,
+            // and limit the compilations and their threads to the granted cores. The first request never blocks and grants
+            // at least one core.
+            int userParallelism = GetUserCrossgen2Parallelism();
+            int threadBudget = userParallelism > 0
+                ? parallelism * userParallelism
+                : Math.Max(parallelism, DefaultCrossgen2Parallelism);
             var coreProvider = BuildEngine as IBuildEngine9;
             int acquiredCores = 0;
             if (coreProvider != null)
@@ -172,7 +176,6 @@ namespace Microsoft.NET.Build.Tasks
                 {
                     acquiredCores = coreProvider.RequestCores(threadBudget);
                     threadBudget = Math.Max(1, acquiredCores);
-                    parallelism = Math.Min(parallelism, threadBudget);
                 }
                 catch (Exception e) when (e is NotImplementedException || e is NotSupportedException)
                 {
@@ -181,11 +184,21 @@ namespace Microsoft.NET.Build.Tasks
                 }
             }
 
-            // Split the budget evenly; a running compiler can't use threads that free up when other compilations finish.
-            int crossgen2Parallelism = HasExplicitCrossgen2Parallelism ? 0 : threadBudget / parallelism;
+            int crossgen2Parallelism = 0;
+            if (userParallelism > 0)
+            {
+                // Keep the user's thread count and run as many compilations as the budget allows, but at least one.
+                parallelism = Math.Max(1, Math.Min(parallelism, threadBudget / userParallelism));
+            }
+            else
+            {
+                // Split the budget evenly; a running compiler can't use threads that free up when other compilations finish.
+                parallelism = Math.Min(parallelism, threadBudget);
+                crossgen2Parallelism = threadBudget / parallelism;
+            }
 
             // Return the cores that the compilations won't use.
-            int unusedCores = crossgen2Parallelism > 0 ? acquiredCores - parallelism * crossgen2Parallelism : 0;
+            int unusedCores = acquiredCores - parallelism * (userParallelism > 0 ? userParallelism : crossgen2Parallelism);
             if (unusedCores > 0)
             {
                 coreProvider.ReleaseCores(unusedCores);
@@ -300,9 +313,42 @@ namespace Microsoft.NET.Build.Tasks
         // Mirrors crossgen2's default thread count.
         private static int DefaultCrossgen2Parallelism => Math.Min(Environment.Is64BitProcess ? 24 : 4, Environment.ProcessorCount);
 
-        private bool HasExplicitCrossgen2Parallelism =>
-            (Crossgen2ExtraCommandLineArgs?.IndexOf("--parallelism", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0 ||
-            (Crossgen2CompositeExtraCommandLineArgs?.IndexOf("--parallelism", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0;
+        // Returns the thread count that Crossgen2ExtraCommandLineArgs pass to crossgen2, or 0 if they don't set one. crossgen2 reads
+        // each argument from its own response file line and accepts '--parallelism:N', '--parallelism=N', or '--parallelism'
+        // followed by 'N'. Crossgen2CompositeExtraCommandLineArgs only apply to composite images, which compile one at a time.
+        private int GetUserCrossgen2Parallelism()
+        {
+            const string ParallelismOption = "--parallelism";
+            string[] args = Crossgen2ExtraCommandLineArgs?.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+            int parallelism = 0;
+            for (int i = 0; i < args.Length; i++)
+            {
+                string arg = args[i].Trim();
+                if (!arg.StartsWith(ParallelismOption, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string value;
+                if (arg.Length == ParallelismOption.Length)
+                {
+                    value = i + 1 < args.Length ? args[++i].Trim() : null;
+                }
+                else if (arg[ParallelismOption.Length] == ':' || arg[ParallelismOption.Length] == '=')
+                {
+                    value = arg.Substring(ParallelismOption.Length + 1);
+                }
+                else
+                {
+                    continue;
+                }
+
+                // Budget for crossgen2's default if the value isn't a thread count.
+                parallelism = int.TryParse(value, out int threads) && threads > 0 ? threads : DefaultCrossgen2Parallelism;
+            }
+
+            return parallelism;
+        }
 
         private static bool CreatesCompositeImage(ITaskItem entry)
             => string.Equals(entry.GetMetadata(MetadataKeys.CreateCompositeImage), "true", StringComparison.OrdinalIgnoreCase);
