@@ -7,10 +7,10 @@
       "commitSha": "7946ca21ea5d4c40977e6decdd8fdeb09c135963"
     },
     {
-      "barId": 343948,
+      "barId": 345348,
       "path": "aspnetcore",
       "remoteUri": "https://github.com/dotnet/aspnetcore",
-      "commitSha": "917f53ed62a934ab6e72fc269131dd5659ff9708"
+      "commitSha": "34d419488f47291719bd7528d3e340adf5eca199"
     },
     {
       "barId": 344002,
@@ -37,10 +37,10 @@
       "commitSha": "12f34151e3aca5ed2324795a123b7609c231bf7b"
     },
     {
-      "barId": 344500,
+      "barId": 345341,
       "path": "efcore",
       "remoteUri": "https://github.com/dotnet/efcore",
-      "commitSha": "a8ec3fdce418291c2d80abffb5193ab0b9147f05"
+      "commitSha": "67c83dea9e6a3f8e9762cc8eb60dd2be618142f1"
     },
     {
       "barId": 344591,
@@ -61,16 +61,16 @@
       "commitSha": "8be2f5cdd5cbc3230c858cbdb633770215572121"
     },
     {
-      "barId": 344653,
+      "barId": 345222,
       "path": "nuget-client",
       "remoteUri": "https://github.com/nuget/nuget.client",
-      "commitSha": "75ad063a418eb0ddd53a0411ac7d429cdf7c14ad"
+      "commitSha": "673de7e925630b1f922672e102bb8b6cceed1b3c"
     },
     {
-      "barId": 342549,
+      "barId": 345356,
       "path": "roslyn",
       "remoteUri": "https://github.com/dotnet/roslyn",
-      "commitSha": "1cf2776703aad88a6245258d4289c8c83c6530a1"
+      "commitSha": "224e680446974ae20ce059791df583c8f7ea9ab9"
     },
     {
       "barId": 344753,
