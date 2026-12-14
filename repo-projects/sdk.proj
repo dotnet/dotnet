@@ -56,4 +56,31 @@
     <KeepFeedPrefixes Include="darc-int-dotnet-aspnetcore-" />
   </ItemGroup>
 
+  <!--
+    The sdk derives the runtime pack version, which the workload build uses to download the runtime workload packs, from the
+    Microsoft.NETCore.App.Ref dependency (see src/sdk/Directory.Build.props). The Workloads job only depends on the short-stack
+    verticals, which don't publish the RID-agnostic ref pack. Infer its version from the runtime packs that they do publish,
+    as all runtime packs share the ref pack's version.
+  -->
+  <Target Name="SetRuntimeVersionForWorkloadPacks"
+          BeforeTargets="CreateBuildInputProps"
+          Condition="'$(WorkloadBuildMode)' == 'Packs'">
+    <ItemGroup>
+      <_WorkloadPacksRefPack Include="@(_DependencyProducedPackage->WithMetadataValue('Identity', 'Microsoft.NETCore.App.Ref'))" />
+      <_WorkloadPacksRuntimePack Include="@(_DependencyProducedPackage)"
+                                 Condition="'@(_WorkloadPacksRefPack)' == '' and $([System.String]::Copy('%(Identity)').StartsWith('Microsoft.NETCore.App.Runtime.'))" />
+      <_WorkloadPacksRuntimeVersion Include="@(_WorkloadPacksRuntimePack->Metadata('Version')->Distinct())" />
+    </ItemGroup>
+
+    <Error Text="Couldn't infer the runtime version for the workload packs: no Microsoft.NETCore.App.Runtime.* package was produced by a dependent vertical."
+           Condition="'@(_WorkloadPacksRefPack)' == '' and '@(_WorkloadPacksRuntimeVersion)' == ''" />
+    <Error Text="Couldn't infer the runtime version for the workload packs: the dependent verticals produced runtime packs with different versions (@(_WorkloadPacksRuntimeVersion, ', '))."
+           Condition="'@(_WorkloadPacksRuntimeVersion->Count())' &gt; '1'" />
+
+    <ItemGroup Condition="'@(_WorkloadPacksRefPack)' == ''">
+      <ExtraPackageVersionPropsPackageInfo Include="@(DefaultPackageVersionPropertySuffixes->'MicrosoftNETCoreAppRef%(Identity)')"
+                                           Version="@(_WorkloadPacksRuntimeVersion)" />
+    </ItemGroup>
+  </Target>
+
 </Project>
