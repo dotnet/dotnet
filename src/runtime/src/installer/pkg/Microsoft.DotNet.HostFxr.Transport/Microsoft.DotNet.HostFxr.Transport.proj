@@ -10,7 +10,7 @@
   <PropertyGroup>
     <TargetFramework>$(NetCoreAppCurrent)</TargetFramework>
     <IsPackable>true</IsPackable>
-    <PackageId>runtime.$(TargetRid).$(MSBuildProjectName)</PackageId>
+    <PackageId>$(MSBuildProjectName).Runtime.$(TargetRid)</PackageId>
     <PackageDescription>Transport package for host components cross-built for other Windows architectures, to be used by the sdk to build Visual Studio components and by aspnetcore to build the ASP.NET Core Module</PackageDescription>
     <!--
       Build as a shipping package so that its version is stabilized along with the runtime packs (consumers reference it with

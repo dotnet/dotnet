@@ -15,7 +15,7 @@
       that the hosting bundle carries also need the module for other architectures (WoW64 / x64 emulation), so take
       libnethost for those from the cross-architecture host transport package that runtime builds in the same vertical.
     -->
-    <_CrossArchHostTransportPackageName>runtime.win-$(TargetArchitecture).Microsoft.DotNet.HostFxr.Transport</_CrossArchHostTransportPackageName>
+    <_CrossArchHostTransportPackageName>Microsoft.DotNet.HostFxr.Transport.Runtime.win-$(TargetArchitecture)</_CrossArchHostTransportPackageName>
     <LibNetHostPath Condition="'$(DotNetBuild)' == 'true' AND '$(DotNetBuildPass)' != '2' AND '$(HostArch)' != '$(TargetArchitecture)'">$(NuGetPackageRoot)$(_CrossArchHostTransportPackageName.ToLowerInvariant())\$(MicrosoftNETCoreAppRefPackageVersion)\runtimes\win-$(HostArch.ToLowerInvariant())\native</LibNetHostPath>
     <!-- This tools version MUST match the same version as runtime uses to compile libnethost.lib -->
     <PlatformToolsetVersion>145</PlatformToolsetVersion>

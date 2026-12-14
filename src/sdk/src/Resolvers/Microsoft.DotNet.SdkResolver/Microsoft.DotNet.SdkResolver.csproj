@@ -38,7 +38,7 @@
     <_HostFxrArm64Path>$(NuGetPackageRoot)/microsoft.netcore.app.runtime.win-arm64/$(MicrosoftNETCoreAppRuntimePackageVersion)/runtimes/win-arm64/native/hostfxr.dll</_HostFxrArm64Path>
   </PropertyGroup>
   <PropertyGroup Condition="'$(UseCrossArchHostTransport)' == 'true'">
-    <_HostFxrTransportPackageName>runtime.win-x64.Microsoft.DotNet.HostFxr.Transport</_HostFxrTransportPackageName>
+    <_HostFxrTransportPackageName>Microsoft.DotNet.HostFxr.Transport.Runtime.win-x64</_HostFxrTransportPackageName>
     <_HostFxrTransportPackagePath>$(NuGetPackageRoot)/$(_HostFxrTransportPackageName.ToLowerInvariant())/$(MicrosoftNETCoreAppRuntimePackageVersion)</_HostFxrTransportPackagePath>
     <_HostFxrX86Path>$(_HostFxrTransportPackagePath)/runtimes/win-x86/native/hostfxr.dll</_HostFxrX86Path>
     <_HostFxrArm64Path>$(_HostFxrTransportPackagePath)/runtimes/win-arm64/native/hostfxr.dll</_HostFxrArm64Path>

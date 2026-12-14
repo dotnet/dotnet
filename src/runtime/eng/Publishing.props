@@ -44,8 +44,8 @@
     Its symbol package keeps the default visibility so that the cross-built hostfxr's symbols are published.
   -->
   <ItemGroup Condition="'$(DotNetBuildFromVMR)' == 'true'">
-    <_HostFxrTransportArtifact Include="$(ArtifactsPackagesDir)**\runtime.*.Microsoft.DotNet.HostFxr.Transport.*.nupkg"
-                               Exclude="$(ArtifactsPackagesDir)**\runtime.*.Microsoft.DotNet.HostFxr.Transport.*.symbols.nupkg" />
+    <_HostFxrTransportArtifact Include="$(ArtifactsPackagesDir)**\Microsoft.DotNet.HostFxr.Transport.Runtime.*.nupkg"
+                               Exclude="$(ArtifactsPackagesDir)**\Microsoft.DotNet.HostFxr.Transport.Runtime.*.symbols.nupkg" />
     <Artifact Update="@(_HostFxrTransportArtifact)"
               Visibility="Vertical"
               IsShipping="false" />
