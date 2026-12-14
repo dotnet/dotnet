@@ -35,6 +35,7 @@ namespace Microsoft.NET.Build.Tasks
         /// <summary>
         /// The maximum number of compiler processes to run concurrently for <see cref="CompilationEntries"/>.
         /// Zero or a negative value means the number of processors. The build engine can grant fewer cores.
+        /// The entries are compiled one at a time if one of them creates a composite image.
         /// </summary>
         public int MaxParallelism { get; set; }
 
@@ -147,7 +148,11 @@ namespace Microsoft.NET.Build.Tasks
                 return true;
             }
 
-            int parallelism = Math.Min(MaxParallelism > 0 ? MaxParallelism : Environment.ProcessorCount, CompilationEntries.Length);
+            // A composite image contains many assemblies and needs all of crossgen2's threads rather than a share of them, so
+            // compile one entry at a time when one of them creates a composite image.
+            int parallelism = CompilationEntries.Any(CreatesCompositeImage)
+                ? 1
+                : Math.Min(MaxParallelism > 0 ? MaxParallelism : Environment.ProcessorCount, CompilationEntries.Length);
 
             // Ask the engine for cores so that concurrent compilations don't oversubscribe the machine
             // while other projects build. The first request never blocks and grants at least one core.
@@ -182,9 +187,12 @@ namespace Microsoft.NET.Build.Tasks
 
         private bool RunCompilers(int parallelism)
         {
-            var pendingEntries = new ConcurrentQueue<ITaskItem>(CompilationEntries);
+            // Start the largest inputs first. Each compilation only gets a share of crossgen2's threads, so a large input that
+            // starts last would keep compiling with few threads after the others finished.
+            var pendingEntries = new ConcurrentQueue<ITaskItem>(CompilationEntries.OrderByDescending(GetInputFileSize));
             var failedEntries = new List<ITaskItem>();
             var engineSnapshot = new BufferingBuildEngine(BuildEngine);
+            int crossgen2Parallelism = GetCrossgen2Parallelism(parallelism);
             bool success = true;
             ExceptionDispatchInfo firstException = null;
 
@@ -194,7 +202,7 @@ namespace Microsoft.NET.Build.Tasks
                 for (int i = 0; i < workers.Length; i++)
                 {
                     workers[i] = ThreadingTask.Factory.StartNew(
-                        () => CompileEntries(pendingEntries, parallelism, engineSnapshot, completedCompilations),
+                        () => CompileEntries(pendingEntries, crossgen2Parallelism, engineSnapshot, completedCompilations),
                         CancellationToken.None,
                         TaskCreationOptions.LongRunning,
                         TaskScheduler.Default);
@@ -230,13 +238,13 @@ namespace Microsoft.NET.Build.Tasks
             return success && !_canceled;
         }
 
-        private void CompileEntries(ConcurrentQueue<ITaskItem> pendingEntries, int parallelism, IBuildEngine engineSnapshot, BlockingCollection<CompilationResult> completedCompilations)
+        private void CompileEntries(ConcurrentQueue<ITaskItem> pendingEntries, int crossgen2Parallelism, IBuildEngine engineSnapshot, BlockingCollection<CompilationResult> completedCompilations)
         {
             while (!_canceled && pendingEntries.TryDequeue(out ITaskItem entry))
             {
                 var events = new BufferingBuildEngine(engineSnapshot);
                 RunReadyToRunCompiler compiler = CreateCompiler(entry, events);
-                compiler._crossgen2Parallelism = GetCrossgen2Parallelism(Math.Min(parallelism, pendingEntries.Count + 1));
+                compiler._crossgen2Parallelism = crossgen2Parallelism;
                 var result = new CompilationResult(compiler, events);
 
                 lock (_runningCompilers)
@@ -269,8 +277,10 @@ namespace Microsoft.NET.Build.Tasks
             }
         }
 
-        // Split crossgen2's default thread count across the compilations that run concurrently so that they don't
-        // oversubscribe the machine. Returns 0 (use crossgen2's default) if the user specified a parallelism.
+        // Split crossgen2's default thread count evenly across the compilations that can run concurrently so that together
+        // they don't use more threads than a single compilation would. The share is fixed because a running compiler's
+        // thread count can't grow when other compilations finish. Returns 0 (use crossgen2's default) if the user
+        // specified a parallelism.
         private int GetCrossgen2Parallelism(int concurrentCompilations)
         {
             if (concurrentCompilations <= 1 ||
@@ -283,6 +293,15 @@ namespace Microsoft.NET.Build.Tasks
             // Mirrors crossgen2's default parallelism.
             int defaultParallelism = Math.Min(Environment.Is64BitProcess ? 24 : 4, Environment.ProcessorCount);
             return Math.Max(1, defaultParallelism / concurrentCompilations);
+        }
+
+        private static bool CreatesCompositeImage(ITaskItem entry)
+            => string.Equals(entry.GetMetadata(MetadataKeys.CreateCompositeImage), "true", StringComparison.OrdinalIgnoreCase);
+
+        private static long GetInputFileSize(ITaskItem entry)
+        {
+            var file = new FileInfo(entry.ItemSpec);
+            return file.Exists ? file.Length : 0;
         }
 
         private RunReadyToRunCompiler CreateCompiler(ITaskItem entry, IBuildEngine buildEngine) => new()
