@@ -115,10 +115,10 @@
       "commitSha": "46bf954ac4c3b1c31f53a9616bbe99fff817bfff"
     },
     {
-      "barId": 342342,
+      "barId": 345506,
       "path": "windowsdesktop",
       "remoteUri": "https://github.com/dotnet/windowsdesktop",
-      "commitSha": "977e9190167430d34ca0ebc8e3f6754e246de68c"
+      "commitSha": "6ebc2e3242ef560f6777d4b76e469de899f49439"
     },
     {
       "barId": 344124,
