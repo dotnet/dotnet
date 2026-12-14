@@ -255,6 +255,9 @@
   <data name="ErrorInvalidOrMissingTimestamp" xml:space="preserve">
     <value>Invalid or missing timestamp.</value>
   </data>
+  <data name="ErrorMachOCodesignDiagnostic" xml:space="preserve">
+    <value>codesign reported a problem with the signature: {0}</value>
+  </data>
   <data name="ErrorInvalidOrMissingStrongNamePublicKeyToken" xml:space="preserve">
     <value>Invalid or missing strong name public key token.</value>
   </data>
