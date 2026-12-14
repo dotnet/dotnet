@@ -494,8 +494,8 @@ jobs:
   # Defender's real-time scanning of everything the build writes makes Windows legs ~30% slower
   # when the agent's work folder isn't covered by the image's Defender exclusions (e.g. F:\ on the
   # internal pool). Turn off only real-time (on-access) scanning, like roslyn's and msbuild's official
-  # builds: on-demand scans such as the 1ES AntiMalware step still scan the outputs, which a folder
-  # exclusion would also hide. Runs before checkout so that the checkout benefits too.
+  # builds. On-demand scans, such as the 1ES AntiMalware scan of the staged outputs, still run.
+  # Runs before checkout so that the checkout benefits too.
   - ${{ if eq(parameters.targetOS, 'windows') }}:
     - pwsh: |
         Set-MpPreference -DisableRealtimeMonitoring $true
