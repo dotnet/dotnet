@@ -3,6 +3,7 @@
 
 #nullable disable
 
+using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -24,13 +25,16 @@ namespace Microsoft.DotNet.Build.Tasks
     /// Assemblies whose compilations would be identical are compiled only once, and the result is copied to each
     /// of them. Two compilations are identical when the input files have the same name and content and every
     /// assembly that crossgen2 can load for them has the same content. Those are the input's assembly references, the
-    /// assemblies that strings in the input's metadata name (see GetAssemblyNameCandidates) and System.Private.CoreLib,
+    /// assemblies that strings in the input's metadata name (see GetNamedAssemblies) and System.Private.CoreLib,
     /// transitively through assembly references, bound by assembly name like crossgen2 binds them.
     /// </remarks>
     public sealed class Crossgen : Task, ICancelableTask
     {
         private const string PlatformAssemblyPathsMetadataName = "PlatformAssemblyPaths";
         private const string SystemModuleName = "System.Private.CoreLib";
+
+        // crossgen2 parses type names with these options.
+        private static readonly TypeNameParseOptions s_typeNameParseOptions = new() { MaxNodes = int.MaxValue };
 
         private readonly CancellationTokenSource _cancellation = new();
         private readonly Dictionary<string, string> _fileHashes = new(StringComparer.Ordinal);
@@ -217,23 +221,8 @@ namespace Microsoft.DotNet.Build.Tasks
                 ?? throw new InvalidOperationException($"'{input.Assembly}' is not an assembly.");
             Dictionary<string, string> referenceBindings = GetReferenceBindings(input.ReferenceDirectories);
             var loadableAssemblies = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            var pending = new Stack<string>(inputAssembly.References);
+            var pending = new Stack<string>(inputAssembly.References.Concat(GetNamedAssemblies(input.Assembly)));
             pending.Push(SystemModuleName);
-
-            // A candidate can continue with the bytes that follow the name in its blob, so push every reference name that
-            // starts it, except the ones that a longer dotted name continues.
-            Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> lookup = referenceBindings.GetAlternateLookup<ReadOnlySpan<char>>();
-            foreach (string candidate in GetAssemblyNameCandidates(input.Assembly))
-            {
-                for (int length = 1; length <= candidate.Length; length++)
-                {
-                    if ((length == candidate.Length || candidate[length] != '.') &&
-                        lookup.TryGetValue(candidate.AsSpan(0, length), out string referenceName, out _))
-                    {
-                        pending.Push(referenceName);
-                    }
-                }
-            }
 
             while (pending.TryPop(out string name))
             {
@@ -339,12 +328,12 @@ namespace Microsoft.DotNet.Build.Tasks
             return assembly;
         }
 
-        // Returns strings in the input's metadata that can name an assembly that crossgen2 loads by name rather than through
-        // an assembly reference. crossgen2 reads them only for the assembly it compiles: the assembly names of
-        // TypeMapAssemblyTarget attributes, and the assembly part of the assembly-qualified type names in TypeMap,
-        // TypeMapAssociation and UnsafeAccessorType attributes and in marshalling descriptors (custom marshalers). The
-        // blobs aren't decoded, so the candidates are a superset.
-        private static HashSet<string> GetAssemblyNameCandidates(string inputPath)
+        // Returns the names of the assemblies that crossgen2 can load by name rather than through an assembly reference.
+        // crossgen2 reads them only for the assembly it compiles: the assemblies of TypeMapAssemblyTarget attributes, and the
+        // assemblies of the type names in TypeMap, TypeMapAssociation and UnsafeAccessorType attributes and in custom marshalers.
+        // The values are decoded and parsed like crossgen2 does. If a value can't be, this throws, and the input is compiled
+        // separately.
+        private static HashSet<string> GetNamedAssemblies(string inputPath)
         {
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using (FileStream stream = File.OpenRead(inputPath))
@@ -357,35 +346,44 @@ namespace Microsoft.DotNet.Build.Tasks
                     switch (GetAttributeTypeName(metadata, attribute))
                     {
                         case "TypeMapAssemblyTargetAttribute`1":
-                            BlobReader value = metadata.GetBlobReader(attribute.Value);
-                            if (value.Length > 2 && value.ReadUInt16() == 1 && value.ReadSerializedString() is string target)
+                            if (DecodeArguments(attribute) is [{ Value: string target }])
                             {
-                                names.Add(target.Split(',')[0].Trim());
+                                names.Add(AssemblyNameInfo.TryParse(target.AsSpan(), out AssemblyNameInfo assemblyName)
+                                    ? assemblyName.Name
+                                    : throw new InvalidOperationException($"'{target}' is not a valid assembly name."));
                             }
 
                             break;
                         case "TypeMapAttribute`1":
                         case "TypeMapAssociationAttribute`1":
-                            AddAssemblyQualifiedNameCandidates(metadata, attribute.Value, names);
+                            foreach (CustomAttributeTypedArgument<string> argument in DecodeArguments(attribute))
+                            {
+                                if (argument.Type == AttributeTypeNameProvider.SystemType)
+                                {
+                                    AddTypeNameAssemblies(argument.Value as string, names);
+                                }
+                            }
+
                             break;
                     }
                 }
 
                 foreach (FieldDefinitionHandle handle in metadata.FieldDefinitions)
                 {
-                    AddAssemblyQualifiedNameCandidates(metadata, metadata.GetFieldDefinition(handle).GetMarshallingDescriptor(), names);
+                    AddCustomMarshalerAssemblies(metadata, metadata.GetFieldDefinition(handle).GetMarshallingDescriptor(), names);
                 }
 
                 for (int row = 1; row <= metadata.GetTableRowCount(TableIndex.Param); row++)
                 {
                     Parameter parameter = metadata.GetParameter(MetadataTokens.ParameterHandle(row));
-                    AddAssemblyQualifiedNameCandidates(metadata, parameter.GetMarshallingDescriptor(), names);
+                    AddCustomMarshalerAssemblies(metadata, parameter.GetMarshallingDescriptor(), names);
                     foreach (CustomAttributeHandle handle in parameter.GetCustomAttributes())
                     {
                         CustomAttribute attribute = metadata.GetCustomAttribute(handle);
-                        if (GetAttributeTypeName(metadata, attribute) == "UnsafeAccessorTypeAttribute")
+                        if (GetAttributeTypeName(metadata, attribute) == "UnsafeAccessorTypeAttribute" &&
+                            DecodeArguments(attribute) is [{ Value: string typeName }])
                         {
-                            AddAssemblyQualifiedNameCandidates(metadata, attribute.Value, names);
+                            AddTypeNameAssemblies(typeName, names);
                         }
                     }
                 }
@@ -393,6 +391,9 @@ namespace Microsoft.DotNet.Build.Tasks
 
             return names;
         }
+
+        private static ImmutableArray<CustomAttributeTypedArgument<string>> DecodeArguments(CustomAttribute attribute) =>
+            attribute.DecodeValue(AttributeTypeNameProvider.Instance).FixedArguments;
 
         // Returns the name of the attribute's type, or of its generic type definition.
         private static string GetAttributeTypeName(MetadataReader metadata, CustomAttribute attribute)
@@ -424,35 +425,61 @@ namespace Microsoft.DotNet.Build.Tasks
             };
         }
 
-        // An assembly-qualified type name names its assembly after the first comma: 'Namespace.Type, Assembly, Version=...'.
-        private static void AddAssemblyQualifiedNameCandidates(MetadataReader metadata, BlobHandle handle, HashSet<string> names)
+        // A custom marshaler's descriptor is NATIVE_TYPE_CUSTOMMARSHALER followed by the serialized typelib GUID, native type
+        // name, marshaler type name and cookie. crossgen2 resolves the marshaler type name.
+        private static void AddCustomMarshalerAssemblies(MetadataReader metadata, BlobHandle handle, HashSet<string> names)
         {
+            const byte NativeTypeCustomMarshaler = 0x2C;
+
             if (handle.IsNil)
             {
                 return;
             }
 
-            ReadOnlySpan<byte> blob = metadata.GetBlobContent(handle).AsSpan();
-            int comma;
-            while ((comma = blob.IndexOf((byte)',')) >= 0)
+            BlobReader descriptor = metadata.GetBlobReader(handle);
+            if (descriptor.Length > 0 && descriptor.ReadByte() == NativeTypeCustomMarshaler)
             {
-                blob = blob.Slice(comma + 1).TrimStart((byte)' ');
-                int length = 0;
-                while (length < blob.Length && IsAssemblyNameByte(blob[length]))
-                {
-                    length++;
-                }
-
-                if (length > 0)
-                {
-                    names.Add(Encoding.UTF8.GetString(blob.Slice(0, length)));
-                }
+                descriptor.ReadSerializedString();
+                descriptor.ReadSerializedString();
+                AddTypeNameAssemblies(descriptor.ReadSerializedString(), names);
             }
         }
 
-        // Non-ASCII bytes are part of UTF-8 encoded names.
-        private static bool IsAssemblyNameByte(byte value) =>
-            value >= 0x80 || char.IsAsciiLetterOrDigit((char)value) || value is (byte)'.' or (byte)'_' or (byte)'-';
+        // Adds the assemblies of the type name and of its generic arguments and element types, which crossgen2 resolves.
+        private static void AddTypeNameAssemblies(string typeName, HashSet<string> names)
+        {
+            if (typeName is null)
+            {
+                return;
+            }
+
+            if (!TypeName.TryParse(typeName.AsSpan(), out TypeName parsed, s_typeNameParseOptions))
+            {
+                throw new InvalidOperationException($"'{typeName}' is not a valid type name.");
+            }
+
+            AddTypeNameAssemblies(parsed, names);
+        }
+
+        private static void AddTypeNameAssemblies(TypeName typeName, HashSet<string> names)
+        {
+            if (typeName.AssemblyName is AssemblyNameInfo assemblyName)
+            {
+                names.Add(assemblyName.Name);
+            }
+
+            if (typeName.IsConstructedGenericType)
+            {
+                foreach (TypeName argument in typeName.GetGenericArguments())
+                {
+                    AddTypeNameAssemblies(argument, names);
+                }
+            }
+            else if (typeName.IsArray || typeName.IsPointer || typeName.IsByRef)
+            {
+                AddTypeNameAssemblies(typeName.GetElementType(), names);
+            }
+        }
 
         private string GetFileHash(string path)
         {
@@ -550,6 +577,45 @@ namespace Microsoft.DotNet.Build.Tasks
         private sealed record CompilationInput(string Assembly, string[] ReferenceDirectories);
 
         private sealed record AssemblyMetadata(string Name, string[] References);
+
+        // Decodes custom attribute values with types represented by their names. The value of a System.Type argument is its
+        // serialized type name.
+        private sealed class AttributeTypeNameProvider : ICustomAttributeTypeProvider<string>
+        {
+            public const string SystemType = "System.Type";
+
+            public static readonly AttributeTypeNameProvider Instance = new();
+
+            public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode.ToString();
+
+            public string GetSystemType() => SystemType;
+
+            public bool IsSystemType(string type) => type == SystemType;
+
+            public string GetSZArrayType(string elementType) => elementType + "[]";
+
+            public string GetTypeFromSerializedName(string name) => name;
+
+            public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind)
+            {
+                TypeDefinition type = reader.GetTypeDefinition(handle);
+                return GetFullName(reader, type.Namespace, type.Name);
+            }
+
+            public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
+            {
+                TypeReference type = reader.GetTypeReference(handle);
+                return GetFullName(reader, type.Namespace, type.Name);
+            }
+
+            // Resolving an enum's underlying type requires loading the enum's assembly. The attributes read here don't have
+            // enum arguments.
+            public PrimitiveTypeCode GetUnderlyingEnumType(string type) =>
+                throw new InvalidOperationException($"Can't decode the attribute argument of enum type '{type}'.");
+
+            private static string GetFullName(MetadataReader reader, StringHandle @namespace, StringHandle name) =>
+                @namespace.IsNil ? reader.GetString(name) : $"{reader.GetString(@namespace)}.{reader.GetString(name)}";
+        }
 
         private sealed record CompilationResult(
             string Assembly,
