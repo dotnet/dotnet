@@ -1,10 +1,10 @@
 {
   "repositories": [
     {
-      "barId": 345104,
+      "barId": 345432,
       "path": "arcade",
       "remoteUri": "https://github.com/dotnet/arcade",
-      "commitSha": "ddcbf8f43401fb7a295d81ec4b6aa60a0ab55729"
+      "commitSha": "5f02d1df5ffe9b527b61d270f2c9fd2ad9da95d8"
     },
     {
       "barId": 329538,
