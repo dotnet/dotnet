@@ -126,11 +126,12 @@ stages:
 ## preDeployAndRunTestsStepList
 ##############################
       preDeployAndRunTestsStepList:
-        - task: PowerShell@1
+        - task: PowerShell@2
           displayName: "Print Environment Variables"
           inputs:
-            scriptType: "inlineScript"
-            inlineScript: |
+            targetType: "inline"
+            failOnStderr: true
+            script: |
               Get-ChildItem Env: | Sort-Object Name | Format-Table -Wrap -AutoSize
 
         - task: DownloadPipelineArtifact@2
@@ -139,8 +140,9 @@ stages:
             artifactName: "scripts"
             downloadPath: "$(Build.StagingDirectory)/scripts"
 
-        - task: PowerShell@1
+        - task: PowerShell@2
           displayName: "SetupFunctionalTests.ps1"
           inputs:
-            scriptName: "$(Build.StagingDirectory)/scripts/e2etests/SetupFunctionalTests.ps1"
+            filePath: "$(Build.StagingDirectory)/scripts/e2etests/SetupFunctionalTests.ps1"
+            failOnStderr: true
 

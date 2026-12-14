@@ -8,15 +8,16 @@ parameters:
     type: boolean
 
 steps:
-  - task: PowerShell@1
+  - task: PowerShell@2
     inputs:
-      scriptName: "$(Build.Repository.LocalPath)\\configure.ps1"
+      filePath: "$(Build.Repository.LocalPath)\\configure.ps1"
       arguments: "-Force"
+      failOnStderr: true
     displayName: "Run Configure.ps1"
 
-  - task: PowerShell@1
+  - task: PowerShell@2
     inputs:
-      scriptName: "$(Build.Repository.LocalPath)\\scripts\\cibuild\\ConfigureVstsBuild.ps1"
+      filePath: "$(Build.Repository.LocalPath)\\scripts\\cibuild\\ConfigureVstsBuild.ps1"
       arguments: >-
         -BuildRTM $(BuildRTM)
         -RepositoryPath $(Build.Repository.LocalPath)
@@ -24,13 +25,15 @@ steps:
         -CommitHash $(Build.SourceVersion)
         -BuildNumber $(Build.BuildNumber)
         -BuildInfoDirectory $(Build.StagingDirectory)\BuildInfo
+      failOnStderr: true
     displayName: "Configure VSTS CI Environment"
 
-  - task: PowerShell@1
+  - task: PowerShell@2
     displayName: "Print Environment Variables"
     inputs:
-      scriptType: "inlineScript"
-      inlineScript: |
+      targetType: "inline"
+      failOnStderr: true
+      script: |
         Get-ChildItem Env: | Sort-Object Name | Format-Table -Wrap -AutoSize
 
   # NuGet.Client's official repo is on github, hence the source link metadata should use the github URL.
@@ -38,11 +41,12 @@ steps:
   # won't be able to determine the URL to embed in the pdbs.
   # Therefore, we need to add the GitHub repo URL as a remote, and tell SourceLink.GitHub what that remote name is.
   # We do this even when github is the origin URL, to avoid warnings in the CI logs.
-  - task: PowerShell@1
+  - task: PowerShell@2
     displayName: "Prepare for source link"
     inputs:
-      scriptType: "inlineScript"
-      inlineScript: |
+      targetType: "inline"
+      failOnStderr: true
+      script: |
         try {
           $nugetUrl = "https://github.com/NuGet/NuGet.Client.git"
           if (@(& git remote).Contains("github"))
@@ -91,12 +95,13 @@ steps:
       DOTNET_MULTILEVEL_LOOKUP: true
     condition: "and(succeeded(), eq(variables['BuildRTM'], 'false'))"
 
-  - task: PowerShell@1
+  - task: PowerShell@2
     displayName: "Set IncludeApex variable"
     name: "includeapex"
     inputs:
-      scriptType: "inlineScript"
-      inlineScript: |
+      targetType: "inline"
+      failOnStderr: true
+      script: |
         try {
           $IncludeApex = -not [bool]::Parse($env:BuildRTM)
           Write-Host "IncludeApex URL: $IncludeApex"
@@ -133,12 +138,13 @@ steps:
       configuration: "$(BuildConfiguration)"
       msbuildArguments: "/restore:false /target:Pack /property:BuildRTM=$(BuildRTM) /property:ExcludeTestProjects=$(BuildRTM) /property:BuildNumber=$(BuildNumber) /binarylogger:$(Build.StagingDirectory)\\binlog\\11.Pack.binlog /property:MicroBuild_SigningEnabled=false"
 
-  - task: PowerShell@1
+  - task: PowerShell@2
     displayName: "Check expected packages exist for publishing"
     name: "EnsureAllPackagesExist"
     inputs:
-      scriptName: "$(Build.Repository.LocalPath)\\scripts\\utils\\EnsureAllPackagesExist.ps1"
+      filePath: "$(Build.Repository.LocalPath)\\scripts\\utils\\EnsureAllPackagesExist.ps1"
       arguments: "-BuildRTM:$$(BuildRTM) -NupkgOutputPath '$(Build.Repository.LocalPath)\\artifacts\\$(NupkgOutputDir)'"
+      failOnStderr: true
 
   - task: MSBuild@1
     displayName: "Ensure all Nupkgs and Symbols are created"
@@ -156,11 +162,12 @@ steps:
     condition: "and(succeeded(),eq(variables['BuildRTM'], 'false'))"
 
   - ${{ if not(parameters.BuildRTM)}}:
-      - task: PowerShell@1
+      - task: PowerShell@2
         displayName: "Prepare for SBOM generation"
         inputs:
-          scriptType: "inlineScript"
-          inlineScript: |
+          targetType: "inline"
+          failOnStderr: true
+          script: |
             mkdir $(Build.ArtifactStagingDirectory)/sbom
 
       - task: ManifestGeneratorTask@0
@@ -246,11 +253,12 @@ steps:
       msbuildArguments: '/restore:false /property:OutputPath="$(Build.StagingDirectory)\RunSettings" /property:TestDrop="$(RunSettingsDropName)" /property:ProfilingInputsDrop="$(ProfilingInputsDropName)" /binarylogger:$(Build.StagingDirectory)\\binlog\\17.GenerateRunSettings.binlog'
     condition: "and(succeeded(), eq(variables['BuildRTM'], 'false'))"
 
-  - task: PowerShell@1
+  - task: PowerShell@2
     displayName: "Copy VS integration test binaries"
     inputs:
-      scriptType: "inlineScript"
-      inlineScript: |
+      targetType: "inline"
+      failOnStderr: true
+      script: |
         try {
           Write-Output "Copying NuGet.OptProf binaries"
           Copy-Item test\NuGet.Tests.Apex\NuGet.OptProf\bin\$(BuildConfiguration) $(Build.StagingDirectory)\RunSettings\NuGet.OptProf\ -Recurse -ErrorAction Stop
@@ -338,11 +346,12 @@ steps:
         DOTNET_MULTILEVEL_LOOKUP: true
       condition: "and(succeeded(),eq(variables['PublishArtifactsToDotNetBuildAssetRegistry'], 'true'), eq(variables['BuildRTM'], 'false'))"
 
-    - task: PowerShell@1
+    - task: PowerShell@2
       displayName: "Create ReleaseConfigs artifact"
       inputs:
-        scriptType: "inlineScript"
-        inlineScript: |
+        targetType: "inline"
+        failOnStderr: true
+        script: |
           try {
             if ([string]::IsNullOrWhiteSpace("$(BARBuildId)"))
             {
