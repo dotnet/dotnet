@@ -422,6 +422,15 @@ internal class SignCheckResources {
     }
 
     /// <summary>
+    ///   Looks up a localized string similar to codesign reported a problem with the signature: {0}.
+    /// </summary>
+    internal static string ErrorMachOCodesignDiagnostic {
+        get {
+            return ResourceManager.GetString("ErrorMachOCodesignDiagnostic", resourceCulture);
+        }
+    }
+
+    /// <summary>
     ///   Looks up a localized string similar to Invalid or missing strong name public key token..
     /// </summary>
     internal static string ErrorInvalidOrMissingStrongNamePublicKeyToken {

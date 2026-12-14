@@ -71,15 +71,41 @@ public class MachOVerifier : FileVerifier
         }
 
         // Check that one of the authorities is Microsoft
-        (int authExitCode, string authOutput, string authError) = Utils.RunBashCommand($"codesign -dvvv {svr.FullPath}");
-        string authorityOutput = authOutput + authError;
+        (int codesignExitCode, string codesignStdout, string codesignStderr) = Utils.RunBashCommand($"codesign -dvvv {svr.FullPath}");
+        string codesignOutput = codesignStdout + codesignStderr;
         Regex authorityRegex = new Regex(@"Authority=Developer ID Application: Microsoft Corporation");
-        if (authExitCode != 0 || !authorityRegex.IsMatch(authorityOutput))
+        if (codesignExitCode != 0 || !authorityRegex.IsMatch(codesignOutput))
+        {
+            return false;
+        }
+
+        List<string> diagnostics = GetCodesignDiagnostics(codesignOutput, svr.FullPath);
+        foreach (string diagnostic in diagnostics)
+        {
+            svr.AddDetail(DetailKeys.Error, SignCheckResources.ErrorMachOCodesignDiagnostic, diagnostic);
+        }
+
+        if (diagnostics.Count > 0)
         {
             return false;
         }
 
         return ValidateAndAddTimestamps(svr);
+    }
+
+    /// <summary>
+    /// Returns path-prefixed diagnostics from codesign's signature display. This includes timestamp mismatches,
+    /// which can prevent re-signing even when codesign --verify succeeds.
+    /// </summary>
+    private static List<string> GetCodesignDiagnostics(string codesignDisplayOutput, string path)
+    {
+        string prefix = $"{path}: ";
+        return codesignDisplayOutput
+            .Split('\n')
+            .Select(line => line.TrimEnd('\r'))
+            .Where(line => line.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(line => line.Substring(prefix.Length))
+            .ToList();
     }
 
     /// <summary>
