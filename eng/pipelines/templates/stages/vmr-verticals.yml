@@ -425,7 +425,7 @@ stages:
           crossRootFs: '/crossrootfs/x64'
           targetOS: linux
           targetArchitecture: x64
-          extraProperties: /p:PgoInstrument=true /p:RepoBuildLowPriority=false /p:TargetCxxStandardLibrary=libc++ /p:TargetCxxStandardLibraryStatic=true /p:TargetCxxAbiLibrary=libstdc++
+          extraProperties: /p:PgoInstrument=true /p:TargetCxxStandardLibrary=libc++ /p:TargetCxxStandardLibraryStatic=true /p:TargetCxxAbiLibrary=libstdc++
           brandingType: ${{ variables.brandingType }}
 
       - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
@@ -476,7 +476,7 @@ stages:
           crossRootFs: '/crossrootfs/arm64'
           targetOS: linux
           targetArchitecture: arm64
-          extraProperties: /p:PgoInstrument=true /p:RepoBuildLowPriority=false /p:TargetCxxStandardLibrary=libc++ /p:TargetCxxStandardLibraryStatic=true /p:TargetCxxAbiLibrary=libstdc++
+          extraProperties: /p:PgoInstrument=true /p:TargetCxxStandardLibrary=libc++ /p:TargetCxxStandardLibraryStatic=true /p:TargetCxxAbiLibrary=libstdc++
           brandingType: ${{ variables.brandingType }}
 
       - template: ../jobs/vmr-build.yml
@@ -579,7 +579,7 @@ stages:
           pool: ${{ parameters.pool_Windows }}
           targetOS: windows
           targetArchitecture: x64
-          extraProperties: /p:PgoInstrument=true /p:RepoBuildLowPriority=false
+          extraProperties: /p:PgoInstrument=true
           brandingType: ${{ variables.brandingType }}
 
       - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
@@ -592,7 +592,7 @@ stages:
             pool: ${{ parameters.pool_Windows }}
             targetOS: windows
             targetArchitecture: x86
-            extraProperties: /p:PgoInstrument=true /p:RepoBuildLowPriority=false
+            extraProperties: /p:PgoInstrument=true
             brandingType: ${{ variables.brandingType }}
 
       - template: ../jobs/vmr-build.yml
@@ -604,7 +604,7 @@ stages:
           pool: ${{ parameters.pool_Windows }}
           targetOS: windows
           targetArchitecture: arm64
-          extraProperties: /p:PgoInstrument=true /p:RepoBuildLowPriority=false
+          extraProperties: /p:PgoInstrument=true
           brandingType: ${{ variables.brandingType }}
 
       ## Build Pass 2 verticals
