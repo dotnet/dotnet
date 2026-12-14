@@ -47,11 +47,11 @@ namespace NuGet.Protocol
             if (_credentialService == null || !_credentialService.HandlesDefaultCredentials)
             {
                 // This is used to match the value of HttpClientHandler.UseDefaultCredentials = true
-                _credentials = new HttpSourceCredentials(CredentialCache.DefaultNetworkCredentials);
+                _credentials = new HttpSourceCredentials(packageSource.SourceUri, CredentialCache.DefaultNetworkCredentials);
             }
             else
             {
-                _credentials = new HttpSourceCredentials();
+                _credentials = new HttpSourceCredentials(packageSource.SourceUri, credentials: null);
             }
 
             if (packageSource.Credentials != null &&

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Dependencies>
-  <Source Uri="https://github.com/dotnet/dotnet" Mapping="arcade" Sha="f93b171880af79d855aa4279b75c97be7f86627e" BarId="344480" />
+  <Source Uri="https://github.com/dotnet/dotnet" Mapping="arcade" Sha="5ad88f00d1f1c114c526d96f83753a5df22d5dc9" BarId="345069" />
   <ProductDependencies>
   </ProductDependencies>
   <ToolsetDependencies>
