@@ -103,10 +103,10 @@
       "commitSha": "ef35145e62bb1342baa53bd920effe2d22b0166f"
     },
     {
-      "barId": 337097,
+      "barId": 345035,
       "path": "symreader",
       "remoteUri": "https://github.com/dotnet/symreader",
-      "commitSha": "287a665608d539082008a06c57e1d7c72904821a"
+      "commitSha": "6d4ff8ee158d788803af3ec93649d9677c979630"
     },
     {
       "barId": 338786,
