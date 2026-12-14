@@ -177,7 +177,6 @@ stages:
             /p:RestoreUsingNuGetTargets=false
           displayName: Submit Helix Tests
           env:
-            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
             HelixAccessToken: ''
 
       - job: Linux
@@ -207,7 +206,6 @@ stages:
             /p:RestoreUsingNuGetTargets=false
           displayName: Submit Helix Tests
           env:
-            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
             HelixAccessToken: ''
 
   # Helix Job Monitor runs as a job within the Test stage so it can monitor
@@ -265,7 +263,6 @@ stages:
             /p:RestoreUsingNuGetTargets=false
           displayName: XHarness Apple Simulator Helix Testing
           env:
-            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
             HelixAccessToken: ''
 
       - job: Apple_Devices
@@ -296,7 +293,6 @@ stages:
             /p:RestoreUsingNuGetTargets=false
           displayName: XHarness Apple Device Helix Testing
           env:
-            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
             HelixAccessToken: ''
 
       - job: Android_Simulators
@@ -327,7 +323,6 @@ stages:
             /p:RestoreUsingNuGetTargets=false
           displayName: XHarness Android Helix Testing (Linux)
           env:
-            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
             HelixAccessToken: ''
 
       - job: Android_Devices
@@ -357,7 +352,6 @@ stages:
             /p:RestoreUsingNuGetTargets=false
           displayName: XHarness Android Helix Testing (Windows)
           env:
-            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
             HelixAccessToken: ''
 
   # Helix Job Monitor runs as a job within the XHarness test stage too
