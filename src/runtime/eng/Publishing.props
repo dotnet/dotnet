@@ -39,7 +39,8 @@
   </ItemGroup>
 
   <!--
-    The cross-built hostfxr transport package (see eng/Subsets.props) is only consumed by the sdk within the same vertical.
+    The cross-built host transport package (src/installer/pkg/Microsoft.DotNet.HostFxr.Transport) is only consumed by the sdk
+    and aspnetcore within the same vertical.
     Its symbol package keeps the default visibility so that the cross-built hostfxr's symbols are published.
   -->
   <ItemGroup Condition="'$(DotNetBuildFromVMR)' == 'true'">

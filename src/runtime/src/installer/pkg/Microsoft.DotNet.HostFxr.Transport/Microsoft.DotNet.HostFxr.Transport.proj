@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+
+  <!--
+    In the VMR, some Windows components need host bits for other Windows architectures: the Visual Studio components that
+    the sdk produces (MSBuildExtensions, VSTemplateLocator) carry hostfxr for every Windows architecture, and the ASP.NET Core
+    Module installers link libnethost for the other architectures that they install. This package cross-builds the host for
+    the other Windows architectures and transports it to those components, so that they can be built without waiting on the
+    other verticals.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(NetCoreAppCurrent)</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <PackageId>runtime.$(TargetRid).$(MSBuildProjectName)</PackageId>
+    <PackageDescription>Transport package for host components cross-built for other Windows architectures, to be used by the sdk to build Visual Studio components and by aspnetcore to build the ASP.NET Core Module</PackageDescription>
+    <!--
+      Build as a shipping package so that its version is stabilized along with the runtime packs (consumers reference it with
+      the runtime pack version). It is published with Vertical visibility and as non-shipping (see eng/Publishing.props).
+    -->
+    <IsShipping>true</IsShipping>
+    <EnableDefaultPackageReadmeFile>false</EnableDefaultPackageReadmeFile>
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <!-- The package only contains native assets. -->
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- NuGet only adds TfmSpecificDebugSymbolsFile items to the symbol package when the build output is included. -->
+    <IncludeBuildOutput>true</IncludeBuildOutput>
+    <!-- The corehost builds share generated files (e.g. the native version header), so build them one at a time. -->
+    <BuildInParallel>false</BuildInParallel>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <_CrossArchHost Include="win-x64" Rid="win-x64" Architecture="x64" />
+    <_CrossArchHost Include="win-x86" Rid="win-x86" Architecture="x86" />
+    <_CrossArchHost Include="win-arm64" Rid="win-arm64" Architecture="arm64" />
+    <_CrossArchHost Remove="@(_CrossArchHost->WithMetadataValue('Architecture', '$(TargetArchitecture)'))" />
+
+    <!-- Only the other architectures are built here. The host for the target architecture is built by eng/Subsets.props. -->
+    <ProjectReference Include="@(_CrossArchHost->'$(SharedNativeRoot)corehost\corehost.proj')"
+                      AdditionalProperties="TargetArchitecture=%(Architecture);TargetRid=%(Rid);PortableTargetRid=%(Rid)"
+                      SkipGetTargetFrameworkProperties="true"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+
+    <_CrossArchHostBinDir Include="@(_CrossArchHost->'$(ArtifactsBinDir)%(Rid).$(HostConfiguration)\corehost\')" />
+
+    <!-- hostfxr for the sdk's Visual Studio components. -->
+    <_CrossArchHostFile Include="@(_CrossArchHostBinDir->'%(Identity)hostfxr.dll')" />
+    <!-- libnethost (and the static library's PDB, which the linker needs) for the ASP.NET Core Module. -->
+    <_CrossArchHostFile Include="@(_CrossArchHostBinDir->'%(Identity)libnethost.lib')" />
+    <_CrossArchHostFile Include="@(_CrossArchHostBinDir->'%(Identity)PDB\libnethost.pdb')" />
+    <_CrossArchHostFile Include="@(_CrossArchHostBinDir->'%(Identity)nethost.h')" />
+
+    <None Include="@(_CrossArchHostFile)"
+          Pack="true"
+          PackagePath="runtimes/%(Rid)/native/" />
+    <!-- hostfxr's PDB only goes into the symbol package. -->
+    <TfmSpecificDebugSymbolsFile Include="@(_CrossArchHostBinDir->'%(Identity)PDB\hostfxr.pdb')"
+                                 TargetPath="/runtimes/%(Rid)/native/hostfxr.pdb"
+                                 TargetFramework="$(TargetFramework)" />
+  </ItemGroup>
+
+</Project>
