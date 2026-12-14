@@ -7,10 +7,10 @@
       "commitSha": "5f02d1df5ffe9b527b61d270f2c9fd2ad9da95d8"
     },
     {
-      "barId": 345348,
+      "barId": 345452,
       "path": "aspnetcore",
       "remoteUri": "https://github.com/dotnet/aspnetcore",
-      "commitSha": "34d419488f47291719bd7528d3e340adf5eca199"
+      "commitSha": "ef6784da1669da6b31738171415ee77f43457fbf"
     },
     {
       "barId": 344002,
@@ -143,12 +143,12 @@
     {
       "path": "aspnetcore/src/submodules/googletest",
       "remoteUri": "https://github.com/google/googletest",
-      "commitSha": "24990589481d2ed05602a304bee5ca716273762a"
+      "commitSha": "29c6d63146d587e062217a5dfbbbaaedfab04f9e"
     },
     {
       "path": "aspnetcore/src/submodules/MessagePack-CSharp",
       "remoteUri": "https://github.com/aspnet/MessagePack-CSharp.git",
-      "commitSha": "be938cda59c823ee4a672d45d1d7d642a3f34396"
+      "commitSha": "8dafb0f4ad0045ccdefdf9baf30eda05392caee2"
     },
     {
       "path": "nuget-client/submodules/NuGet.Build.Localization",
