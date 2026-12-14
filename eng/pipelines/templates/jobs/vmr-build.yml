@@ -491,6 +491,20 @@ jobs:
         sbomEnabled: false
 
   steps:
+  # Defender's real-time scanning of everything the build writes makes Windows legs ~30% slower
+  # when the agent's work folder isn't covered by the image's Defender exclusions (e.g. F:\ on the
+  # internal pool). Turn off only real-time (on-access) scanning, like roslyn's and msbuild's official
+  # builds: on-demand scans such as the 1ES AntiMalware step still scan the outputs, which a folder
+  # exclusion would also hide. Runs before checkout so that the checkout benefits too.
+  - ${{ if eq(parameters.targetOS, 'windows') }}:
+    - pwsh: |
+        Set-MpPreference -DisableRealtimeMonitoring $true
+        if ((Get-MpComputerStatus).RealTimeProtectionEnabled) {
+          Write-Host "##vso[task.logissue type=warning]Defender real-time protection is still enabled."
+        }
+      displayName: Disable Defender real-time monitoring
+      continueOnError: true
+
   # Writing the ~190k file worktree is a large part of the checkout. Parallel checkout
   # (checkout.workers=0 uses one worker per logical core) makes it 2-2.5x faster on Windows agents.
   # Checkout runs on the host even in container jobs, so configure git there.
