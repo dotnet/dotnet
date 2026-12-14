@@ -141,7 +141,7 @@ extends:
           jobParameters:
             nameSuffix: CdacUnitTests
             # tools.cdactests subset builds both the UnitTests and
-            # DataGeneratorTests projects (wired in eng/Subsets.props). -test
+            # DataGeneratorTests projects (wired in src/coreclr/clr.proj). -test
             # runs them through their xunit harness.
             buildArgs: -s tools.cdactests -c $(_BuildConfig) -test
             timeoutInMinutes: 120

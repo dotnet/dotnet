@@ -49,7 +49,7 @@
                       SkipGetTargetFrameworkProperties="true"
                       Targets="Build"
                       AdditionalProperties="$(ClrRuntimeBuildSubsets);$(TargetCxxLibraryProperties);Configuration=$(CoreCLRConfiguration)" />
-    <ProjectReference Include="@(ProjectToBuild->WithMetadataValue('CoreClrNativeBuild', 'CrossComponents'))"
+    <ProjectReference Include="@(ClrCrossComponentsProjectToBuild)"
                       Condition="'$(CrossHostArch)' != ''"
                       ReferenceOutputAssembly="false"
                       Private="false"

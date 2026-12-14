@@ -11,7 +11,8 @@
     <IncrementalNativeBuild Condition="'$(IncrementalNativeBuild)' == ''">true</IncrementalNativeBuild>
     <BuildNativeHostTests Condition="'$(BuildNativeHostTests)' == ''">false</BuildNativeHostTests>
     <BuildNativeHostProduct Condition="'$(BuildNativeHostProduct)' == ''">true</BuildNativeHostProduct>
-    <BuildCoreHostDependsOn>GenerateRuntimeVersionFile</BuildCoreHostDependsOn>
+    <!-- ResolveProjectReferences builds the native version files. -->
+    <BuildCoreHostDependsOn>ResolveProjectReferences</BuildCoreHostDependsOn>
     <BuildCoreHostDependsOn Condition="'$(EnableSourceControlManagerQueries)' == 'true'">$(BuildCoreHostDependsOn);InitializeSourceControlInformationFromSourceControlManager</BuildCoreHostDependsOn>
     <BuildCoreHostDependsOn Condition="'$(TargetsBrowser)' == 'true'">AcquireEmscriptenSdk;$(BuildCoreHostDependsOn)</BuildCoreHostDependsOn>
     <!-- WASI: the corehost native build needs the wasi-sdk (WASI_SDK_PATH, passed below). -->
@@ -21,6 +22,14 @@
     <NativeVersionFile Condition="$([MSBuild]::IsOsPlatform(Windows))">$(ArtifactsObjDir)_version.h</NativeVersionFile>
     <NativeVersionFile Condition="!$([MSBuild]::IsOsPlatform(Windows)) or '$(TargetsMobile)' == 'true'">$(ArtifactsObjDir)_version.c</NativeVersionFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(NativeVersionFilesProject)"
+                      ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      SetConfiguration="Configuration=$(RuntimeConfiguration)"
+                      GlobalPropertiesToRemove="$(NativeVersionFilesGlobalPropertiesToRemove)" />
+  </ItemGroup>
 
   <Target Name="CopySingleFileHost" AfterTargets="Build">
 
@@ -101,25 +110,9 @@
       upgrading compiler warnings to errors in release branches.
     -->
     <Message Text="&quot;$(BuildScript)&quot; $(BuildArgs) @(NativeCMakeArg, ' ')" Importance="High"/>
-    <Exec Command="&quot;$(BuildScript)&quot; $(BuildArgs) @(NativeCMakeArg, ' ')" IgnoreStandardErrorWarningFormat="true" EnvironmentVariables="$(_CoreHostBuildEnvironmentVariables)"/>
+    <Exec Command="&quot;$(BuildScript)&quot; $(BuildArgs) @(NativeCMakeArg, ' ')" IgnoreStandardErrorWarningFormat="true" EnvironmentVariables="$(_CoreHostBuildEnvironmentVariables)" YieldDuringToolExecution="true" />
   </Target>
 
-  <!-- 
-    This is a workaround when cross-compiling on Windows for non-windows (Mobile for now) targets.
-
-    https://github.com/dotnet/arcade/issues/15496
-  -->
-  <Target Name="_BeforeCrossTargetNativeVersionFile" BeforeTargets="GenerateNativeVersionFile" Condition="$([MSBuild]::IsOsPlatform(Windows)) and '$(TargetsMobile)' == 'true'">
-    <PropertyGroup>
-      <NativeVersionFile>$(ArtifactsObjDir)_version.h</NativeVersionFile>
-    </PropertyGroup>
-  </Target>
-  <Target Name="_AfterCrossTargetNativeVersionFile" AfterTargets="GenerateNativeVersionFile" Condition="$([MSBuild]::IsOsPlatform(Windows)) and '$(TargetsMobile)' == 'true'">
-    <PropertyGroup>
-      <NativeVersionFile>$(ArtifactsObjDir)_version.c</NativeVersionFile>
-    </PropertyGroup>
-  </Target>
-  
   <Target Name="BuildCoreHostOnWindows"
           Condition="'$(HostOS)' == 'windows'"
           AfterTargets="Build"
@@ -182,7 +175,7 @@
       upgrading compiler warnings to errors in release branches.
     -->
     <Message Text="&quot;$(BuildScript)&quot; $(BuildArgs) @(NativeCMakeArg, ' ')" Importance="High"/>
-    <Exec Command="&quot;$(BuildScript)&quot; $(BuildArgs) @(NativeCMakeArg, ' ')" IgnoreStandardErrorWarningFormat="true" EnvironmentVariables="$(_CoreHostBuildEnvironmentVariables)"/>
+    <Exec Command="&quot;$(BuildScript)&quot; $(BuildArgs) @(NativeCMakeArg, ' ')" IgnoreStandardErrorWarningFormat="true" EnvironmentVariables="$(_CoreHostBuildEnvironmentVariables)" YieldDuringToolExecution="true" />
   </Target>
 
   <!-- WASI CoreCLR: stage libWasiHost.a into the runtime pack native dir for the per-app relink.
