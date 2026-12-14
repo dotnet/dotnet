@@ -206,6 +206,9 @@
 
     <!-- If MSBuild exits early, make sure debug output like 'MSBuild_*.failure.txt' ends up in a place we can see it. -->
     <EnvironmentVariables Include="MSBUILDDEBUGPATH=$(ArtifactsLogRepoDir)" />
+    <!-- Allow for slow credential-provider startup and responses on busy build agents. -->
+    <EnvironmentVariables Include="NUGET_PLUGIN_HANDSHAKE_TIMEOUT_IN_SECONDS=120" Condition="'$(NUGET_PLUGIN_HANDSHAKE_TIMEOUT_IN_SECONDS)' == ''" />
+    <EnvironmentVariables Include="NUGET_PLUGIN_REQUEST_TIMEOUT_IN_SECONDS=120" Condition="'$(NUGET_PLUGIN_REQUEST_TIMEOUT_IN_SECONDS)' == ''" />
   </ItemGroup>
 
   <ItemGroup  Condition="'$(DotNetBuildSourceOnly)' == 'true'">
