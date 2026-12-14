@@ -152,16 +152,25 @@ namespace Microsoft.NET.Build.Tasks
                 ? 1
                 : Math.Min(MaxParallelism > 0 ? MaxParallelism : Environment.ProcessorCount, CompilationEntries.Length);
 
-            // Ask the engine for cores so that concurrent compilations don't oversubscribe the machine
-            // while other projects build. The first request never blocks and grants at least one core.
-            IBuildEngine9 coreProvider = parallelism > 1 ? BuildEngine as IBuildEngine9 : null;
+            if (parallelism == 1)
+            {
+                return RunCompilers(parallelism, crossgen2Parallelism: 0);
+            }
+
+            // The concurrent compilations share a thread budget: crossgen2's default thread count, or one thread per
+            // compilation if that's more. Ask the engine for that many cores so that the compilations don't oversubscribe
+            // the machine while other projects build, and limit the compilations and their threads to the granted cores.
+            // The first request never blocks and grants at least one core.
+            int threadBudget = Math.Max(parallelism, DefaultCrossgen2Parallelism);
+            var coreProvider = BuildEngine as IBuildEngine9;
             int acquiredCores = 0;
             if (coreProvider != null)
             {
                 try
                 {
-                    acquiredCores = coreProvider.RequestCores(parallelism);
-                    parallelism = Math.Max(1, Math.Min(parallelism, acquiredCores));
+                    acquiredCores = coreProvider.RequestCores(threadBudget);
+                    threadBudget = Math.Max(1, acquiredCores);
+                    parallelism = Math.Min(parallelism, threadBudget);
                 }
                 catch (Exception e) when (e is NotImplementedException || e is NotSupportedException)
                 {
@@ -170,9 +179,20 @@ namespace Microsoft.NET.Build.Tasks
                 }
             }
 
+            // Split the budget evenly; a running compiler can't use threads that free up when other compilations finish.
+            int crossgen2Parallelism = HasExplicitCrossgen2Parallelism ? 0 : threadBudget / parallelism;
+
+            // Return the cores that the compilations won't use.
+            int unusedCores = crossgen2Parallelism > 0 ? acquiredCores - parallelism * crossgen2Parallelism : 0;
+            if (unusedCores > 0)
+            {
+                coreProvider.ReleaseCores(unusedCores);
+                acquiredCores -= unusedCores;
+            }
+
             try
             {
-                return RunCompilers(parallelism);
+                return RunCompilers(parallelism, crossgen2Parallelism);
             }
             finally
             {
@@ -183,14 +203,14 @@ namespace Microsoft.NET.Build.Tasks
             }
         }
 
-        private bool RunCompilers(int parallelism)
+        // crossgen2Parallelism is the thread count of each compilation, or 0 for crossgen2's default.
+        private bool RunCompilers(int parallelism, int crossgen2Parallelism)
         {
-            // Start the largest inputs first. Each compilation only gets a share of crossgen2's threads, so a large input that
-            // starts last would keep compiling with few threads after the others finished.
+            // Start the largest inputs first. Each compilation only gets a share of the threads, so a large input that starts
+            // last would keep compiling with few threads after the others finished.
             var pendingEntries = new ConcurrentQueue<ITaskItem>(CompilationEntries.OrderByDescending(GetInputFileSize));
             var failedEntries = new List<ITaskItem>();
             var engineSnapshot = new BufferingBuildEngine(BuildEngine);
-            int crossgen2Parallelism = GetCrossgen2Parallelism(parallelism);
             bool success = true;
             ExceptionDispatchInfo firstException = null;
 
@@ -275,23 +295,12 @@ namespace Microsoft.NET.Build.Tasks
             }
         }
 
-        // Split crossgen2's default thread count evenly across the compilations that can run concurrently so that together
-        // they don't use more threads than a single compilation would. The share is fixed because a running compiler's
-        // thread count can't grow when other compilations finish. Returns 0 (use crossgen2's default) if the user
-        // specified a parallelism.
-        private int GetCrossgen2Parallelism(int concurrentCompilations)
-        {
-            if (concurrentCompilations <= 1 ||
-                (Crossgen2ExtraCommandLineArgs?.IndexOf("--parallelism", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0 ||
-                (Crossgen2CompositeExtraCommandLineArgs?.IndexOf("--parallelism", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0)
-            {
-                return 0;
-            }
+        // Mirrors crossgen2's default thread count.
+        private static int DefaultCrossgen2Parallelism => Math.Min(Environment.Is64BitProcess ? 24 : 4, Environment.ProcessorCount);
 
-            // Mirrors crossgen2's default parallelism.
-            int defaultParallelism = Math.Min(Environment.Is64BitProcess ? 24 : 4, Environment.ProcessorCount);
-            return Math.Max(1, defaultParallelism / concurrentCompilations);
-        }
+        private bool HasExplicitCrossgen2Parallelism =>
+            (Crossgen2ExtraCommandLineArgs?.IndexOf("--parallelism", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0 ||
+            (Crossgen2CompositeExtraCommandLineArgs?.IndexOf("--parallelism", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0;
 
         private static bool CreatesCompositeImage(ITaskItem entry)
             => string.Equals(entry.GetMetadata(MetadataKeys.CreateCompositeImage), "true", StringComparison.OrdinalIgnoreCase);

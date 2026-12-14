@@ -23,7 +23,7 @@ namespace Microsoft.DotNet.Build.Tasks
     /// Assemblies whose compilations would be identical are compiled only once, and the result is copied to each
     /// of them. Two compilations are identical when the input files have the same name and content and every
     /// assembly that crossgen2 can load for them (the input's assembly references, transitively, plus
-    /// System.Private.CoreLib, resolved like crossgen2 resolves them) has the same content.
+    /// System.Private.CoreLib, bound by assembly name like crossgen2 binds them) has the same content.
     /// </remarks>
     public sealed class Crossgen : Task, ICancelableTask
     {
@@ -32,8 +32,8 @@ namespace Microsoft.DotNet.Build.Tasks
 
         private readonly CancellationTokenSource _cancellation = new();
         private readonly Dictionary<string, string> _fileHashes = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, string[]> _assemblyReferences = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, Dictionary<string, string>> _referenceFileMaps = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, AssemblyMetadata> _assemblies = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, Dictionary<string, string>> _referenceBindings = new(StringComparer.Ordinal);
 
         /// <summary>
         /// The assemblies to compile. Each assembly is replaced by its ReadyToRun image. The optional
@@ -211,29 +211,31 @@ namespace Microsoft.DotNet.Build.Tasks
         // content of every assembly crossgen2 can load while compiling it.
         private string GetCompilationKey(CompilationInput input)
         {
-            Dictionary<string, string> referenceFiles = GetReferenceFileMap(input.ReferenceDirectories);
-            string inputName = Path.GetFileNameWithoutExtension(input.Assembly);
+            AssemblyMetadata inputAssembly = GetAssemblyMetadata(input.Assembly)
+                ?? throw new InvalidOperationException($"'{input.Assembly}' is not an assembly.");
+            Dictionary<string, string> referenceBindings = GetReferenceBindings(input.ReferenceDirectories);
             var loadableAssemblies = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            var pending = new Stack<string>(GetAssemblyReferences(input.Assembly));
+            var pending = new Stack<string>(inputAssembly.References);
             pending.Push(SystemModuleName);
 
             while (pending.TryPop(out string name))
             {
-                // crossgen2 resolves the input's own name to the input and other names to the references, ignoring case.
+                // crossgen2 loads the input before the references, so the input's own name binds to the input. Names are
+                // compared ignoring case.
                 string normalizedName = name.ToUpperInvariant();
-                if (string.Equals(name, inputName, StringComparison.OrdinalIgnoreCase) || loadableAssemblies.ContainsKey(normalizedName))
+                if (string.Equals(name, inputAssembly.Name, StringComparison.OrdinalIgnoreCase) || loadableAssemblies.ContainsKey(normalizedName))
                 {
                     continue;
                 }
 
-                if (!referenceFiles.TryGetValue(name, out string path))
+                if (!referenceBindings.TryGetValue(name, out string path))
                 {
                     loadableAssemblies.Add(normalizedName, "unresolved");
                     continue;
                 }
 
                 loadableAssemblies.Add(normalizedName, GetFileHash(path));
-                foreach (string reference in GetAssemblyReferences(path))
+                foreach (string reference in GetAssemblyMetadata(path).References)
                 {
                     pending.Push(reference);
                 }
@@ -249,16 +251,20 @@ namespace Microsoft.DotNet.Build.Tasks
             return key.ToString();
         }
 
-        // Mirrors how crossgen2 expands its '-r <directory>/*.dll' arguments: the first file with a given simple name wins.
-        private Dictionary<string, string> GetReferenceFileMap(string[] referenceDirectories)
+        // Maps assembly names to the reference files that crossgen2 binds them to. crossgen2 expands its
+        // '-r <directory>/*.dll' arguments (the first file with a given file name wins), loads all of these files in order,
+        // and binds a name to the first loaded file whose assembly metadata has that name, ignoring case. It skips files
+        // that it can't load.
+        private Dictionary<string, string> GetReferenceBindings(string[] referenceDirectories)
         {
             string cacheKey = string.Join("\n", referenceDirectories);
-            if (_referenceFileMaps.TryGetValue(cacheKey, out Dictionary<string, string> map))
+            if (_referenceBindings.TryGetValue(cacheKey, out Dictionary<string, string> bindings))
             {
-                return map;
+                return bindings;
             }
 
-            map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var fileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bindings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (string directory in referenceDirectories)
             {
                 if (!Directory.Exists(directory))
@@ -268,39 +274,52 @@ namespace Microsoft.DotNet.Build.Tasks
 
                 foreach (string file in Directory.EnumerateFiles(directory, "*.dll"))
                 {
-                    map.TryAdd(Path.GetFileNameWithoutExtension(file), Path.GetFullPath(file));
+                    string path = Path.GetFullPath(file);
+                    if (fileNames.Add(Path.GetFileNameWithoutExtension(file)) && GetAssemblyMetadata(path) is AssemblyMetadata assembly)
+                    {
+                        bindings.TryAdd(assembly.Name, path);
+                    }
                 }
             }
 
-            _referenceFileMaps.Add(cacheKey, map);
-            return map;
+            _referenceBindings.Add(cacheKey, bindings);
+            return bindings;
         }
 
-        private string[] GetAssemblyReferences(string path)
+        // Returns null if the file isn't an assembly.
+        private AssemblyMetadata GetAssemblyMetadata(string path)
         {
-            if (_assemblyReferences.TryGetValue(path, out string[] references))
+            if (_assemblies.TryGetValue(path, out AssemblyMetadata assembly))
             {
-                return references;
+                return assembly;
             }
 
-            using (FileStream stream = File.OpenRead(path))
-            using (var peReader = new PEReader(stream))
+            try
             {
-                if (peReader.HasMetadata)
+                using (FileStream stream = File.OpenRead(path))
+                using (var peReader = new PEReader(stream))
                 {
-                    MetadataReader metadata = peReader.GetMetadataReader();
-                    references = metadata.AssemblyReferences
-                        .Select(handle => metadata.GetString(metadata.GetAssemblyReference(handle).Name))
-                        .ToArray();
-                }
-                else
-                {
-                    references = [];
+                    if (peReader.HasMetadata)
+                    {
+                        MetadataReader metadata = peReader.GetMetadataReader();
+                        if (metadata.IsAssembly)
+                        {
+                            assembly = new AssemblyMetadata(
+                                metadata.GetString(metadata.GetAssemblyDefinition().Name),
+                                metadata.AssemblyReferences
+                                    .Select(handle => metadata.GetString(metadata.GetAssemblyReference(handle).Name))
+                                    .ToArray());
+                        }
+                    }
                 }
             }
+            catch (BadImageFormatException)
+            {
+                // Not an assembly. crossgen2 skips such reference files too.
+            }
 
-            _assemblyReferences.Add(path, references);
-            return references;
+            _assemblies.Add(path, assembly);
+            return assembly;
         }
 
         private string GetFileHash(string path)
@@ -397,6 +416,8 @@ namespace Microsoft.DotNet.Build.Tasks
         private static string[] SplitLines(string text) => text.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
 
         private sealed record CompilationInput(string Assembly, string[] ReferenceDirectories);
+
+        private sealed record AssemblyMetadata(string Name, string[] References);
 
         private sealed record CompilationResult(
             string Assembly,
