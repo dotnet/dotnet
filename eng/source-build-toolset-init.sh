@@ -5,6 +5,24 @@
 
 set -euo pipefail
 
+# Rewrites the SDK version entries of a global.json in place. Both the "sdk"/"version" and the
+# "tools"/"dotnet" entries hold the version of the SDK used to build and are read during the build:
+# the MSBuild SDK resolver uses the former, Arcade's tools.sh the latter. Each substitution is scoped
+# to the object that owns the key so that unrelated entries elsewhere in the file are left alone.
+# Written with sed rather than jq because jq isn't guaranteed to be present on the build images, and
+# via a temporary file because the -i flag isn't portable across GNU and BSD sed.
+function update_global_json_sdk_version() {
+  local global_json_file="$1"
+  local sdk_version="$2"
+  local tmp_file="${global_json_file}.tmp"
+
+  sed -E \
+    -e "/\"sdk\"[[:space:]]*:/,/\}/ s|(\"version\"[[:space:]]*:[[:space:]]*\")[^\"]*\"|\1${sdk_version}\"|" \
+    -e "/\"tools\"[[:space:]]*:/,/\}/ s|(\"dotnet\"[[:space:]]*:[[:space:]]*\")[^\"]*\"|\1${sdk_version}\"|" \
+    "$global_json_file" > "$tmp_file"
+  mv "$tmp_file" "$global_json_file"
+}
+
 function source_only_toolset_init() {
   local custom_sdk_dir="$1"
   local custom_packages_dir="$2"
@@ -28,9 +46,25 @@ function source_only_toolset_init() {
       echo "ERROR: Custom SDK '$custom_sdk_dir/dotnet' does not exist or is not executable"
       exit 1
     fi
-    export SDK_VERSION=$("$custom_sdk_dir/dotnet" --version)
+
+    # Query --list-sdks rather than --version because hostfxr evaluates global.json during --version
+    # and fails when the custom bootstrap SDK is an older patch version than global.json's sdk.version.
+    local sdk_list
+    sdk_list=$("$custom_sdk_dir/dotnet" --list-sdks)
+    SDK_VERSION=$(echo "$sdk_list" | tail -n 1 | cut -d ' ' -f 1)
+    if [ -z "$SDK_VERSION" ]; then
+      echo "ERROR: No SDK found in '$custom_sdk_dir'"
+      exit 1
+    fi
+    export SDK_VERSION
     export CLI_ROOT="$custom_sdk_dir"
     echo "Using custom bootstrap SDK from '$CLI_ROOT', version '$SDK_VERSION'"
+
+    # Point the root global.json at the custom SDK. The SDK resolver and Arcade's tooling both resolve the
+    # SDK through this file, so a version that doesn't match the SDK being used fails the build with
+    # "A compatible .NET SDK was not found" before anything gets built. The repositories underneath get the
+    # same treatment from the UpdateGlobalJsonVersions target in repo-projects/Directory.Build.targets.
+    update_global_json_sdk_version "$repo_root/global.json" "$SDK_VERSION"
   else
     sdkLine=$(grep -m 1 'dotnet' "$repo_root/global.json")
     sdkPattern="\"dotnet\" *: *\"(.*)\""
