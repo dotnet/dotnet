@@ -23,27 +23,27 @@ high-level flow is:
 2. **Pack acquisition** — During the workloads build pass, registered packs are resolved from the
    build's package artifacts (either downloaded or found in previously-built artifacts).
 
-3. **MSI generation** — The `BuildWorkloadMsis` target processes each pack into three MSI nupkgs:
-   - `<PackId>.Msi.x64`
-   - `<PackId>.Msi.x86`
-   - `<PackId>.Msi.arm64`
+3. **MSI generation** — The `BuildWorkloadMsis` target wraps packs as `<PackId>.Msi.<arch>`
+   NuGet packages for the Windows architectures that use them.
 
 4. **Exclusions** — Packs with `ExcludeAsMsi="true"` skip MSI generation (used for Windows-native
    runtimes like `win-x64`, `win-x86`, `win-arm64` that are included directly in the SDK).
 
 ## How the Pipeline Artifact Flow Works
 
-The workloads build runs as a separate build pass (pass 2) in the VMR pipeline, defined in
-`eng/pipelines/templates/stages/vmr-verticals.yml`. It needs access to packages produced by
-other build jobs (short-stack builds, full SDK builds) via the `reuseBuildArtifactsFrom` mechanism.
+The VMR splits workload builds using `WorkloadBuildMode` in
+`eng/pipelines/templates/stages/vmr-verticals.yml`:
 
-The `Windows_Workloads` job (build pass 2) declares which prior jobs' artifacts it needs:
-- `Windows_x64`, `Windows_x86`, `Windows_arm64` — Full SDK build outputs
-- Various short-stack jobs — Mobile and WASM runtime builds (e.g., `Browser_Shortstack_wasm`,
-  `Android_Shortstack_arm64`, `iOS_Shortstack_arm64`, `Browser_CoreCLR_Shortstack`)
+- **`Vertical`** (pass 1): Each Windows vertical builds its own workload manifest MSIs and VS
+  drop. The x64 and arm64 verticals wrap their local Mono AOT cross-compiler packs; x64 also
+  generates the VS components.
+- **`Packs`** (`Windows_Workloads`, pass 2): Builds the short-stack pack MSIs and emsdk pack MSIs.
+  Its `reuseBuildArtifactsFrom` list includes only short-stack jobs, so it can start without
+  waiting for any Windows vertical.
 
-The `reuseBuildArtifactsFrom` list makes packages from those jobs available as if they were
-built locally, so `workloads.csproj` can find and wrap them.
+The Windows SDK bundles still build in pass 3. They get the workload manifest MSIs from their
+matching Windows vertical and continue to reuse all three Windows verticals for apphost MSIs.
+Staging must merge the per-architecture VS drops with the pack drops from `Windows_Workloads`.
 
 ## Short-Stack Builds
 
@@ -55,7 +55,7 @@ dependencies for a specific target. Key examples:
 |----------|---------------|
 | `Browser_Shortstack_wasm` | Mono-based browser-wasm runtime |
 | `Browser_Multithreaded_Shortstack_wasm` | Multithreaded Mono browser-wasm runtime |
-| `Browser_CoreCLR_Shortstack` | CoreCLR-based browser-wasm runtime |
+| `Browser_CoreCLR_Shortstack_wasm` | CoreCLR-based browser-wasm runtime |
 | `Android_Shortstack_arm64` | Android ARM64 runtime |
 | `iOS_Shortstack_arm64` | iOS ARM64 runtime |
 
@@ -94,18 +94,15 @@ and add the producing job to `reuseBuildArtifactsFrom`:
 
 ```yaml
 reuseBuildArtifactsFrom:
-- Windows_x64
-- Windows_x86
-- Windows_arm64
-- ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
-  - Browser_CoreCLR_Shortstack        # <-- Add new short-stack jobs here
-  - Browser_Shortstack_wasm
-  - Browser_Multithreaded_Shortstack_wasm
-  # ... other short-stack jobs
+- Browser_CoreCLR_Shortstack_wasm
+- Browser_Shortstack_wasm
+- Browser_Multithreaded_Shortstack_wasm
+# ... other short-stack jobs
 ```
 
-> **Note:** Packs built by the main `Windows_x64` job (or other full SDK jobs already in the
-> list) do NOT need a separate entry — their artifacts are already available.
+> **Note:** Don't add Windows verticals to this list. Their Mono AOT cross-compiler packs are
+> wrapped in the producing vertical instead. Windows-native runtime packs don't get workload
+> MSIs because they're already included in the SDK.
 
 ### 3. Verify the workload manifest includes the pack
 
@@ -120,10 +117,10 @@ the workload in their upstream repo.
 
 **Diagnosis:**
 1. Check if the pack is listed in `workloads.csproj` — if not, that's your problem.
-2. Check the VMR build logs for the `Windows_Workloads` job to see if the NuGet package is
-   available during the workloads build pass.
-3. If the pack IS listed but not found during build, check that the producing job is in
-   `reuseBuildArtifactsFrom`.
+2. Check whether the package was available to the job that wraps it: the matching Windows vertical
+   for a Mono AOT cross-compiler pack, or `Windows_Workloads` for other packs.
+3. If a short-stack pack is missing from `Windows_Workloads`, check that the producing job is
+   listed in `reuseBuildArtifactsFrom`.
 
 **Symptom:** Workload installs fine on non-Windows but fails on Windows.
 
