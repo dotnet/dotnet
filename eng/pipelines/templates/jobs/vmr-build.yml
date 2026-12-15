@@ -216,7 +216,10 @@ jobs:
 
   # For public projects, we always use the container image if it is specified.
   ${{ else }}:
-    ${{ if ne(parameters.container.image, '') }}:
+    ${{ if and(eq(parameters.pool.os, 'windows'), variables.windowsContainerImage) }}:
+      container:
+        image: ${{ variables.windowsContainerImage }}
+    ${{ elseif ne(parameters.container.image, '') }}:
       container:
         image: ${{ parameters.container.image }}
         options: $(defaultContainerOptions)

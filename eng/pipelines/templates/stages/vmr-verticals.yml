@@ -21,6 +21,10 @@ parameters:
   # run everything
   - full
 
+- name: windowsOnly
+  type: boolean
+  default: false
+
 # True when build is running from dotnet/dotnet directly
 - name: isBuiltFromVmr
   type: boolean
@@ -92,7 +96,7 @@ parameters:
 stages:
 
 #### VERTICAL BUILD (Validation) ####
-- ${{ if and(notin(parameters.scope, 'scout'), or(and(eq(variables['Build.Reason'], 'PullRequest'), containsValue(parameters.verifications, 'unified-build-linux-buildtests')), and(ne(variables['Build.Reason'], 'PullRequest'), ne(variables['System.TeamProject'], 'internal'), containsValue(parameters.verifications, 'unified-build-windows-buildtests')))) }}:
+- ${{ if and(notin(parameters.scope, 'scout'), or(and(not(parameters.windowsOnly), eq(variables['Build.Reason'], 'PullRequest'), containsValue(parameters.verifications, 'unified-build-linux-buildtests')), and(ne(variables['Build.Reason'], 'PullRequest'), ne(variables['System.TeamProject'], 'internal'), containsValue(parameters.verifications, 'unified-build-windows-buildtests')))) }}:
   - stage: VMR_Vertical_Build_Validation
     displayName: VMR Vertical Build Validation
     templateContext:
@@ -106,7 +110,7 @@ stages:
         desiredFinalVersionKind: ${{ parameters.desiredFinalVersionKind }}
     jobs:
 
-    - ${{ if containsValue(parameters.verifications, 'unified-build-linux-buildtests') }}:
+    - ${{ if and(not(parameters.windowsOnly), containsValue(parameters.verifications, 'unified-build-linux-buildtests')) }}:
       - template: ../jobs/vmr-build.yml
         parameters:
           buildName: ${{ format('{0}_Ubuntu_BuildTests', variables.ubuntuName) }}
@@ -179,7 +183,7 @@ stages:
           targetArchitecture: x86
           brandingType: ${{ variables.brandingType }}
 
-    - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
+    - ${{ if and(not(parameters.windowsOnly), not(parameters.excludeRuntimeDependentJobs)) }}:
 
       - ${{ if containsValue(parameters.verifications, 'unified-build-android-arm64') }}:
         - template: ../jobs/vmr-build.yml
@@ -228,7 +232,7 @@ stages:
             brandingType: ${{ variables.brandingType }}
 
     ### Additional jobs for full build ###
-    - ${{ if in(parameters.scope, 'full') }}:
+    - ${{ if and(in(parameters.scope, 'full'), not(parameters.windowsOnly)) }}:
 
       - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
 
@@ -543,6 +547,8 @@ stages:
           targetArchitecture: arm64
           brandingType: ${{ variables.brandingType }}
 
+    - ${{ if in(parameters.scope, 'full') }}:
+
       - template: ../jobs/vmr-build.yml
         parameters:
           buildName: Windows
@@ -609,7 +615,7 @@ stages:
 
       ## Build Pass 2 verticals
 
-      - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
+      - ${{ if and(not(parameters.windowsOnly), not(parameters.excludeRuntimeDependentJobs)) }}:
 
         # build the cross-OS DACs
         - template: ../jobs/vmr-build.yml
@@ -652,7 +658,8 @@ stages:
           - Windows_arm64
           brandingType: ${{ variables.brandingType }}
 
-      # build the workloads
+    # The workload and later SDK bundle jobs need non-Windows shortstack artifacts.
+    - ${{ if and(in(parameters.scope, 'full'), not(parameters.windowsOnly)) }}:
       - template: ../jobs/vmr-build.yml
         parameters:
           buildName: Windows_Workloads
