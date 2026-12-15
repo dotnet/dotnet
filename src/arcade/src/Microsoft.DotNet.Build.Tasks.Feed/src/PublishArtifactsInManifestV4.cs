@@ -137,12 +137,6 @@ public class PublishArtifactsInManifestV4 : PublishArtifactsInManifestBase
                     shortLinkUrls.Add($"dotnet/{akaMSChannelName}/{BuildQuality}");
                 }
 
-                // If there are no channel names, default to dotnet/
-                if (!targetChannelConfig.AkaMSChannelNames.Any())
-                {
-                    shortLinkUrls.Add("dotnet/");
-                }
-
                 var targetFeedsSetup = new SetupTargetFeedConfigV4(
                     targetChannelConfig: targetChannelConfig,
                     buildModel: BuildModel,

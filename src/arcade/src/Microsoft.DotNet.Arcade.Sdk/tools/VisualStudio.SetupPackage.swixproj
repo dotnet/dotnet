@@ -8,6 +8,11 @@
       SwrPackageName              Name of the component (VSIX)
       IntermediateOutputPath      Intermediate output path.
       SwixBuildPath               SwixBuild package path.
+
+    Optional variables:
+      PackageType                 Type of the package to build ("vsix" by default). Use "manifest" to only build the package manifest
+                                  for packages that are not VSIX (e.g. exe). The payloads of the package are copied next to the manifest.
+      TargetExt                   Extension of the output file (".vsix" by default). Must be ".json" if PackageType is "manifest".
   -->
 
   <PropertyGroup>

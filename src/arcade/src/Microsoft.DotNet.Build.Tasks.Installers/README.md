@@ -25,6 +25,8 @@ If you want to create MSIs for the target RID that target other architecture ins
 
 To control the order in which an older product is removed during an upgrade, set the `MajorUpgradeSchedule` property to a value defined [here](https://wixtoolset.org/documentation/manual/v3/xsd/wix/majorupgrade.html).  The default is `afterInstallInitialize`.
 
+With WiX 5 (`UseWix5`), the harvested files are spread across up to eight cabinets (more if needed to keep each cabinet within 1 GB of content, well below the 2 GB cabinet limit) so that WiX compresses them in parallel; files with identical content stay in the same cabinet because WiX stores them only once per cabinet. Set the `WixAssignFilesToCabinets` property to `false` to use a single media template instead. Projects that build their own WiX authoring can use the `AssignFilesToCabinets` task on their harvested source file; the task also authors the `Media` elements.
+
 ### Linux package configuration
 
 To add package dependencies for linux packages, add a `LinuxPackageDependency` item with the version in the `Version` metadata.

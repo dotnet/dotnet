@@ -5,9 +5,9 @@
          CoherentParentDependency="Microsoft.NETCore.App.Ref" to this dependency in the band's
          src/sdk/eng/Version.Details.xml; darc resolves it from this file at the 1xx commit.
          See docs/VMR-Managing-SDK-Bands.md. -->
-    <Dependency Name="Microsoft.NET.Runtime.Emscripten.Internal" Version="12.0.0-alpha.1.26606.1">
+    <Dependency Name="Microsoft.NET.Runtime.Emscripten.Internal" Version="12.0.0-alpha.1.26611.1">
       <Uri>https://github.com/dotnet/emsdk</Uri>
-      <Sha>e9971ab9337dad5f4fbc857bf187f69e364502f2</Sha>
+      <Sha>878a008e02dbc202bc585db28d25927314cc7c23</Sha>
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
