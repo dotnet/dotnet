@@ -73,10 +73,10 @@
       "commitSha": "92cd5e94c63604759f362bda225ea97bb89d02bd"
     },
     {
-      "barId": 344007,
+      "barId": 345363,
       "path": "scenario-tests",
       "remoteUri": "https://github.com/dotnet/scenario-tests",
-      "commitSha": "5535de2b5acd83f3f21e0545b69c1f5c640e2e13"
+      "commitSha": "0cb0b8c079b822d57e08cf4410c3ded08e851b1d"
     },
     {
       "barId": 345421,
