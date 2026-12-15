@@ -23,6 +23,7 @@ resources:
     ref: refs/tags/release
 
 variables:
+  AGENT_RESTRICT_EOL_NODE_VERSIONS: true
   BINLOG_DIRECTORY: $(Build.StagingDirectory)/binlog
   DOTNET_NOLOGO: 1
   NUGET_EXPERIMENTAL_CHAIN_BUILD_RETRY_POLICY: 3,1000

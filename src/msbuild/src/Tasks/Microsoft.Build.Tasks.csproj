@@ -19,6 +19,7 @@
     <IncludeSatelliteOutputInPack>false</IncludeSatelliteOutputInPack>
     <ApplyNgenOptimization Condition="'$(TargetFramework)' == '$(FullFrameworkTFM)'">full</ApplyNgenOptimization>
     <EnablePackageValidation>true</EnablePackageValidation>
+    <BuildAnalyzer Condition="'$(BuildAnalyzer)' == ''">true</BuildAnalyzer>
   </PropertyGroup>
 
   <ItemGroup>
@@ -208,6 +209,7 @@
     <Compile Include="Telemetry.cs" />
     <Compile Include="ToolTaskExtension.cs" />
     <Compile Include="Touch.cs" />
+    <Compile Include="ArchiveEntryPatterns.cs" />
     <Compile Include="Unzip.cs" />
     <Compile Include="Utilities\StrongNameHelpers.cs" />
     <Compile Include="VisualBasicParserUtilities.cs" />

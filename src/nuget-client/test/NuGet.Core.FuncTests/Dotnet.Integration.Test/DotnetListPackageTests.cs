@@ -1436,6 +1436,82 @@ namespace Dotnet.Integration.Test
         }
 
         [Fact]
+        public async Task VulnerableOption_WithNuGetAuditSuppress_ExcludesSuppressedAdvisories()
+        {
+            // Arrange
+            using var pathContext = _fixture.CreateSimpleTestPathContext();
+            var projectA = XPlatTestUtils.CreateProject("ProjectA", pathContext, TestConstants.ProjectTargetFramework);
+
+            var packageC100 = new SimpleTestPackageContext("PackageC", "1.0.0");
+            var packageB100 = new SimpleTestPackageContext("PackageB", "1.0.0")
+            {
+                PerFrameworkDependencies =
+                {
+                    { NuGetFramework.Parse(TestConstants.ProjectTargetFramework), new List<SimpleTestPackageContext> { packageC100 } }
+                }
+            };
+            var packageA100 = new SimpleTestPackageContext("PackageA", "1.0.0");
+            await SimpleTestPackageUtility.CreatePackagesAsync(pathContext.PackageSource, packageA100, packageB100, packageC100);
+
+            using var mockServer = new FileSystemBackedV3MockServer(pathContext.PackageSource, sourceReportsVulnerabilities: true);
+            var packageSource = new PackageSource(mockServer.ServiceIndexUri, "source");
+            pathContext.Settings.RemoveSource(packageSource.Name);
+            pathContext.Settings.AddSource(packageSource.Name, packageSource.Source, allowInsecureConnectionsValue: "true");
+            mockServer.Start();
+
+            mockServer.Vulnerabilities.Add("PackageA", new List<(Uri, PackageVulnerabilitySeverity, VersionRange)>
+            {
+                (new Uri("https://contoso.com/advisory-a"), PackageVulnerabilitySeverity.Moderate, VersionRange.Parse("[1.0.0]"))
+            });
+            mockServer.Vulnerabilities.Add("PackageB", new List<(Uri, PackageVulnerabilitySeverity, VersionRange)>
+            {
+                (new Uri("https://contoso.com/advisory-b1"), PackageVulnerabilitySeverity.Moderate, VersionRange.Parse("[1.0.0]")),
+                (new Uri("https://contoso.com/advisory-b2"), PackageVulnerabilitySeverity.High, VersionRange.Parse("[1.0.0]"))
+            });
+            mockServer.Vulnerabilities.Add("PackageC", new List<(Uri, PackageVulnerabilitySeverity, VersionRange)>
+            {
+                (new Uri("https://contoso.com/advisory-c"), PackageVulnerabilitySeverity.Low, VersionRange.Parse("[1.0.0]"))
+            });
+
+            var projectXml = XDocument.Load(projectA.ProjectPath);
+            projectXml.Root.Add(new XElement("ItemGroup",
+                new XElement("NuGetAuditSuppress", new XAttribute("Include", "https://contoso.com/advisory-a")),
+                new XElement("NuGetAuditSuppress", new XAttribute("Include", "https://contoso.com/advisory-b1")),
+                new XElement("NuGetAuditSuppress", new XAttribute("Include", "https://contoso.com/advisory-c"))));
+            projectXml.Save(projectA.ProjectPath);
+
+            string projectDir = Directory.GetParent(projectA.ProjectPath).FullName;
+            _fixture.RunDotnetExpectSuccess(projectDir, "add package PackageA --version 1.0.0", testOutputHelper: _testOutputHelper);
+            _fixture.RunDotnetExpectSuccess(projectDir, "add package PackageB --version 1.0.0", testOutputHelper: _testOutputHelper);
+
+            // Act
+            CommandRunnerResult result = _fixture.RunDotnetExpectSuccess(projectDir, "list package --vulnerable --include-transitive --format json", testOutputHelper: _testOutputHelper);
+
+            // Assert
+            var json = JObject.Parse(result.AllOutput);
+            var projects = (JArray)json.SelectToken("$.projects");
+            projects.Should().NotBeNull();
+            projects.Count.Should().Be(1);
+
+            var frameworks = (JArray)projects[0].SelectToken("$.frameworks");
+            frameworks.Should().NotBeNull();
+            frameworks.Count.Should().Be(1);
+
+            var topLevelPackages = (JArray)frameworks[0].SelectToken("$.topLevelPackages");
+            topLevelPackages.Should().NotBeNull();
+            topLevelPackages.Count.Should().Be(1, "PackageA is fully suppressed and only PackageB has an unsuppressed advisory");
+
+            JToken package = topLevelPackages[0];
+            package["id"].ToString().Should().Be("PackageB");
+            var vulnerabilities = (JArray)package["vulnerabilities"];
+            vulnerabilities.Should().NotBeNull();
+            vulnerabilities.Count.Should().Be(1);
+            vulnerabilities[0]["advisoryurl"].ToString().Should().Be("https://contoso.com/advisory-b2");
+
+            frameworks[0].SelectToken("$.transitivePackages").Should().BeNull("transitive PackageC is suppressed");
+        }
+
+        [Fact]
         public async Task DotnetListPackage_SingleTargetWithAlias_Succeeds()
         {
             // Arrange

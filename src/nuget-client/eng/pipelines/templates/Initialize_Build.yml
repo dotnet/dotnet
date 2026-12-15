@@ -1,10 +1,11 @@
 steps:
-- task: PowerShell@1
+- task: PowerShell@2
   displayName: "Update Build Number"
   name: "updatebuildnumber"
   inputs:
-    scriptType: "inlineScript"
-    inlineScript: |
+    targetType: "inline"
+    failOnStderr: true
+    script: |
       try {
         $FullBuildNumber = "$(SemanticVersion).$(BuildRevision)"
         if ([System.String]::IsNullOrEmpty($env:VsTargetChannelOverride) -eq $false) {

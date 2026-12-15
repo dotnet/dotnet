@@ -1,10 +1,10 @@
 {
   "repositories": [
     {
-      "barId": 344537,
+      "barId": 345432,
       "path": "arcade",
       "remoteUri": "https://github.com/dotnet/arcade",
-      "commitSha": "7946ca21ea5d4c40977e6decdd8fdeb09c135963"
+      "commitSha": "5f02d1df5ffe9b527b61d270f2c9fd2ad9da95d8"
     },
     {
       "barId": 329538,
@@ -19,22 +19,22 @@
       "commitSha": "80f51a6e37e0bb302786a96d15574f9f78c74edf"
     },
     {
-      "barId": 344066,
+      "barId": 345472,
       "path": "fsharp",
       "remoteUri": "https://github.com/dotnet/fsharp",
-      "commitSha": "bc345e8962e16dade6c09851389d945931a8a399"
+      "commitSha": "4008612571d946897345d943d9e9de131c463d2f"
     },
     {
-      "barId": 344428,
+      "barId": 345394,
       "path": "msbuild",
       "remoteUri": "https://github.com/dotnet/msbuild",
-      "commitSha": "57ccee67984a6d8aef5271daca08895d4d7532d7"
+      "commitSha": "f4427a6e5c2b059cd3f3cf7108fb7f91dc047c34"
     },
     {
-      "barId": 343864,
+      "barId": 345232,
       "path": "nuget-client",
       "remoteUri": "https://github.com/nuget/nuget.client",
-      "commitSha": "231467f041f6c33dbe2a3610591a59f29bb14757"
+      "commitSha": "7a84dac70389380433c19c244f6c26fc2df55688"
     },
     {
       "barId": 344643,
@@ -49,10 +49,10 @@
       "commitSha": "bf24f41a98492af58516d6aa654cf2ccf752b3f6"
     },
     {
-      "barId": 343943,
+      "barId": 345429,
       "path": "sdk",
       "remoteUri": "https://github.com/dotnet/sdk",
-      "commitSha": "6c47ae2cfeb03d11164885f7f085e04b9124af1e"
+      "commitSha": "5dc79c37defc5db347ac3b018505e30c0580f3a5"
     },
     {
       "barId": 340294,
@@ -67,10 +67,10 @@
       "commitSha": "0db133d702b01b0d4bf893a0e9a1609acfeefd5c"
     },
     {
-      "barId": 342975,
+      "barId": 344917,
       "path": "vstest",
       "remoteUri": "https://github.com/microsoft/vstest",
-      "commitSha": "e64809899bc08af9699288d0a3410b6d1105dfc1"
+      "commitSha": "af35333abf9f18cb72d664a41d3229e24dc207d0"
     }
   ],
   "submodules": [
