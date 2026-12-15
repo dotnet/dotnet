@@ -154,6 +154,7 @@ stages:
           pool: ${{ parameters.pool_Windows }}
           targetOS: windows
           targetArchitecture: x64
+          extraProperties: /p:WorkloadBuildMode=Vertical
           tagPipelineBuildWithSdkVersion: ${{ parameters.isOfficialBuild }}
           brandingType: ${{ variables.brandingType }}
           sourceIndexName: dotnet-dotnet-windows
@@ -170,6 +171,7 @@ stages:
           pool: ${{ parameters.pool_Windows }}
           targetOS: windows
           targetArchitecture: x86
+          extraProperties: /p:WorkloadBuildMode=Vertical
           brandingType: ${{ variables.brandingType }}
 
     - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
@@ -639,6 +641,7 @@ stages:
           pool: ${{ parameters.pool_Windows }}
           targetOS: windows
           targetArchitecture: arm64
+          extraProperties: /p:WorkloadBuildMode=Vertical
           brandingType: ${{ variables.brandingType }}
 
       - ${{ if parameters.enablePgo }}:
@@ -717,7 +720,9 @@ stages:
           - Windows_arm64
           brandingType: ${{ variables.brandingType }}
 
-      # build the workloads
+      # build the workload pack MSIs for the packs built by the short-stack verticals and the emsdk packs.
+      # The workload manifest MSIs, the Mono AOT cross compiler pack MSIs and the VS components are built
+      # by the Windows verticals (WorkloadBuildMode=Vertical), so this job doesn't depend on them.
       - template: ../jobs/vmr-build.yml
         parameters:
           buildName: Windows_Workloads
@@ -729,11 +734,8 @@ stages:
           targetOS: windows
           targetArchitecture: x64
           buildPass: 2
-          extraProperties: /p:BuildWorkloads=true
+          extraProperties: /p:BuildWorkloads=true /p:WorkloadBuildMode=Packs
           reuseBuildArtifactsFrom:
-          - Windows_x64
-          - Windows_x86
-          - Windows_arm64
           - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
             - Browser_CoreCLR_Shortstack_wasm
             - Browser_Shortstack_wasm
@@ -767,7 +769,6 @@ stages:
           targetArchitecture: x64
           buildPass: 3
           reuseBuildArtifactsFrom:
-          - Windows_Workloads_x64_BuildPass2
           - Windows_x64
           - Windows_x86
           - Windows_arm64
@@ -784,7 +785,6 @@ stages:
           targetArchitecture: x86
           buildPass: 3
           reuseBuildArtifactsFrom:
-          - Windows_Workloads_x64_BuildPass2
           - Windows_x64
           - Windows_x86
           - Windows_arm64
@@ -801,7 +801,6 @@ stages:
           targetArchitecture: arm64
           buildPass: 3
           reuseBuildArtifactsFrom:
-          - Windows_Workloads_x64_BuildPass2
           - Windows_x64
           - Windows_x86
           - Windows_arm64
