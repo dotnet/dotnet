@@ -2396,7 +2396,8 @@ int GenTreeCall::GetNonStandardAddedArgCount(Compiler* compiler) const
 //
 bool GenTreeCall::IsDevirtualizationCandidate(Compiler* compiler) const
 {
-    return IsVirtual() || (IsGenericVirtual(compiler) && (JitConfig.JitEnableGenericVirtualDevirtualization() != 0));
+    return IsVirtual() || IsR2RInterfaceLdvirtftn() ||
+           (IsGenericVirtual(compiler) && (JitConfig.JitEnableGenericVirtualDevirtualization() != 0));
 }
 
 //-------------------------------------------------------------------------
@@ -8037,7 +8038,7 @@ unsigned Compiler::gtSetEvalOrderMinOpts(GenTree* tree)
         // Check for a nilary operator
         if (op1 == nullptr)
         {
-            // E.g. void GT_RETURN, GT_RETFIT
+            // E.g. void GT_RETURN.
             assert(op2 == nullptr);
             return 0;
         }
@@ -12412,6 +12413,7 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         case GT_INC_SATURATE:
         case GT_RETURNTRAP:
         case GT_RETURN_SUSPEND:
+        case GT_RETFILT:
         case GT_PATCHPOINT_FORCED:
         case GT_NONLOCAL_JMP:
             m_edge = &m_node->AsUnOp()->gtOp1;
@@ -12431,7 +12433,6 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         // Unary operators with an optional operand
         case GT_FIELD_ADDR:
         case GT_RETURN:
-        case GT_RETFILT:
             if (m_node->AsUnOp()->gtOp1 == nullptr)
             {
                 assert(m_node->NullOp1Legal());
@@ -16031,10 +16032,12 @@ GenTree* Compiler::gtFoldExprCall(GenTreeCall* call)
 
             CORINFO_CLASS_HANDLE cls0 = gtGetClassHandle(arg0, &isArg0Exact, &isArg0NonNull);
             CORINFO_CLASS_HANDLE cls1 = gtGetClassHandle(arg1, &isArg1Exact, &isArg1NonNull);
-            // A null receiver should throw, but a null argument must return false.
+            // A null receiver must throw after evaluating arg1, while a null argument must return false.
+            // Also avoid folding when arg1 has observable side effects and arg0 is not a fresh non-null box.
             // Shared enum types may have the same canonical handle but different runtime types.
             if ((cls0 != cls1) || (cls0 == NO_CLASS_HANDLE) || !isArg0Exact || !isArg1Exact || !isArg1NonNull ||
-                eeIsSharedInst(cls0))
+                eeIsSharedInst(cls0) ||
+                ((!isArg0NonNull || !arg0->IsBoxedValue()) && ((arg1->gtFlags & GTF_OBS_EFFECT) != 0)))
             {
                 break;
             }
@@ -16922,7 +16925,8 @@ GenTree* Compiler::gtFoldExprSpecial(GenTree* tree)
 
         case GT_SUB:
         {
-            if ((op2 == cons) && (val == 0) && !op1->OperIsConst())
+            // Only fold (x - 0) when it doesn't change the tree type.
+            if ((op2 == cons) && (val == 0) && (genActualType(op1) == type))
             {
                 goto DONE_FOLD;
             }
@@ -17523,10 +17527,17 @@ GenTree* Compiler::gtTryRemoveBoxUpstreamEffects(GenTree* op, BoxRemovalOptions 
         }
     }
 
+    // The copy store implicitly normalizes small-typed values. Add an explicit narrowing cast if needed.
+    GenTree* boxedValue = copySrc;
+    if (varTypeIsSmall(copy) && fgCastNeeded(copySrc, copy->TypeGet()))
+    {
+        boxedValue = gtNewCastNode(TYP_INT, copySrc, false, copy->TypeGet());
+    }
+
     // If this was a trial removal, we're done.
     if (options == BR_DONT_REMOVE)
     {
-        return copySrc;
+        return boxedValue;
     }
 
     if (options == BR_DONT_REMOVE_WANT_TYPE_HANDLE)
@@ -17593,7 +17604,7 @@ GenTree* Compiler::gtTryRemoveBoxUpstreamEffects(GenTree* op, BoxRemovalOptions 
     }
     else
     {
-        return copySrc;
+        return boxedValue;
     }
 }
 
@@ -23407,6 +23418,7 @@ bool GenTree::isEmbeddedMaskingCompatible() const
 //
 // Arguments:
 //   comp               - The compiler
+//   tgtSimdSize        - The vector size of the blend, in bytes
 //   tgtMaskSize        - The mask size to check compatibility against
 //   tgtSimdBaseJitType - The target simd base jit type to use if supported
 //   broadcastOpIndex   - A pointer to receive the position of the operand supporting broadcast
@@ -23419,6 +23431,7 @@ bool GenTree::isEmbeddedMaskingCompatible() const
 //   after containment analysis before embedding the mask.
 //
 bool GenTree::isEmbeddedMaskingCompatible(Compiler*  comp,
+                                          unsigned   tgtSimdSize,
                                           unsigned   tgtMaskSize,
                                           var_types& tgtSimdBaseType,
                                           size_t*    broadcastOpIndex /* = nullptr */)
@@ -23455,6 +23468,12 @@ bool GenTree::isEmbeddedMaskingCompatible(Compiler*  comp,
     NamedIntrinsic            intrinsic    = node->GetHWIntrinsicId();
     var_types                 simdBaseType = node->GetSimdBaseType();
     var_types                 simdType     = node->TypeGet();
+
+    // An extraction can have a SIMD size larger than its result width.
+    if ((node->GetSimdSize() != tgtSimdSize) || (genTypeSize(simdType) != tgtSimdSize))
+    {
+        return false;
+    }
 
     instruction ins = HWIntrinsicInfo::lookupIns(intrinsic, simdBaseType, comp);
 

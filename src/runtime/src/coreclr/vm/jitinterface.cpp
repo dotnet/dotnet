@@ -12715,6 +12715,7 @@ HRESULT CEECodeGenInfo::allocPgoInstrumentationBySchema(
     STANDARD_VM_CONTRACT;
 
     HRESULT hr = E_FAIL;
+    *pInstrumentationData = nullptr;
 
     JIT_TO_EE_TRANSITION();
 
@@ -14899,7 +14900,7 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
         return FALSE;
     }
 
-    MemoryBarrier();
+    minipal_memory_barrier();
     *entry = result;
 
     return TRUE;
