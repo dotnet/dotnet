@@ -593,9 +593,13 @@ jobs:
           throw 'Python archive SHA256 mismatch.'
         }
         Expand-Archive -LiteralPath $archive -DestinationPath $installPath
-        & (Join-Path $installPath 'python.exe') --version
+        # Restore normal script-directory imports for the runtime's Python generators.
+        Remove-Item -LiteralPath (Join-Path $installPath 'python314._pth')
+        $python = Join-Path $installPath 'python.exe'
+        $eventPipeGenerator = Join-Path $env:BUILD_SOURCESDIRECTORY 'src\runtime\src\coreclr\scripts\genEventPipe.py'
+        & $python -B $eventPipeGenerator --help | Out-Null
         if ($LASTEXITCODE -ne 0) {
-          throw "Python failed to start (exit code $LASTEXITCODE)."
+          throw "Python could not load the EventPipe generator (exit code $LASTEXITCODE)."
         }
         Write-Host "##vso[task.prependpath]$installPath"
       displayName: Install Python in the container
