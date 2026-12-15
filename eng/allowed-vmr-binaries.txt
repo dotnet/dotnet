@@ -94,8 +94,8 @@ src/runtime/src/libraries/System.Reflection.Metadata/tests/Resources/WinRT/Lib.w
 src/runtime/src/libraries/System.Runtime.Serialization.Xml/tests/Canonicalization/baselines/ReaderWriter_C14N_BaselineXML_Binary.xml
 src/runtime/src/mono/mono/eglib/test/*.txt
 src/runtime/src/mono/mono/tests/exiting/*.out
-src/runtime/src/mono/wasm/testassets/**/*.dat
-src/runtime/src/mono/wasm/testassets/**/*.o
+src/runtime/src/wasm/testassets/**/*.dat
+src/runtime/src/wasm/testassets/**/*.o
 src/runtime/src/tests/FunctionalTests/Android/Device_Emulator/AOT_PROFILED/*.mibc
 src/runtime/src/tests/FunctionalTests/Android/Device_Emulator/AOT_PROFILED/*.nettrace
 src/runtime/src/**/tests/**/*.res
