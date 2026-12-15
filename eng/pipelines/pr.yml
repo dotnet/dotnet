@@ -17,9 +17,6 @@ trigger: none
 pr: none
 
 variables:
-- name: windowsContainerImage
-  value: mcr.microsoft.com/dotnet/framework/sdk:4.8.1
-
 - ${{ if eq(variables['System.TeamProject'], 'public') }}:
   - name: skipComponentGovernanceDetection  # we run CG on internal builds only
     value: true
@@ -40,6 +37,9 @@ stages:
   parameters:
     scope: full
     windowsOnly: true
+    windowsContainer:
+      image: mcr.microsoft.com/dotnet/framework/sdk:4.8.1
+      name: ''
     verifications:
     - unified-build-windows-buildtests
     - unified-build-windows-x64

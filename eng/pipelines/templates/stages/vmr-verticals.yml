@@ -25,6 +25,12 @@ parameters:
   type: boolean
   default: false
 
+- name: windowsContainer
+  type: object
+  default:
+    image: ''
+    name: ''
+
 # True when build is running from dotnet/dotnet directly
 - name: isBuiltFromVmr
   type: boolean
@@ -132,6 +138,7 @@ stages:
           isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
           isCodeqlActive: ${{ parameters.isCodeqlActive }}
           pool: ${{ parameters.pool_Windows }}
+          container: ${{ parameters.windowsContainer }}
           targetOS: windows
           targetArchitecture: x64
           extraProperties: /p:DotNetBuildTests=true
@@ -160,6 +167,7 @@ stages:
           signType: ${{ variables.signType }}
           signDac: ${{ variables.signDacEnabled }}
           pool: ${{ parameters.pool_Windows }}
+          container: ${{ parameters.windowsContainer }}
           targetOS: windows
           targetArchitecture: x64
           tagPipelineBuildWithSdkVersion: ${{ parameters.isOfficialBuild }}
@@ -179,6 +187,7 @@ stages:
           signType: ${{ variables.signType }}
           signDac: ${{ variables.signDacEnabled }}
           pool: ${{ parameters.pool_Windows }}
+          container: ${{ parameters.windowsContainer }}
           targetOS: windows
           targetArchitecture: x86
           brandingType: ${{ variables.brandingType }}
@@ -558,6 +567,7 @@ stages:
           signType: ${{ variables.signType }}
           signDac: ${{ variables.signDacEnabled }}
           pool: ${{ parameters.pool_Windows }}
+          container: ${{ parameters.windowsContainer }}
           targetOS: windows
           targetArchitecture: arm64
           brandingType: ${{ variables.brandingType }}
@@ -572,6 +582,7 @@ stages:
             signType: ${{ variables.signType }}
             signDac: ${{ variables.signDacEnabled }}
             pool: ${{ parameters.pool_Windows }}
+            container: ${{ parameters.windowsContainer }}
             targetOS: windows
             targetArchitecture: x86
             brandingType: ${{ variables.brandingType }}
@@ -583,6 +594,7 @@ stages:
           isCodeqlActive: ${{ parameters.isCodeqlActive }}
           sign: false
           pool: ${{ parameters.pool_Windows }}
+          container: ${{ parameters.windowsContainer }}
           targetOS: windows
           targetArchitecture: x64
           extraProperties: /p:PgoInstrument=true
@@ -596,6 +608,7 @@ stages:
             isCodeqlActive: ${{ parameters.isCodeqlActive }}
             sign: false
             pool: ${{ parameters.pool_Windows }}
+            container: ${{ parameters.windowsContainer }}
             targetOS: windows
             targetArchitecture: x86
             extraProperties: /p:PgoInstrument=true
@@ -608,6 +621,7 @@ stages:
           isCodeqlActive: ${{ parameters.isCodeqlActive }}
           sign: false
           pool: ${{ parameters.pool_Windows }}
+          container: ${{ parameters.windowsContainer }}
           targetOS: windows
           targetArchitecture: arm64
           extraProperties: /p:PgoInstrument=true
@@ -627,6 +641,7 @@ stages:
             signType: ${{ variables.signType }}
             signDac: ${{ variables.signDacEnabled }}
             pool: ${{ parameters.pool_Windows }}
+            container: ${{ parameters.windowsContainer }}
             targetOS: windows
             targetArchitecture: x86
             buildPass: 2
@@ -648,6 +663,7 @@ stages:
           sign: ${{ variables.signEnabled }}
           signType: ${{ variables.signType }}
           pool: ${{ parameters.pool_Windows }}
+          container: ${{ parameters.windowsContainer }}
           targetOS: windows
           targetArchitecture: x64
           buildPass: 2
@@ -669,6 +685,7 @@ stages:
           signType: ${{ variables.signType }}
           brandingType: ${{ variables.brandingType }}
           pool: ${{ parameters.pool_Windows }}
+          container: ${{ parameters.windowsContainer }}
           targetOS: windows
           targetArchitecture: x64
           buildPass: 2
@@ -703,6 +720,7 @@ stages:
           signType: ${{ variables.signType }}
           brandingType: ${{ variables.brandingType }}
           pool: ${{ parameters.pool_Windows }}
+          container: ${{ parameters.windowsContainer }}
           targetOS: windows
           targetArchitecture: x64
           buildPass: 3
@@ -722,6 +740,7 @@ stages:
           signType: ${{ variables.signType }}
           brandingType: ${{ variables.brandingType }}
           pool: ${{ parameters.pool_Windows }}
+          container: ${{ parameters.windowsContainer }}
           targetOS: windows
           targetArchitecture: arm64
           buildPass: 3
