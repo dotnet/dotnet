@@ -723,20 +723,20 @@ stages:
       # build the workload pack MSIs for the packs built by the short-stack verticals and the emsdk packs.
       # The workload manifest MSIs, the Mono AOT cross compiler pack MSIs and the VS components are built
       # by the Windows verticals (WorkloadBuildMode=Vertical), so this job doesn't depend on them.
-      - template: ../jobs/vmr-build.yml
-        parameters:
-          buildName: Windows_Workloads
-          isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
-          sign: ${{ variables.signEnabled }}
-          signType: ${{ variables.signType }}
-          brandingType: ${{ variables.brandingType }}
-          pool: ${{ parameters.pool_Windows }}
-          targetOS: windows
-          targetArchitecture: x64
-          buildPass: 2
-          extraProperties: /p:BuildWorkloads=true /p:WorkloadBuildMode=Packs
-          reuseBuildArtifactsFrom:
-          - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
+      - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
+        - template: ../jobs/vmr-build.yml
+          parameters:
+            buildName: Windows_Workloads
+            isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
+            sign: ${{ variables.signEnabled }}
+            signType: ${{ variables.signType }}
+            brandingType: ${{ variables.brandingType }}
+            pool: ${{ parameters.pool_Windows }}
+            targetOS: windows
+            targetArchitecture: x64
+            buildPass: 2
+            extraProperties: /p:BuildWorkloads=true /p:WorkloadBuildMode=Packs
+            reuseBuildArtifactsFrom:
             - Browser_CoreCLR_Shortstack_wasm
             - Browser_Shortstack_wasm
             - Browser_Multithreaded_Shortstack_wasm
