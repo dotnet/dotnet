@@ -187,9 +187,24 @@
                        Condition="'$(UseCustomDirectoryHarvesting)' == 'true' and '$(OutputFilesCandleVariable)' != ''" />
     </ItemGroup>
 
+    <!--
+      File names, relative to the shared framework directory, registered by werrelatedkeys.wxs.
+      The list properties accept semicolon-separated file names.
+    -->
+    <PropertyGroup Condition="'$(IncludeWerRelatedKeys)' == 'true'">
+      <WerRuntimeExceptionHelperModules Condition="'$(WerRuntimeExceptionHelperModules)' == ''">mscordaccore.dll</WerRuntimeExceptionHelperModules>
+      <WerKnownManagedDebuggingDlls Condition="'$(WerKnownManagedDebuggingDlls)' == ''">mscordaccore.dll</WerKnownManagedDebuggingDlls>
+      <WerKnownFunctionTableDlls Condition="'$(WerKnownFunctionTableDlls)' == ''">mscordaccore.dll</WerKnownFunctionTableDlls>
+      <WerMiniDumpAuxiliaryDll Condition="'$(WerMiniDumpAuxiliaryDll)' == ''">mscordaccore.dll</WerMiniDumpAuxiliaryDll>
+    </PropertyGroup>
+
     <ItemGroup Condition="'$(IncludeWerRelatedKeys)' == 'true'">
       <WixSrcFile Include="$(MSBuildThisFileDirectory)product/werrelatedkeys.wxs" />
       <CandleVariables Include="WerRelatedKeys" Value="true" />
+      <CandleVariables Include="WerRuntimeExceptionHelperModules" Value="$(WerRuntimeExceptionHelperModules)" />
+      <CandleVariables Include="WerKnownManagedDebuggingDlls" Value="$(WerKnownManagedDebuggingDlls)" />
+      <CandleVariables Include="WerKnownFunctionTableDlls" Value="$(WerKnownFunctionTableDlls)" />
+      <CandleVariables Include="WerMiniDumpAuxiliaryDll" Value="$(WerMiniDumpAuxiliaryDll)" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(IncludeBreadcrumbStoreFolder)' == 'true'">
