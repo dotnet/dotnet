@@ -642,6 +642,46 @@ folder "InstallDir:MSBuild\Microsoft\VisualStudio\Managed"
   file source="$(VisualStudioXamlRulesDir)Microsoft.Managed.DesignTime.targets"
 ```
 
+By default, swix projects build a VSIX package named `$(TargetName).vsix`. To build a package of a different type, set `TargetVsixContainerType` property to one of the following values:
+
+- `Vsix` (default): VSIX package. `TargetVsixContainerName` defaults to `$(TargetName).vsix`.
+- `Exe`: Executable package (`vs.package.type=exe`). Only the package manifest is built from the .swr files. The executable specified as the payload of the package is copied next to the manifest to `VSSetup\Insertion` directory. The file name of the executable is specified by `TargetVsixContainerName`, which defaults to `$(TargetName).exe`.
+
+For example, a project that builds an executable and inserts it into Visual Studio as an `exe` package:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <VisualStudioInsertionComponent>Microsoft.Build.UnGAC</VisualStudioInsertionComponent>
+    <TargetVsixContainerType>Exe</TargetVsixContainerType>
+  </PropertyGroup>
+  <ItemGroup>
+    <SwrProperty Include="BinDir=$(OutDir)" />
+    <SwrProperty Include="Version=$(VsixVersion)" />
+    <SwrFile Include="exe.swr" />
+  </ItemGroup>
+</Project>
+```
+
+Where .swr file is:
+
+```text
+use vs
+
+package name=Microsoft.Build.UnGAC
+        version=$(Version)
+        vs.package.type=exe
+        vs.package.chip=neutral
+        vs.package.language=neutral
+
+vs.installCommand fileName=[Payload]
+
+vs.payloads
+    vs.payload source=$(BinDir)Microsoft.Build.UnGAC.exe
+```
+
 **NOTE:** By defining `VisualStudioInsertionComponent` in your project you are implicitly opting-in to having all of the assemblies included in that package marked for `NGEN`.  If this is not something you want for a given component you may add `<Ngen>false</Ngen>`.
 
 example:

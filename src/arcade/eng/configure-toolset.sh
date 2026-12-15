@@ -12,6 +12,7 @@ function Test-FilesUseTelemetryOutput {
         'eng/common/cross/tizen-fetch.sh'
         'eng/common/cross/build-android-rootfs.sh'
         'eng/common/cross/build-rootfs.sh'
+        'eng/common/cross/crosstool-ng-build-rootfs.sh'
         'eng/common/darc-init.sh'
         'eng/common/dotnet.sh'
         'eng/common/msbuild.sh'
