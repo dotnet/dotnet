@@ -20,6 +20,11 @@
       "version": "v4",
       "sha": "67a3573c9a986a3f9c594539f4ab511d57bb3ce9"
     },
+    "actions/setup-node@v7.2.0": {
+      "repo": "actions/setup-node",
+      "version": "v7.2.0",
+      "sha": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
+    },
     "actions/upload-artifact@v4": {
       "repo": "actions/upload-artifact",
       "version": "v4",
@@ -30,15 +35,15 @@
       "version": "v4.39.5",
       "sha": "915412ff23e8b7659517e607487dbeae018f2934"
     },
-    "github/gh-aw-actions/setup-cli@v1.4.0": {
+    "github/gh-aw-actions/setup-cli@v1.4.5": {
       "repo": "github/gh-aw-actions/setup-cli",
-      "version": "v1.4.0",
-      "sha": "b907753c079ddd7d6829a0d8c24e02e818b4b45f"
+      "version": "v1.4.5",
+      "sha": "a83eaf07e756a15e65f669eb32d00787cf5a2569"
     },
-    "github/gh-aw-actions/setup@v1.4.0": {
+    "github/gh-aw-actions/setup@v1.4.5": {
       "repo": "github/gh-aw-actions/setup",
-      "version": "v1.4.0",
-      "sha": "b907753c079ddd7d6829a0d8c24e02e818b4b45f"
+      "version": "v1.4.5",
+      "sha": "a83eaf07e756a15e65f669eb32d00787cf5a2569"
     },
     "super-linter/super-linter@v9.0.0": {
       "repo": "super-linter/super-linter",
