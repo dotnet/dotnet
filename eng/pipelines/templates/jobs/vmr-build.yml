@@ -540,6 +540,8 @@ jobs:
           'Microsoft.VisualStudio.Workload.VCTools'
           'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
           'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
+          'Microsoft.VisualStudio.Component.VC.ATL'
+          'Microsoft.VisualStudio.Component.VC.ATL.ARM64'
           'Microsoft.VisualStudio.Component.VC.CMake.Project'
           'Microsoft.VisualStudio.Component.VC.CLI.Support'
           'Microsoft.VisualStudio.Component.Windows11SDK.26100'
@@ -603,6 +605,24 @@ jobs:
         }
         Write-Host "##vso[task.prependpath]$installPath"
       displayName: Install Python in the container
+
+    - powershell: |
+        $installPath = Join-Path $env:AGENT_TEMPDIRECTORY 'jdk'
+        $archive = Join-Path $env:AGENT_TEMPDIRECTORY 'OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip'
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip' -OutFile $archive
+        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2') {
+          throw 'JDK archive SHA256 mismatch.'
+        }
+        Expand-Archive -LiteralPath $archive -DestinationPath $installPath
+        $javaHome = Join-Path $installPath 'jdk-21.0.13.1+2'
+        $bin = Join-Path $javaHome 'bin'
+        & (Join-Path $bin 'javac.exe') -version
+        if ($LASTEXITCODE -ne 0) {
+          throw "javac failed to start (exit code $LASTEXITCODE)."
+        }
+        Write-Host "##vso[task.setvariable variable=JAVA_HOME]$javaHome"
+        Write-Host "##vso[task.prependpath]$bin"
+      displayName: Install JDK in the container
 
   - ${{ if eq(parameters.tagPipelineBuildWithCodeql, true) }}:
     - pwsh: Write-Host "##vso[build.addbuildtag]CodeQL"

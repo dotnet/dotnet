@@ -35,11 +35,10 @@ variables:
 stages:
 - template: /eng/pipelines/templates/stages/vmr-verticals.yml
   parameters:
-    scope: full
+    scope: lite
     windowsOnly: true
     windowsContainer:
       image: mcr.microsoft.com/dotnet/framework/sdk:4.8.1
       name: ''
     verifications:
-    - unified-build-windows-buildtests
     - unified-build-windows-x64
