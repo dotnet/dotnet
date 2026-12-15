@@ -74,6 +74,14 @@
       <Uri>https://github.com/dotnet/roslyn</Uri>
       <Sha>b1af1b7ed8a906bfeb989d4e35eebd438ed196e1</Sha>
     </Dependency>
+    <Dependency Name="Microsoft.CommonLanguageServerProtocol.Framework" Version="5.15.0-1.26604.7">
+      <Uri>https://github.com/dotnet/roslyn</Uri>
+      <Sha>b1af1b7ed8a906bfeb989d4e35eebd438ed196e1</Sha>
+    </Dependency>
+    <Dependency Name="System.Text.Json" Version="10.0.16">
+      <Uri>https://github.com/dotnet/dotnet</Uri>
+      <Sha>70751fcf866e05a69b085a8d9e233b5da81aef80</Sha>
+    </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
     <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="11.0.0-beta.26577.4">
