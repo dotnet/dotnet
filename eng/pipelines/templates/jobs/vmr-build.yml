@@ -528,6 +528,78 @@ jobs:
         Write-Host "##vso[task.prependpath]$installPath"
       displayName: Install PowerShell in the container
 
+    - powershell: |
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+        $instance = & $vswhere -latest -products Microsoft.VisualStudio.Product.BuildTools -format json |
+          Out-String | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0 -or -not $instance.installationPath -or -not $instance.channelId) {
+          throw 'Could not find the Visual Studio Build Tools instance and its channel.'
+        }
+
+        $components = @(
+          'Microsoft.VisualStudio.Workload.VCTools'
+          'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+          'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
+          'Microsoft.VisualStudio.Component.VC.CMake.Project'
+          'Microsoft.VisualStudio.Component.VC.CLI.Support'
+          'Microsoft.VisualStudio.Component.Windows11SDK.26100'
+        )
+        # The base image retains vswhere but removes the installer. Use its original bootstrapper.
+        $bootstrapper = Join-Path $env:AGENT_TEMPDIRECTORY 'vs_BuildTools.exe'
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://aka.ms/vs/stable/vs_BuildTools.exe' -OutFile $bootstrapper
+        $setupArgs = @('modify', '--installPath', ('"{0}"' -f $instance.installationPath),
+          '--channelId', $instance.channelId, '--quiet', '--norestart', '--nocache', '--wait')
+        foreach ($component in $components) {
+          $setupArgs += '--add', $component
+        }
+
+        $setup = Start-Process -FilePath $bootstrapper -ArgumentList $setupArgs -Wait -PassThru
+        if ($setup.ExitCode -notin @(0, 3010)) {
+          Get-ChildItem -LiteralPath $env:TEMP -Filter 'dd_setup_*_errors.log' |
+            Where-Object Length -gt 0 | Sort-Object LastWriteTime -Descending | Select-Object -First 1 |
+            Get-Content -Tail 20 | Write-Host
+          throw "Visual Studio Build Tools setup failed (exit code $($setup.ExitCode))."
+        }
+        if ($setup.ExitCode -eq 3010) {
+          Write-Warning 'Visual Studio setup requested a restart; checking whether the tools are usable without it.'
+        }
+
+        $nativeToolsPath = & $vswhere -latest -prerelease -products '*' -requires @components -property installationPath
+        if ($LASTEXITCODE -ne 0 -or $nativeToolsPath -ne $instance.installationPath) {
+          throw 'vswhere could not find the modified Build Tools instance with all required C++ components.'
+        }
+        $vcvars = Join-Path $nativeToolsPath 'VC\Auxiliary\Build\vcvarsall.bat'
+        if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) {
+          throw "C++ environment setup was not found at $vcvars."
+        }
+        Write-Host "C++ Build Tools are installed at $nativeToolsPath"
+
+        $cmakeRoot = Join-Path $nativeToolsPath 'Common7\IDE\CommonExtensions\Microsoft\CMake'
+        foreach ($relativePath in @('CMake\bin\cmake.exe', 'Ninja\ninja.exe')) {
+          $tool = Join-Path $cmakeRoot $relativePath
+          & $tool --version
+          if ($LASTEXITCODE -ne 0) {
+            throw "$tool failed to start (exit code $LASTEXITCODE)."
+          }
+          Write-Host "##vso[task.prependpath]$(Split-Path -Parent $tool)"
+        }
+      displayName: Install Visual Studio C++ Build Tools in the container
+
+    - powershell: |
+        $installPath = Join-Path $env:AGENT_TEMPDIRECTORY 'python'
+        $archive = Join-Path $env:AGENT_TEMPDIRECTORY 'python-3.14.11-embed-amd64.zip'
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip' -OutFile $archive
+        if ((Get-FileHash -Path $archive -Algorithm SHA256).Hash -ne '52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964') {
+          throw 'Python archive SHA256 mismatch.'
+        }
+        Expand-Archive -LiteralPath $archive -DestinationPath $installPath
+        & (Join-Path $installPath 'python.exe') --version
+        if ($LASTEXITCODE -ne 0) {
+          throw "Python failed to start (exit code $LASTEXITCODE)."
+        }
+        Write-Host "##vso[task.prependpath]$installPath"
+      displayName: Install Python in the container
+
   - ${{ if eq(parameters.tagPipelineBuildWithCodeql, true) }}:
     - pwsh: Write-Host "##vso[build.addbuildtag]CodeQL"
       displayName: Tag build with CodeQL
