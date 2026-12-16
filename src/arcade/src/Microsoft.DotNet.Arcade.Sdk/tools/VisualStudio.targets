@@ -20,8 +20,20 @@
     <PackageReference Include="Microsoft.DotNet.Build.Tasks.VisualStudio" Version="$(MicrosoftDotNetBuildTasksVisualStudioVersion)" PrivateAssets="all" IsImplicitlyDefined="true" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(VisualStudioInsertionComponent)' != ''">
+  <ItemGroup Condition="'$(VisualStudioInsertionComponent)' != '' and '$(UsingToolDotnetVSSDK)' != 'true'">
     <PackageReference Include="Microsoft.VisualStudioEng.MicroBuild.Plugins.SwixBuild" Version="$(MicrosoftVisualStudioEngMicroBuildPluginsSwixBuildVersion)" PrivateAssets="all" IsImplicitlyDefined="true" />
+  </ItemGroup>
+
+  <!--
+    Tooling compatible with .NET Core MSBuild used to build SWIX projects and Visual Studio insertion manifests.
+  -->
+  <ItemGroup Condition="'$(UsingToolDotnetVSSDK)' == 'true'">
+    <PackageDownload Include="Microsoft.VisualStudio.Internal.MicroBuild.SetupTooling"
+                     Version="[$(MicrosoftVisualStudioInternalMicroBuildSetupToolingVersion)]"
+                     Condition="'$(VisualStudioInsertionComponent)' != '' or '$(IsSwixProject)' == 'true'" />
+    <PackageDownload Include="Microsoft.DevDiv.Tasks2"
+                     Version="[$(MicrosoftDevDivTasks2Version)]"
+                     Condition="'$(IsSwixProject)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup Condition="('$(IsVsixProject)' == 'true' or '$(GeneratePkgDefFile)' == 'true') and '$(IncludeMicrosoftVSSDKBuildToolsPackageReference)' != 'false'">

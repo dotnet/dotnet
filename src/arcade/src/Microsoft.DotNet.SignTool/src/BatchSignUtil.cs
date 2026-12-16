@@ -10,6 +10,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using TaskLoggingHelper = Microsoft.Build.Utilities.TaskLoggingHelper;
 
@@ -44,9 +45,9 @@ internal sealed class BatchSignUtil
         _itemsToSkipStrongNameCheck = itemsToSkipStrongNameCheck ?? Array.Empty<string>();
         _telemetry = telemetry;
         _hashToCollisionIdMap = hashToCollisionIdMap;
-        _repackParallelism = repackParallelism != 0 ? repackParallelism : Environment.ProcessorCount;
-        _maximumParallelFileSizeInBytes = maximumParallelFileSizeInBytes != 0 ?
-            maximumParallelFileSizeInBytes : 2048 / _repackParallelism * 1024 * 1024;
+        _repackParallelism = repackParallelism > 0 ? repackParallelism : Environment.ProcessorCount;
+        _maximumParallelFileSizeInBytes = maximumParallelFileSizeInBytes > 0 ?
+            maximumParallelFileSizeInBytes : 2048L * 1024 * 1024 / _repackParallelism;
     }
 
     internal void Go(bool doStrongNameCheck)
@@ -232,49 +233,25 @@ internal sealed class BatchSignUtil
             }
             _log.LogMessage(MessageImportance.High, $"Repacking {repackCount} containers.");
 
-            ParallelOptions parallelOptions = new ParallelOptions();
-            parallelOptions.MaxDegreeOfParallelism = _repackParallelism;
+            // Repacking a container can need memory proportional to its size, so repacking many large
+            // containers at once could cause OOMs. Bound the combined size of the containers being repacked
+            // at the same time by the parallelism degree times the maximum parallel file size (2GB by default).
+            long sizeBudget = _repackParallelism * _maximumParallelFileSizeInBytes;
 
-            // It's possible that there are large containers within this set that, if
-            // repacked in parallel, could cause OOMs. To avoid this, we set a limit on the size of containers
-            // that we will repack in parallel based on the parallelism degree and a 2GB limit.
-            // Repack these in serial later.
-            var largeRepackList = new List<FileSignInfo>();
-            var smallRepackList = new List<FileSignInfo>();
+            var costedRepackList = repackList.Select(file => (Item: file, Cost: new FileInfo(file.FullPath).Length)).ToList();
 
-            foreach (var file in repackList)
-            {
-                FileInfo fileInfo = new FileInfo(file.FullPath);
-                if (fileInfo.Length > _maximumParallelFileSizeInBytes)
-                {
-                    largeRepackList.Add(file);
-                }
-                else
-                {
-                    smallRepackList.Add(file);
-                }
-            }
+            _log.LogMessage(MessageImportance.High, $"Repacking {repackCount} containers in parallel, " +
+                $"{costedRepackList.Count(item => item.Cost > _maximumParallelFileSizeInBytes)} of them large.");
 
-            _log.LogMessage(MessageImportance.High, $"Repacking {smallRepackList.Count} containers in parallel.");
-
-            Parallel.ForEach(smallRepackList, parallelOptions, file =>
+            RunWithCostBudget(costedRepackList, _repackParallelism, sizeBudget, file =>
             {
                 repackContainer(file);
-                toRepackSet.Remove(file.FullPath);
+
+                lock (toRepackSet)
+                {
+                    toRepackSet.Remove(file.FullPath);
+                }
             });
-
-            if (largeRepackList.Count == 0)
-            {
-                return;
-            }
-
-            _log.LogMessage(MessageImportance.High, $"Repacking {largeRepackList.Count} large containers in serial.");
-
-            foreach (var file in largeRepackList)
-            {
-                repackContainer(file);
-                toRepackSet.Remove(file.FullPath);
-            }
         }
 
         void repackContainer(FileSignInfo file)
@@ -407,6 +384,73 @@ internal sealed class BatchSignUtil
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="action"/> for each item, with at most <paramref name="parallelism"/> items at a time and
+    /// the combined cost of the running items within <paramref name="costBudget"/>. Items whose cost is at least the
+    /// budget run alone. The most expensive items that fit the remaining budget start first, as they usually take the
+    /// longest. After an action throws, no further items start.
+    /// </summary>
+    internal static void RunWithCostBudget<T>(IEnumerable<(T Item, long Cost)> items, int parallelism, long costBudget, Action<T> action)
+    {
+        long costInFlight = 0;
+        bool faulted = false;
+        object costLock = new object();
+
+        var pendingItems = items
+            .Select(item => (item.Item, Cost: Math.Min(item.Cost, costBudget)))
+            .OrderByDescending(item => item.Cost)
+            .ToList();
+
+        // Each worker takes the most expensive pending item that fits the remaining budget, so that a worker never
+        // holds a slot waiting for budget while a cheaper item could run.
+        Parallel.For(0, parallelism, new ParallelOptions { MaxDegreeOfParallelism = parallelism }, _ =>
+        {
+            while (true)
+            {
+                (T Item, long Cost) item;
+                lock (costLock)
+                {
+                    int index;
+                    while (true)
+                    {
+                        if (faulted || pendingItems.Count == 0)
+                        {
+                            return;
+                        }
+
+                        index = pendingItems.FindIndex(pending => costInFlight == 0 || costInFlight + pending.Cost <= costBudget);
+                        if (index >= 0)
+                        {
+                            break;
+                        }
+
+                        Monitor.Wait(costLock);
+                    }
+
+                    item = pendingItems[index];
+                    pendingItems.RemoveAt(index);
+                    costInFlight += item.Cost;
+                }
+
+                bool succeeded = false;
+                try
+                {
+                    action(item.Item);
+                    succeeded = true;
+                }
+                finally
+                {
+                    lock (costLock)
+                    {
+                        costInFlight -= item.Cost;
+                        faulted |= !succeeded;
+                        Monitor.PulseAll(costLock);
+                    }
+                }
+            }
+        });
     }
 
     internal static bool RunWixTool(string toolName, string arguments, string workingDirectory, string wixToolsPath, TaskLoggingHelper log)

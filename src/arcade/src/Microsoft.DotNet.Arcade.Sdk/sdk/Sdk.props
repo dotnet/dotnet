@@ -21,6 +21,8 @@
   <Import Project="$(ArcadeSdkDir)TargetFrameworkDefaults.props"/>
 
   <Import Project="$(ArcadeSdkDir)Compiler.props" Condition="'$(UsingToolMicrosoftNetCompilers)' == 'true'" />
-  <Import Project="$(ArcadeSdkDir)VisualStudio.props" Condition="'$(UsingToolVSSDK)' == 'true' and '$(MSBuildRuntimeType)' != 'Core'"/>
+
+  <!-- Visual Studio build support is available when building with desktop MSBuild or when UsingToolDotnetVSSDK is true. -->
+  <Import Project="$(ArcadeSdkDir)VisualStudio.props" Condition="'$(UsingToolVSSDK)' == 'true' and ('$(MSBuildRuntimeType)' != 'Core' or '$(UsingToolDotnetVSSDK)' == 'true')"/>
 
 </Project>

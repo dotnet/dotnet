@@ -12,5 +12,6 @@
 
   <UsingTask TaskName="Microsoft.DotNet.Build.Tasks.VisualStudio.FinalizeInsertionVsixFile" AssemblyFile="$(MicrosoftDotNetBuildTasksVisualStudioTaskAssembly)" Runtime="NET" />
   <UsingTask TaskName="Microsoft.DotNet.Build.Tasks.VisualStudio.GetPkgDefAssemblyDependencyGuid" AssemblyFile="$(MicrosoftDotNetBuildTasksVisualStudioTaskAssembly)" Runtime="NET" />
+  <UsingTask TaskName="Microsoft.DotNet.Build.Tasks.VisualStudio.AddSbomToSetupManifest" AssemblyFile="$(MicrosoftDotNetBuildTasksVisualStudioTaskAssembly)" Runtime="NET" />
 
 </Project>

@@ -6,7 +6,7 @@
       1) Projects using VS SDK to build VSIX packages:       IsVsixProject == true, CreateVsixContainer == true
       2) Projects using VS SDK to generate .pkgdef files:    IsVsixProject == true, GeneratePkgDefFile == true
       3) Projects that pack Willow packages (swix):          SwrFile items present
-      
+
     The main targets in this file are:
       1) FinalizeInsertionVsixFiles
          Removes Experimental flag from VSIXes that comprise VS insertion components and copies the updated VSIXes to VSSetup\Insertion directory.
@@ -17,6 +17,11 @@
       2) SwixBuild
          Builds a Willow component out of SwrFiles.
          Writes a stub file to component intermediate directory.
+
+    TargetVsixContainerType specifies the type of the container that comprises the insertion component:
+        Vsix  VSIX package.
+        Exe   Executable package (swix projects only). The .swr files define a package of type 'exe'
+              whose payload is an executable named $(TargetVsixContainerName).
   -->
 
   <PropertyGroup>
@@ -29,6 +34,8 @@
     -->
     <_TargetVsixContainerDir>$(VisualStudioSetupOutputPath)</_TargetVsixContainerDir>
 
+    <TargetVsixContainerType Condition="'$(TargetVsixContainerType)' == ''">Vsix</TargetVsixContainerType>
+    <TargetVsixContainerName Condition="'$(TargetVsixContainerName)' == '' and '$(TargetVsixContainerType)' == 'Exe'">$(TargetName).exe</TargetVsixContainerName>
     <TargetVsixContainerName Condition="'$(TargetVsixContainerName)' == ''">$(TargetName).vsix</TargetVsixContainerName>
     <TargetVsixContainer Condition="'$(TargetVsixContainer)' == ''">$(_TargetVsixContainerDir)$(TargetVsixContainerName)</TargetVsixContainer>
 
@@ -90,6 +97,17 @@
     <PropertyGroup>
       <_PackageStubFile>$(_ComponentIntermediateDir)$(_VsixPackageId).stub</_PackageStubFile>
     </PropertyGroup>
+  </Target>
+
+  <!--
+    Validates TargetVsixContainerType.
+  -->
+  <Target Name="_ValidateTargetVsixContainerType" BeforeTargets="CreateVsixContainer">
+    <Error Text="Unsupported value of TargetVsixContainerType: '$(TargetVsixContainerType)'. Supported values are 'Vsix' and 'Exe'."
+           Condition="'$(TargetVsixContainerType)' != 'Vsix' and '$(TargetVsixContainerType)' != 'Exe'" />
+
+    <Error Text="TargetVsixContainerType '$(TargetVsixContainerType)' is only supported in projects that build Visual Studio insertion components from SwrFile items."
+           Condition="'$(TargetVsixContainerType)' != 'Vsix' and '$(IsSwixProject)' != 'true'" />
   </Target>
 
   <!--
@@ -158,10 +176,24 @@
   </Target>
 
   <!--
+    Tooling used to build Willow VSIX from SWR files when UsingToolDotnetVSSDK is true.
+    swc.exe from Microsoft.VisualStudio.Internal.MicroBuild.SetupTooling is invoked via a task from Microsoft.DevDiv.Tasks2,
+    which is compatible with .NET Core MSBuild.
+  -->
+  <PropertyGroup Condition="'$(IsSwixProject)' == 'true' and '$(UsingToolDotnetVSSDK)' == 'true'">
+    <_SwixSetupToolingDir>$(NuGetPackageRoot)microsoft.visualstudio.internal.microbuild.setuptooling\$(MicrosoftVisualStudioInternalMicroBuildSetupToolingVersion)\</_SwixSetupToolingDir>
+    <_SwixTasksAssembly>$(NuGetPackageRoot)microsoft.devdiv.tasks2\$(MicrosoftDevDivTasks2Version)\build\Microsoft.DevDiv.Tasks2.dll</_SwixTasksAssembly>
+  </PropertyGroup>
+
+  <UsingTask TaskName="Microsoft.DevDiv.Tasks2.SimplifiedWixCompilerToolTask"
+             AssemblyFile="$(_SwixTasksAssembly)"
+             Condition="'$(IsSwixProject)' == 'true' and '$(UsingToolDotnetVSSDK)' == 'true'" />
+
+  <!--
     Build Willow VSIX from SWR files.
   -->
   <Target Name="SwixBuild"
-          DependsOnTargets="_CalculateSwixBuildOutputs;_WriteComponentStubFile"
+          DependsOnTargets="_ValidateTargetVsixContainerType;_CalculateSwixBuildOutputs;_WriteComponentStubFile"
           AfterTargets="Build"
           Outputs="$(_SwixBuildOutputs)"
           Condition="'$(IsSwixProject)' == 'true'">
@@ -169,26 +201,49 @@
     <Error Text="Visual Studio insertion component must either have extension.vsixmanifest or specify SwrFile items"
            Condition="'@(SwrFile)' == ''" />
 
-    <PropertyGroup>
+    <!-- Build using Microsoft.VisualStudioEng.MicroBuild.Plugins.SwixBuild -->
+    <PropertyGroup Condition="'$(UsingToolDotnetVSSDK)' != 'true'">
       <_SwrProperties>@(SwrProperty)</_SwrProperties>
       <_SwrFiles>@(SwrFile->'%(FullPath)')</_SwrFiles>
     </PropertyGroup>
 
-    <ItemGroup>
+    <ItemGroup Condition="'$(UsingToolDotnetVSSDK)' != 'true'">
       <_SwixArgs Include="SwrProperties=$([MSBuild]::Escape($(_SwrProperties)))"/>
       <_SwixArgs Include="SwrFiles=$([MSBuild]::Escape($(_SwrFiles)))"/>
       <_SwixArgs Include="SwrPackageName=$(_VsixPackageId)"/>
       <_SwixArgs Include="IntermediateOutputPath=$(IntermediateOutputPath)"/>
       <_SwixArgs Include="SwixBuildPath=$(NuGetPackageRoot)microsoft.visualstudioeng.microbuild.plugins.swixbuild\$(MicrosoftVisualStudioEngMicroBuildPluginsSwixBuildVersion)\"/>
+      <_SwixArgs Include="PackageType=$(_SwixPackageType)" Condition="'$(_SwixPackageType)' == 'manifest'"/>
+      <_SwixArgs Include="TargetExt=.json" Condition="'$(_SwixPackageType)' == 'manifest'"/>
     </ItemGroup>
 
-    <MSBuild Projects="$(MSBuildThisFileDirectory)VisualStudio.SetupPackage.swixproj" Properties="@(_SwixArgs)" Targets="Build"/>
+    <MSBuild Projects="$(MSBuildThisFileDirectory)VisualStudio.SetupPackage.swixproj"
+             Properties="@(_SwixArgs)"
+             Targets="Build"
+             Condition="'$(UsingToolDotnetVSSDK)' != 'true'" />
+
+    <!-- Build using Microsoft.VisualStudio.Internal.MicroBuild.SetupTooling and Microsoft.DevDiv.Tasks2 -->
+    <ItemGroup Condition="'$(UsingToolDotnetVSSDK)' == 'true'">
+      <_SwixSourceFile Include="@(SwrFile->'%(FullPath)')" />
+      <_SwixSourceFile Include="$(_SwixSetupToolingDir)tools\VsixExternalFolders.swr" />
+    </ItemGroup>
+
+    <Microsoft.DevDiv.Tasks2.SimplifiedWixCompilerToolTask
+        Architecture="neutral"
+        Extensions="$(_SwixSetupToolingDir)tools\VsixSwixExtension.dll"
+        OutputPath="$(IntermediateOutputPath)$(_SwixOutputFileName)"
+        PreprocessorDefines="@(SwrProperty)"
+        SourcePaths="@(_SwixSourceFile)"
+        Type="$(_SwixPackageType)"
+        ToolPath="$(_SwixSetupToolingDir)tools\bin"
+        Condition="'$(UsingToolDotnetVSSDK)' == 'true'" />
 
     <Copy SourceFiles="$(IntermediateOutputPath)$(TargetVsixContainerName);$(IntermediateOutputPath)$(_JsonFileName)"
           DestinationFolder="$(VisualStudioSetupInsertionPath)" />
 
     <ItemGroup>
       <FileWrites Include="@(_SwixBuildOutputs)"/>
+      <FileWrites Include="$(IntermediateOutputPath)$(TargetVsixContainerName);$(IntermediateOutputPath)$(_JsonFileName)" Condition="'$(UsingToolDotnetVSSDK)' == 'true'"/>
     </ItemGroup>
   </Target>
 
@@ -197,6 +252,15 @@
       <_VsixPackageId>$([System.IO.Path]::GetFileNameWithoutExtension($(TargetVsixContainerName)))</_VsixPackageId>
       <_PackageStubFile>$(_ComponentIntermediateDir)$(_VsixPackageId).stub</_PackageStubFile>
       <_JsonFileName>$(_VsixPackageId).json</_JsonFileName>
+
+      <!--
+        VSIX: The SWIX compiler produces the VSIX and the package manifest json.
+        Other container types: The SWIX compiler produces the package manifest json and copies the payloads next to it.
+      -->
+      <_SwixPackageType Condition="'$(TargetVsixContainerType)' == 'Vsix'">vsix</_SwixPackageType>
+      <_SwixPackageType Condition="'$(TargetVsixContainerType)' != 'Vsix'">manifest</_SwixPackageType>
+      <_SwixOutputFileName Condition="'$(_SwixPackageType)' == 'vsix'">$(TargetVsixContainerName)</_SwixOutputFileName>
+      <_SwixOutputFileName Condition="'$(_SwixPackageType)' == 'manifest'">$(_JsonFileName)</_SwixOutputFileName>
     </PropertyGroup>
 
     <ItemGroup>

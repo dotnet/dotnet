@@ -48,8 +48,8 @@
     <AspNetCoreSharedFxArchiveFileName>aspnetcore-runtime-$(MicrosoftAspNetCoreAppRuntimePackageVersion)-$(AspNetCoreArchiveRid)$(ArchiveExtension)</AspNetCoreSharedFxArchiveFileName>
 
     <!-- Untar/Unzip Include patterns that extract only a shared framework directory from its runtime archive. -->
-    <AspNetCoreSharedFxExtractInclude>shared/Microsoft.AspNetCore.App/**</AspNetCoreSharedFxExtractInclude>
-    <WinFormsAndWpfSharedFxExtractInclude>shared/Microsoft.WindowsDesktop.App/**</WinFormsAndWpfSharedFxExtractInclude>
+    <AspNetCoreSharedFxExtractInclude>shared$([System.IO.Path]::DirectorySeparatorChar)Microsoft.AspNetCore.App$([System.IO.Path]::DirectorySeparatorChar)**</AspNetCoreSharedFxExtractInclude>
+    <WinFormsAndWpfSharedFxExtractInclude>shared$([System.IO.Path]::DirectorySeparatorChar)Microsoft.WindowsDesktop.App$([System.IO.Path]::DirectorySeparatorChar)**</WinFormsAndWpfSharedFxExtractInclude>
 
     <!-- URLs -->
     <InternalBuild Condition="$(SYSTEM_TEAMPROJECT) == 'internal'">true</InternalBuild>
@@ -158,6 +158,7 @@
       <DownloadFileName>$(AspNetCoreSharedFxArchiveFileName)</DownloadFileName>
       <RelativeLayoutPath></RelativeLayoutPath>
       <ExtractInclude>$(AspNetCoreSharedFxExtractInclude)</ExtractInclude>
+      <DirectoriesToCopy>shared/Microsoft.AspNetCore.App</DirectoriesToCopy>
     </BundledLayoutComponent>
     <!-- The AspNet does not provide native MacOS PKG installers at this time; we use AspNet archives.
           https://github.com/aspnet/AspNetCore/issues/8806 -->
@@ -172,7 +173,10 @@
                             Condition="'$(IncludeWpfAndWinForms)' != 'false'">
       <BaseUrl>$(WinFormsAndWpfSharedFxRootUrl)</BaseUrl>
       <DownloadFileName>$(WinFormsAndWpfSharedFxArchiveFileName)</DownloadFileName>
+      <!-- Archive entries already include shared/, so extraction must stay rooted at the layout root. -->
+      <RelativeLayoutPath></RelativeLayoutPath>
       <ExtractInclude>$(WinFormsAndWpfSharedFxExtractInclude)</ExtractInclude>
+      <DirectoriesToCopy>shared/Microsoft.WindowsDesktop.App</DirectoriesToCopy>
     </BundledLayoutComponent>
   </ItemGroup>
   <!-- END: Bundled layout components -->

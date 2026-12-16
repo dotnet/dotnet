@@ -78,15 +78,8 @@ parameters:
 - name: pool_Mac
   type: object
   default:
-    name: $(poolName_AcesMac)
-    demands: $(poolDemand_AcesMac)
-    os: macOS
-
-- name: pool_Mac_ShortStack
-  type: object
-  default:
-    name: Azure Pipelines
-    vmImage: $(poolImage_Mac_Hosted)
+    name: $(poolName_Mac)
+    demands: ImageOverride -equals $(poolImage_Mac)
     os: macOS
 
 
@@ -121,14 +114,7 @@ stages:
     scope: ${{ parameters.scope }}
     verifications: ${{ parameters.verifications }}
     excludeRuntimeDependentJobs: ${{ parameters.excludeRuntimeDependentJobs }}
-    ${{ if eq(variables['System.TeamProject'], 'public') }}:
-      pool_Mac: ${{ parameters.pool_Mac }}
-    ${{ else }}:
-      pool_Mac:
-        name: Azure Pipelines
-        vmImage: $(poolImage_Mac_Hosted)
-        os: macOS
-    pool_Mac_ShortStack: ${{ parameters.pool_Mac_ShortStack }}
+    pool_Mac: ${{ parameters.pool_Mac }}
 
 - ${{ if and(parameters.isBuiltFromVmr, eq(parameters.isOfficialBuild, true), not(parameters.isCodeqlActive)) }}:
   - stage: Publish_Build_Assets

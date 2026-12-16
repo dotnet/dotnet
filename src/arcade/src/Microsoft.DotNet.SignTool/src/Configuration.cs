@@ -825,7 +825,7 @@ internal class Configuration
         {
             var nestedParts = new Dictionary<string, ZipPart>();
 
-            foreach (var entry in ZipData.ReadEntries(archivePath, _pathToContainerUnpackingDirectory, _pkgToolPath, _log))
+            foreach (var entry in ZipData.ReadEntries(archivePath, _pathToContainerUnpackingDirectory, _pkgToolPath))
             {
                 using (entry)
                 {

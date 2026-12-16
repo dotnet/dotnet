@@ -40,8 +40,8 @@ parameters:
 - name: pool_Mac
   type: object
   default:
-    name: Azure Pipelines
-    vmImage: $(poolImage_Mac_Hosted)
+    name: $(poolName_Mac)
+    demands: ImageOverride -equals $(poolImage_Mac)
     os: macOS
 
 stages:

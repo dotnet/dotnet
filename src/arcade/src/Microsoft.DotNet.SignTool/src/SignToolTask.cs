@@ -144,7 +144,9 @@ public class SignToolTask : Task
     public int RepackParallelism { get; set; } = 0;
 
     /// <summary>
-    /// Maximum size in MB that a file may be before it is repacked serially. 0 will default to 2GB / repack parallelism
+    /// Size in MB of a container's share of the repack budget. The combined size of the containers repacked at the
+    /// same time is limited to RepackParallelism * MaximumParallelFileSize, and a container bigger than that is
+    /// repacked alone. 0 will default to 2GB / repack parallelism
     /// </summary>
     public int MaximumParallelFileSize { get; set; } = 0;
 
@@ -271,7 +273,7 @@ public class SignToolTask : Task
                 ItemsToSkipStrongNameCheck?.Select(i => i.ItemSpec).ToArray(),
                 configuration._hashToCollisionIdMap,
                 repackParallelism: RepackParallelism,
-                maximumParallelFileSizeInBytes: MaximumParallelFileSize * 1024 * 1024,
+                maximumParallelFileSizeInBytes: MaximumParallelFileSize * 1024L * 1024,
                 telemetry: telemetry);
 
             if (Log.HasLoggedErrors) return;

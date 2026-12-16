@@ -141,7 +141,8 @@
   <PropertyGroup>
     <!-- Number of containers to repack in parallel -->
     <SignToolRepackParallelism>16</SignToolRepackParallelism>
-    <!-- Maximum size in MB that a file may be before it is repacked serially -->
+    <!-- Size in MB of a container's share of the repack budget. Containers repacked at the same time may total at most
+         SignToolRepackParallelism * SignToolRepackMaximumParallelFileSize; a bigger container is repacked alone. -->
     <SignToolRepackMaximumParallelFileSize>128</SignToolRepackMaximumParallelFileSize>
   </PropertyGroup>
 

@@ -1,6 +1,6 @@
 {
   "sdk": {
-    "version": "11.0.100",
+    "version": "11.0.101",
     "allowPrerelease": true,
     "paths": [
       "$host$"
@@ -13,7 +13,7 @@
     }
   },
   "msbuild-sdks": {
-    "Microsoft.DotNet.Arcade.Sdk": "12.0.0-beta.26577.1"
+    "Microsoft.DotNet.Arcade.Sdk": "12.0.0-beta.26611.5"
   },
   "test": {
     "runner": "Microsoft.Testing.Platform"

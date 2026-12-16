@@ -8,7 +8,10 @@
 
   <MajorUpgrade DowngradeErrorMessage="$(var.DowngradeErrorMessage)" Schedule="$(var.MajorUpgradeSchedule)"/>
 
+  <!-- When the installer's files are harvested, the AssignFilesToCabinets task authors the Media elements. -->
+  <?ifndef HarvestedMedia ?>
   <MediaTemplate CompressionLevel="high" EmbedCab="yes" />
+  <?endif?>
 
   <Feature 
     Id="Provider"
