@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Microsoft.Diagnostics.Clrma;
 using Microsoft.Diagnostics.DebugServices.Implementation;
 using Microsoft.Diagnostics.ExtensionCommands;
 using Microsoft.Diagnostics.Runtime;
@@ -107,16 +108,18 @@ namespace Microsoft.Diagnostics.DebugServices.UnitTests
             new SOSHostingModule().RegisterServices(registry);
             new AnalysisModule().RegisterServices(registry);
 
-            Assert.Equal(24, registry.Services.Count);
+            Assert.Equal(27, registry.Services.Count);
             Assert.Contains((ServiceScope.Global, typeof(IHostAssetResolver)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Global, typeof(IClrDataProcessActivator)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Global, typeof(SOSLibrary)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Target, typeof(SOSHost)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Target, typeof(TargetWrapper)), registry.Services.Keys);
+            Assert.Contains((ServiceScope.Target, typeof(IClrNotificationService)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Runtime, typeof(RuntimeWrapper)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Runtime, typeof(ManagedSourceLineService)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Target, typeof(NativeAddressHelper)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Target, typeof(Reader)), registry.Services.Keys);
+            Assert.Contains(registry.Services.Keys, key => key.Scope == ServiceScope.Target && key.Type.Name == "BpmdService");
             Assert.Contains((ServiceScope.Runtime, typeof(ClrMDHelper)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Runtime, typeof(DumpHeapService)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Runtime, typeof(GCHistory)), registry.Services.Keys);
@@ -132,6 +135,24 @@ namespace Microsoft.Diagnostics.DebugServices.UnitTests
                 provider => Assert.Equal(typeof(Action<LayoutManager>), provider.Type));
             Assert.Equal("registry", Assert.Throws<ArgumentNullException>(() => new SOSHostingModule().RegisterServices(null)).ParamName);
             Assert.Equal("registry", Assert.Throws<ArgumentNullException>(() => new AnalysisModule().RegisterServices(null)).ParamName);
+        }
+
+        [Fact]
+        public void ClrmaModuleRegistersExpectedServicesAndCommands()
+        {
+            RecordingRegistry registry = new();
+            ClrmaModule module = new();
+            module.RegisterServices(registry);
+
+            Assert.Single(registry.Services);
+            Assert.Contains((ServiceScope.Global, typeof(ClrmaConfiguration)), registry.Services.Keys);
+            Assert.Equal("registry", Assert.Throws<ArgumentNullException>(() => module.RegisterServices(null)).ParamName);
+
+            CommandService commands = new();
+            module.RegisterCommands(commands);
+            Assert.Contains(commands.Commands, cmd => cmd.name == "clrma");
+            Assert.Contains(commands.Commands, cmd => cmd.name == "clrmaconfig");
+            Assert.Equal("commandService", Assert.Throws<ArgumentNullException>(() => module.RegisterCommands(null)).ParamName);
         }
 
         [Theory]
