@@ -257,31 +257,6 @@ public:
     INIT_API_NODAC()                                            \
     INIT_API_DAC()
 
-// Attempt to initialize DAC and SOS globals, but do not "return" on failure.
-// Instead, mark the failure to initialize the DAC by setting g_bDacBroken to TRUE.
-// This should be used from extension commands that should work OK even when no
-// runtime is loaded in the debuggee, e.g. DumpLog, DumpStack. These extensions
-// and functions they call should test g_bDacBroken before calling any DAC enabled
-// feature.
-#define INIT_API_NO_RET_ON_FAILURE(name)                        \
-    INIT_API_NODAC_PROBE_MANAGED(name)                          \
-    if ((Status = LoadClrDebugDll()) != S_OK)                   \
-    {                                                           \
-        ExtOut("Failed to load data access module (%s), 0x%08x\n", GetDacDllName(), Status); \
-        ExtOut("Some functionality may be impaired\n");         \
-    }                                                           \
-    else                                                        \
-    {                                                           \
-        g_bDacBroken = FALSE;                                   \
-        ResetGlobals();                                         \
-    }                                                           \
-    /* If LoadClrDebugDll() succeeded make sure we release g_clrData. */  \
-    /* We may reconsider caching g_clrData in the future */     \
-    ToRelease<IXCLRDataProcess> spIDP(g_clrData);               \
-    ToRelease<ISOSDacInterface> spISD(g_sos);                   \
-    ToRelease<ISOSDacInterface15> spISD15(g_sos15);             \
-    ToRelease<ISOSDacInterface16> spISD16(g_sos16);
-    
 #ifdef FEATURE_PAL
 
 #define MINIDUMP_NOT_SUPPORTED()
@@ -316,9 +291,6 @@ extern BOOL g_bDacBroken;
 
 // some needed forward declarations
 struct StackTrace_SimpleContext;
-struct GCEncodingInfo;
-struct SOSEHInfo;
-class GCDump; 
 
 ///
 /// IMachine interface
@@ -330,8 +302,6 @@ class GCDump;
 /// and since the some-word-size limitation exists across EE/DAC/SOS this is not an
 /// actual limitation.
 ///
-
-struct GCInfoData;
 
 class IMachine
 {
@@ -348,37 +318,6 @@ public:
     // Sets the context flags in the context
     virtual void SetContextFlags(BYTE* context, ULONG32 contextFlags) = 0;
 
-    // Disassembles a managed method specified by the IPBegin-IPEnd range
-    virtual void Unassembly(
-                TADDR IPBegin, 
-                TADDR IPEnd, 
-                TADDR IPAskedFor, 
-                TADDR GCStressCodeCopy, 
-                GCEncodingInfo *pGCEncodingInfo, 
-                SOSEHInfo *pEHInfo,
-                BOOL bSuppressLines,
-                BOOL bDisplayOffsets,
-                std::function<void(ULONG*, UINT*, BYTE*)> displayIL) const = 0;
-
-    // Validates whether retAddr represents a return address by unassembling backwards.
-    // If the instruction before retAddr represents a target-specific call instruction
-    // it attempts to identify the target of the call. If successful it sets *whereCalled
-    // to the call target, otherwise it sets it to 0xffffffff.
-    virtual void IsReturnAddress(
-                TADDR retAddr, 
-                TADDR* whereCalled) const = 0;
-
-    // If, while unwinding the stack, "PC" represents a known return address in 
-    // KiUserExceptionDispatcher, "stack" is used to retrieve an exception context record
-    // in "cxr", and an exception record in "exr"
-    virtual BOOL GetExceptionContext (
-                TADDR stack, 
-                TADDR PC, 
-                TADDR *cxrAddr, 
-                CROSS_PLATFORM_CONTEXT * cxr,
-                TADDR *exrAddr, 
-                PEXCEPTION_RECORD exr) const = 0;
-
     // Retrieves stack pointer, frame pointer, and instruction pointer from the target context
     virtual TADDR GetSP(const CROSS_PLATFORM_CONTEXT & ctx) const = 0;
     virtual TADDR GetBP(const CROSS_PLATFORM_CONTEXT & ctx) const = 0;
@@ -390,20 +329,6 @@ public:
     // array of contexts that start at srcCtx
     virtual void  FillTargetContext(LPVOID destCtx, LPVOID srcCtx, int idx = 0) const = 0;
 
-    // Retrieve some target specific output strings
-    virtual LPCSTR GetDumpStackHeading() const = 0;
-    virtual LPCSTR GetSPName() const = 0;
-    // Retrieves the non-volatile registers reported to the GC
-    virtual void GetGCRegisters(LPCSTR** regNames, unsigned int* cntRegs) const = 0;
-
-    typedef void (*printfFtn)(const char* fmt, ...);
-    // Dumps the GCInfo
-    virtual void DumpGCInfo(GCInfoToken gcInfoToken, unsigned methodSize, printfFtn gcPrintf, bool encBytes, bool bPrintHeader) const = 0;
-    // Interface18 uses ICorDebugInfo::RegNum, not the ordering from GetGCRegisters.
-    virtual LPCSTR GetGCInfoRegisterName(unsigned int registerNumber) const = 0;
-    virtual HRESULT GetGCInfoDetails(CLRDATA_ADDRESS methodIP, GCInfoData& gcInfo) const { return S_OK; }
-    virtual void DumpGCInfoHeader(const GCInfoData& gcInfo, printfFtn gcPrintf) const {}
-    virtual void DumpGCInfoTransition(const GCInfoData& gcInfo, size_t index, printfFtn gcPrintf) const {}
     // The amount of bytes to adjust the IP for software exception throw instructions (the STACKWALK_CONTROLPC_ADJUST_OFFSET define in the runtime)
     virtual int StackWalkIPAdjustOffset() const = 0;
 
