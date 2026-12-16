@@ -626,6 +626,11 @@ stages:
             targetOS: windows
             targetArchitecture: x86
             buildPass: 2
+            sparseCheckoutDirectories: eng prereqs repo-projects test src/arcade src/runtime src/scenario-tests
+            reuseBuildArtifactsPatterns: |
+              **
+              !PDB/**
+              !**/*.symbols.nupkg
             reuseBuildArtifactsFrom:
             - Linux_x64
             - Linux_Alpine_x64
@@ -652,6 +657,11 @@ stages:
             targetArchitecture: x64
             buildPass: 2
             extraProperties: /p:BuildWorkloads=true /p:WorkloadBuildMode=Packs
+            sparseCheckoutDirectories: eng prereqs repo-projects test src/arcade src/sdk src/scenario-tests
+            reuseBuildArtifactsPatterns: |
+              **
+              !PDB/**
+              !**/*.symbols.nupkg
             reuseBuildArtifactsFrom:
             - Browser_Shortstack_wasm
             - Wasi_Shortstack_wasm
