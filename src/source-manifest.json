@@ -31,10 +31,10 @@
       "commitSha": "93533633795ca8e625698a553ecb2b19b2d90bfb"
     },
     {
-      "barId": 345173,
+      "barId": 345806,
       "path": "diagnostics",
       "remoteUri": "https://github.com/dotnet/diagnostics",
-      "commitSha": "c470f971517c750399b285300caf90bd613fa52e"
+      "commitSha": "591671780f8d7494166cc95cd7f1e0bdbdb45fee"
     },
     {
       "barId": 345456,
@@ -43,10 +43,10 @@
       "commitSha": "3d86186b7e9db9074d365d61cf7b7992454a2785"
     },
     {
-      "barId": 344591,
+      "barId": 345882,
       "path": "emsdk",
       "remoteUri": "https://github.com/dotnet/emsdk",
-      "commitSha": "55c59018d1b9d3f570dd7ba1ec11193a69539989"
+      "commitSha": "b0ba31098a4080b5cd77ae950aaed1a25b650586"
     },
     {
       "barId": 344068,
@@ -73,10 +73,10 @@
       "commitSha": "224e680446974ae20ce059791df583c8f7ea9ab9"
     },
     {
-      "barId": 345492,
+      "barId": 345740,
       "path": "runtime",
       "remoteUri": "https://github.com/dotnet/runtime",
-      "commitSha": "5d97297dd3292cf6ac3035d0c996d68ef63f5998"
+      "commitSha": "07db678fdee9c11266bffe14f5891e776c8c540f"
     },
     {
       "barId": 341705,
@@ -115,22 +115,22 @@
       "commitSha": "46bf954ac4c3b1c31f53a9616bbe99fff817bfff"
     },
     {
-      "barId": 342342,
+      "barId": 345506,
       "path": "windowsdesktop",
       "remoteUri": "https://github.com/dotnet/windowsdesktop",
-      "commitSha": "977e9190167430d34ca0ebc8e3f6754e246de68c"
+      "commitSha": "6ebc2e3242ef560f6777d4b76e469de899f49439"
     },
     {
-      "barId": 344124,
+      "barId": 345507,
       "path": "winforms",
       "remoteUri": "https://github.com/dotnet/winforms",
-      "commitSha": "37d2b3ec96f3719caf8ef7cf98c384bf28f84dce"
+      "commitSha": "86c3734027c66b0a4d3b7f61441d2ecaef37e930"
     },
     {
-      "barId": 345064,
+      "barId": 345826,
       "path": "wpf",
       "remoteUri": "https://github.com/dotnet/wpf",
-      "commitSha": "117bc329377c4742a468f6e514cc3117a84e4bee"
+      "commitSha": "3545a9032790b26e43f78db766d7d854686de373"
     },
     {
       "barId": 337096,
