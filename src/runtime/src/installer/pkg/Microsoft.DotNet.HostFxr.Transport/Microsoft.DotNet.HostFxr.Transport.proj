@@ -13,10 +13,11 @@
     <PackageId>$(MSBuildProjectName).Runtime.$(TargetRid)</PackageId>
     <PackageDescription>Transport package for host components cross-built for other Windows architectures, to be used by the sdk to build Visual Studio components and by aspnetcore to build the ASP.NET Core Module</PackageDescription>
     <!--
-      Build as a shipping package so that its version is stabilized along with the runtime packs (consumers reference it with
-      the runtime pack version). It is published with Vertical visibility and as non-shipping (see eng/Publishing.props).
+      Like other transport packages, this package is non-shipping, so its version is never stabilized. Consumers reference it
+      with the version of Microsoft.NETCore.Platforms, another non-shipping package of this repo that has the same version.
+      It is published with Vertical visibility (see eng/Publishing.props).
     -->
-    <IsShipping>true</IsShipping>
+    <IsShipping>false</IsShipping>
     <EnableDefaultPackageReadmeFile>false</EnableDefaultPackageReadmeFile>
     <EnablePackageValidation>false</EnablePackageValidation>
     <!-- The package only contains native assets. -->

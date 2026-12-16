@@ -102,7 +102,9 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(UseCrossArchHostTransport)' == 'true'">
     <_HostFxrTransportPackageName>Microsoft.DotNet.HostFxr.Transport.Runtime.win-x64</_HostFxrTransportPackageName>
-    <_HostFxrTransportPackagePath>$(NuGetPackageRoot)/$(_HostFxrTransportPackageName.ToLowerInvariant())/$(MicrosoftNETCoreAppRuntimePackageVersion)</_HostFxrTransportPackagePath>
+    <!-- The transport package is non-shipping, so it has the version of runtime's other non-shipping packages, not of the runtime packs. -->
+    <_HostFxrTransportPackageVersion>$(MicrosoftNETCorePlatformsPackageVersion)</_HostFxrTransportPackageVersion>
+    <_HostFxrTransportPackagePath>$(NuGetPackageRoot)/$(_HostFxrTransportPackageName.ToLowerInvariant())/$(_HostFxrTransportPackageVersion)</_HostFxrTransportPackagePath>
     <_HostFxrX86Path>$(_HostFxrTransportPackagePath)/runtimes/win-x86/native/hostfxr.dll</_HostFxrX86Path>
     <_HostFxrArm64Path>$(_HostFxrTransportPackagePath)/runtimes/win-arm64/native/hostfxr.dll</_HostFxrArm64Path>
   </PropertyGroup>
@@ -110,7 +112,7 @@
   <ItemGroup>
     <PackageDownload Include="Microsoft.NETCore.App.Runtime.win-x86" Version="[$(MicrosoftNETCoreAppRuntimePackageVersion)]" Condition="'$(UseCrossArchHostTransport)' != 'true'" />
     <PackageDownload Include="Microsoft.NETCore.App.Runtime.win-arm64" Version="[$(MicrosoftNETCoreAppRuntimePackageVersion)]" Condition="'$(UseCrossArchHostTransport)' != 'true'" />
-    <PackageDownload Include="$(_HostFxrTransportPackageName)" Version="[$(MicrosoftNETCoreAppRuntimePackageVersion)]" Condition="'$(UseCrossArchHostTransport)' == 'true'" />
+    <PackageDownload Include="$(_HostFxrTransportPackageName)" Version="[$(_HostFxrTransportPackageVersion)]" Condition="'$(UseCrossArchHostTransport)' == 'true'" />
 
     <Content Include="$(_HostFxrX86Path)"
              Link="x86/hostfxr.dll"

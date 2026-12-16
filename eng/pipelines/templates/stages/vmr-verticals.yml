@@ -158,6 +158,10 @@ stages:
           pool: ${{ parameters.pool_Windows }}
           targetOS: windows
           targetArchitecture: x64
+          # Split workload build (see docs/VMR-Workload-Packs.md). Only the Windows x64/arm64 verticals set
+          # WorkloadBuildMode=Vertical: they build this architecture's workload manifest MSIs, VS drops and
+          # SDK bundle in this job; x64 also builds the VS workload components. Windows_Shortstack_Workloads
+          # uses WorkloadBuildMode=Packs. Jobs that don't set it don't build workloads.
           extraProperties: /p:WorkloadBuildMode=Vertical
           tagPipelineBuildWithSdkVersion: ${{ parameters.isOfficialBuild }}
           tagPipelineBuildWithCodeql: ${{ parameters.isCodeqlActive }}
@@ -555,6 +559,7 @@ stages:
           pool: ${{ parameters.pool_Windows }}
           targetOS: windows
           targetArchitecture: arm64
+          # Split workload build: see the comment on the Windows x64 vertical.
           extraProperties: /p:WorkloadBuildMode=Vertical
           brandingType: ${{ variables.brandingType }}
 
@@ -640,9 +645,9 @@ stages:
             - Linux_Alpine_arm
             brandingType: ${{ variables.brandingType }}
 
-      # Build the Mono toolchain workload pack MSIs. This job only depends on the short-stack verticals.
-      # The Windows verticals build the workload manifest MSIs, VS components and SDK bundles
-      # themselves (WorkloadBuildMode=Vertical).
+      # Build the Mono toolchain workload pack MSIs (WorkloadBuildMode=Packs). This job only depends on the
+      # short-stack verticals. The Windows x64/arm64 verticals build the workload manifest MSIs, VS components
+      # and SDK bundles themselves (WorkloadBuildMode=Vertical).
       - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
         - template: ../jobs/vmr-build.yml
           parameters:

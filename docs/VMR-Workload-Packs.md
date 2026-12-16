@@ -42,6 +42,11 @@ The VMR splits the workload build across jobs (defined in
   `RuntimeWorkloadPacksToDownload`. Packs marked `ExcludeAsMsi="true"` are skipped. This job only
   depends on the short-stack jobs, so it doesn't wait for the Windows verticals.
 
+No other VMR job sets `WorkloadBuildMode`, and those jobs don't build workloads. When the property is
+unset, `workloads.csproj` keeps its original all-in-one behavior and builds the manifest MSIs, pack
+MSIs and VS components for all architectures in a single invocation. The dotnet/sdk official build
+and local VMR builds with `/p:BuildWorkloads=true` use that mode.
+
 The `Windows_Shortstack_Workloads` job declares the short-stack jobs it needs in
 `reuseBuildArtifactsFrom` (e.g., `Browser_Shortstack_wasm`, `Android_Shortstack_arm64`,
 `iOS_Shortstack_arm64`). This makes their packages available as if they were built locally, so

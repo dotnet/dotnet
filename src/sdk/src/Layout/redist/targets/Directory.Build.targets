@@ -9,7 +9,7 @@
   <Import Project="RestoreLayout.targets" />
   <Import Project="BundledManifests.targets" />
 
-  <ImportGroup Condition="'$(GenerateSdkBundleOnly)' != 'true'">
+  <ImportGroup>
     <Import Project="BundledSdks.targets" />
     <Import Project="BundledDotnetTools.targets" />
     <Import Project="GenerateBundledVersions.targets" />

@@ -60,7 +60,6 @@
     <NetRuntimeRootUrl>$(PublicBaseURL)Runtime/$(NetRuntimeBlobVersion)</NetRuntimeRootUrl>
     <AspNetCoreSharedFxRootUrl>$(PublicBaseURL)aspnetcore/Runtime/$(AspNetCoreBlobVersion)</AspNetCoreSharedFxRootUrl>
     <WinFormsAndWpfSharedFxRootUrl>$(PublicBaseURL)WindowsDesktop/$(WindowsDesktopBlobVersion)</WinFormsAndWpfSharedFxRootUrl>
-    <SdkRootUrl>$(PublicBaseURL)Sdk/$(FullNugetVersion)</SdkRootUrl>
 
     <IncludeWpfAndWinForms Condition="'$(IncludeWpfAndWinForms)' == '' AND '$(TargetOS)' == 'windows'">true</IncludeWpfAndWinForms>
     <IncludeWpfAndWinForms Condition="'$(IncludeWpfAndWinForms)' == ''">false</IncludeWpfAndWinForms>
@@ -238,17 +237,6 @@
     </BundledInstallerComponent>
   </ItemGroup>
 
-  <!-- When building the sdk bundle only, acquire sdk and template msis. -->
-  <ItemGroup Condition="'$(GenerateSdkBundleOnly)' == 'true'">
-    <BundledInstallerComponent Include="DownloadedSdkMSIInstallerFile">
-      <BaseUrl>$(SdkRootUrl)</BaseUrl>
-      <DownloadFileName>$(SdkMSIInstallerFileName)</DownloadFileName>
-    </BundledInstallerComponent>
-    <BundledInstallerComponent Include="DownloadedSdkTemplatesMSIInstallerFile">
-      <BaseUrl>$(SdkRootUrl)</BaseUrl>
-      <DownloadFileName>$(SdkTemplatesMSIInstallerFileName)</DownloadFileName>
-    </BundledInstallerComponent>
-  </ItemGroup>
   <!-- END: Bundled installer components -->
 
   <Target Name="DownloadBundledComponents">
