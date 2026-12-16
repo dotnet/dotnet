@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Dependencies>
-  <Source Uri="https://github.com/dotnet/dotnet" Mapping="roslyn" Sha="df663e61a796367ca46c868cae0aa3dc5f27f558" BarId="345068" />
+  <Source Uri="https://github.com/dotnet/dotnet" Mapping="roslyn" Sha="792e16ea572fb19f93724575fcb1ccc9cd0f6a84" BarId="345605" />
   <ProductDependencies>
-    <Dependency Name="NuGet.Versioning" Version="8.3.0-rc.11126">
+    <Dependency Name="NuGet.Versioning" Version="8.3.0-rc.11530">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>df663e61a796367ca46c868cae0aa3dc5f27f558</Sha>
+      <Sha>792e16ea572fb19f93724575fcb1ccc9cd0f6a84</Sha>
     </Dependency>
     <!-- RoslynAnalyzers reference older builds of Roslyn and this is necessary for SourceBuild. -->
     <Dependency Name="Microsoft.CodeAnalysis" Version="5.15.0-1.26613.2">
