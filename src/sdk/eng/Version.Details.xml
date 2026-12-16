@@ -349,9 +349,9 @@
     <!-- Microsoft.CodeAnalysis.Workspaces.MSBuild transitively references M.Bcl.AsyncInterfaces.
          Adding an explicit dependency to make sure the latest version is used instead of the SBA
          one under source build. -->
-    <Dependency Name="Microsoft.DiaSymReader" Version="3.0.1">
-      <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
-      <Sha>d203efbcc95e6e682202de9bfe890a1bfd20a3f9</Sha>
+    <Dependency Name="Microsoft.DiaSymReader" Version="12.0.0-alpha.1.26564.104">
+      <Uri>https://github.com/dotnet/dotnet</Uri>
+      <Sha>2bef9ab3a91a1c959dd5a6509cabab0a98abfeca</Sha>
     </Dependency>
     <Dependency Name="Microsoft.Deployment.DotNet.Releases" Version="2.0.0-preview.1.26569.104">
       <Uri>https://dev.azure.com/dnceng/internal/_git/dotnet-dotnet</Uri>
