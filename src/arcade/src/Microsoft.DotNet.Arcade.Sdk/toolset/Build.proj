@@ -20,7 +20,7 @@
     DotNetRuntimeSourceFeedKey      In case the storage account to fetch the .Net runtime files are private this should contain a SAS token.
 
     ContinuousIntegrationBuild      "true" when building on a CI server (PR build or official build)
-    Restore                         "true" to restore toolset and solution
+    Restore                         "true" to restore toolset and solution. Restore runs in MSBuild's restore phase, i.e. requires the /restore switch.
     Build                           "true" to build solution
     Rebuild                         "true" to rebuild solution
     Deploy                          "true" to deploy assets (e.g. VSIXes)
@@ -153,12 +153,62 @@
     <ProjectReference Include="Publish.proj" Condition="'$(Publish)' == 'true'" />
   </ItemGroup>
 
-  <Target Name="Execute">
+  <Target Name="_ValidateBuildInputs">
     <Error Text="Both .sln and .slnx files found. Please specify one to use in the eng/Build.props file." Condition="'@(RepoRootSlnFile)' != '' and '@(RepoRootSlnxFile)' != ''" />
     <Error Text="No projects were found to build. Either the 'Projects' property or 'ProjectToBuild' item group must be specified." Condition="'@(ProjectToBuild)' == ''"/>
     <Error Text="Property 'RepoRoot' must be specified" Condition="'$(RepoRoot)' == ''"/>
     <Error Text="File 'global.json' must exist in directory specified by RepoRoot: '$(RepoRoot)'" Condition="'$(RepoRoot)' != '' and !Exists('$(RepoRoot)global.json')"/>
+  </Target>
 
+  <Target Name="RestoreRepoTools"
+          Condition="'$(DotNetBuildSourceOnly)' != 'true' and Exists('$(_RepoToolManifest)')"
+          BeforeTargets="Restore">
+    <PropertyGroup>
+      <!-- Retry once by default in CI; callers can override the number of attempts. -->
+      <RestoreRepoToolsMaxAttempts Condition="'$(RestoreRepoToolsMaxAttempts)' == '' and '$(ContinuousIntegrationBuild)' == 'true'">2</RestoreRepoToolsMaxAttempts>
+      <RestoreRepoToolsMaxAttempts Condition="'$(RestoreRepoToolsMaxAttempts)' == ''">1</RestoreRepoToolsMaxAttempts>
+
+      <!-- Respect a restore config file passed in via /p:RestoreConfigFile, common in VMR builds -->
+      <RestoreConfigFileOption></RestoreConfigFileOption>
+      <RestoreConfigFileOption Condition="'$(RestoreConfigFile)' != ''">--configfile "$(RestoreConfigFile)"</RestoreConfigFileOption>
+    </PropertyGroup>
+
+    <Microsoft.DotNet.Arcade.Sdk.ExecWithRetries
+      Command='"$(DotNetTool)" tool restore $(RestoreConfigFileOption)'
+      WorkingDirectory="$(RepoRoot)"
+      MaxAttempts="$(RestoreRepoToolsMaxAttempts)" />
+  </Target>
+
+  <!-- Set as DependsOnTargets when internal tools (e.g. IBC data, optprof) is required -->
+  <Target Name="RestoreInternalTooling"
+          AfterTargets="$(RestoreInternalToolingAfterTargets)">
+    <PropertyGroup>
+      <InternalToolsRestoreProject>$(RepositoryEngineeringDir)common/internal/Tools.csproj</InternalToolsRestoreProject>
+      <InternalToolsRestoreConfig>$(RepositoryEngineeringDir)common/internal/NuGet.config</InternalToolsRestoreConfig>
+    </PropertyGroup>
+
+    <MSBuild Projects="$(InternalToolsRestoreProject)"
+      Targets="Restore"
+      Properties="@(_CommonProps);RestoreConfigFile=$(InternalToolsRestoreConfig)" />
+  </Target>
+
+  <Import Project="InstallDotNetCore.targets" Condition="'$(DotNetBuildSourceOnly)' != 'true'" />
+  <Import Project="VisualStudio.AcquireOptimizationData.targets" Condition="'$(UsingToolVisualStudioIbcTraining)' == 'true'" />
+
+  <!--
+    Restore the projects to build in MSBuild's restore phase (/restore switch), separately from the build (Execute target).
+    MSBuild clears its caches between the restore and the build phase so that the build uses the .props and .targets files
+    brought in by the restore (e.g. from NuGet packages) instead of stale versions of them.
+    See https://github.com/dotnet/arcade/issues/12799 and https://github.com/dotnet/msbuild/issues/2811.
+
+    This target is intentionally declared after all other targets and imports that hook onto the Restore target
+    (e.g. internal tooling restore, .NET runtime installation and repo specific targets in Tools.props and Build.props)
+    so that it runs after them.
+  -->
+
+  <Target Name="RestoreProjectsToBuild"
+          AfterTargets="Restore"
+          DependsOnTargets="_ValidateBuildInputs">
     <PropertyGroup>
       <!-- 'IsRunningFromVisualStudio' may be true even when running msbuild.exe from command line. This generally means that MSBuild is from a Visual Studio installation and therefore we need to find NuGet.targets in a different location. -->
       <_NuGetRestoreTargets Condition="Exists('$(MSBuildToolsPath)\NuGet.targets')" >$(MSBuildToolsPath)\NuGet.targets</_NuGetRestoreTargets>
@@ -207,8 +257,7 @@
              Targets="_IsProjectRestoreSupported"
              SkipNonexistentTargets="true"
              BuildInParallel="true"
-             Condition="'$(RestoreUsingNuGetTargets)' != 'false' and '%(ProjectToBuild.Extension)' != '.sln' and '%(ProjectToBuild.Extension)' != '.slnf' and '%(ProjectToBuild.Extension)' != '.slnx' and '$(RestoreUseStaticGraphEvaluation)' != 'true' and '$(Restore)' == 'true'">
-
+             Condition="'$(RestoreUsingNuGetTargets)' != 'false' and '%(ProjectToBuild.Extension)' != '.sln' and '%(ProjectToBuild.Extension)' != '.slnf' and '%(ProjectToBuild.Extension)' != '.slnx' and '$(RestoreUseStaticGraphEvaluation)' != 'true'">
       <Output TaskParameter="TargetOutputs" ItemName="_ProjectToRestoreWithNuGet" />
     </MSBuild>
 
@@ -255,9 +304,10 @@
              RemoveProperties="$(_RestoreRemoveProps)"
              Targets="Restore"
              SkipNonexistentTargets="true"
-             BuildInParallel="%(_ProjectToRestore.RestoreInParallel)"
-             Condition="'$(Restore)' == 'true'"/>
+             BuildInParallel="%(_ProjectToRestore.RestoreInParallel)" />
+  </Target>
 
+  <Target Name="Execute" DependsOnTargets="_ValidateBuildInputs">
     <CallTarget Targets="ExecuteBuildTargets" Condition="'@(_SolutionBuildTargets)' != ''" />
 
     <MSBuild Projects="AfterSolutionBuild.proj"
@@ -290,41 +340,5 @@
              Targets="@(_SolutionBuildTargets)"
              BuildInParallel="%(ProjectToBuild.BuildInParallel)" />
   </Target>
-
-  <Target Name="RestoreRepoTools"
-          Condition="'$(DotNetBuildSourceOnly)' != 'true' and Exists('$(_RepoToolManifest)')"
-          BeforeTargets="Restore">
-    <PropertyGroup>
-      <!-- Retry once by default in CI; callers can override the number of attempts. -->
-      <RestoreRepoToolsMaxAttempts Condition="'$(RestoreRepoToolsMaxAttempts)' == '' and '$(ContinuousIntegrationBuild)' == 'true'">2</RestoreRepoToolsMaxAttempts>
-      <RestoreRepoToolsMaxAttempts Condition="'$(RestoreRepoToolsMaxAttempts)' == ''">1</RestoreRepoToolsMaxAttempts>
-
-      <!-- Respect a restore config file passed in via /p:RestoreConfigFile, common in VMR builds -->
-      <RestoreConfigFileOption></RestoreConfigFileOption>
-      <RestoreConfigFileOption Condition="'$(RestoreConfigFile)' != ''">--configfile "$(RestoreConfigFile)"</RestoreConfigFileOption>
-    </PropertyGroup>
-
-    <Microsoft.DotNet.Arcade.Sdk.ExecWithRetries
-      Command='"$(DotNetTool)" tool restore $(RestoreConfigFileOption)'
-      WorkingDirectory="$(RepoRoot)"
-      MaxAttempts="$(RestoreRepoToolsMaxAttempts)" />
-  </Target>
-
-  <!-- Set as DependsOnTargets when internal tools (e.g. IBC data, optprof) is required -->
-  <Target Name="RestoreInternalTooling"
-          AfterTargets="$(RestoreInternalToolingAfterTargets)">
-    <PropertyGroup>
-      <InternalToolsRestoreProject>$(RepositoryEngineeringDir)common/internal/Tools.csproj</InternalToolsRestoreProject>
-      <InternalToolsRestoreConfig>$(RepositoryEngineeringDir)common/internal/NuGet.config</InternalToolsRestoreConfig>
-    </PropertyGroup>
-
-    <MSBuild Projects="$(InternalToolsRestoreProject)"
-      Targets="Restore"
-      Properties="@(_CommonProps);RestoreConfigFile=$(InternalToolsRestoreConfig)"
-      Condition="'$(Restore)' == 'true'" />
-  </Target>
-
-  <Import Project="InstallDotNetCore.targets" Condition="'$(DotNetBuildSourceOnly)' != 'true'" />
-  <Import Project="VisualStudio.AcquireOptimizationData.targets" Condition="'$(UsingToolVisualStudioIbcTraining)' == 'true'" />
 
 </Project>
