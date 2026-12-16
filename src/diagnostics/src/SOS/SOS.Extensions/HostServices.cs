@@ -7,7 +7,10 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Text;
+using Microsoft.Diagnostics.Clrma;
+using Microsoft.Diagnostics.Clrma.Interop;
 using Microsoft.Diagnostics.DebugServices;
 using Microsoft.Diagnostics.DebugServices.Implementation;
 using Microsoft.Diagnostics.ExtensionCommands;
@@ -90,6 +93,37 @@ namespace SOS.Extensions
         /// <param name="commandLine">command line to execute</param>
         /// <returns>list of output lines</returns>
         public IReadOnlyList<string> ExecuteHostCommand(string commandLine) => DebuggerServices.ExecuteHostCommand(commandLine, DEBUG_OUTPUT.NORMAL | DEBUG_OUTPUT.ERROR);
+
+        /// <summary>
+        /// Creates a new unmanaged <see cref="ICLRManagedAnalysis"/> COM instance bound to the active host.
+        /// Invoked by the NativeAOT <c>CLRMACreateInstance</c> export.
+        /// </summary>
+        public static unsafe int CreateClrmaInstance(void** ppClrma)
+        {
+            if (ppClrma is null)
+            {
+                return HResult.E_INVALIDARG;
+            }
+
+            *ppClrma = null;
+            try
+            {
+                HostServices instance = Instance;
+                if (instance is null)
+                {
+                    return HResult.E_FAIL;
+                }
+
+                ClrmaManagedAnalysis analysis = new(instance._host);
+                *ppClrma = ComInterfaceMarshaller<ICLRManagedAnalysis>.ConvertToUnmanaged(analysis);
+                return *ppClrma is not null ? HResult.S_OK : HResult.E_FAIL;
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError(ex.ToString());
+                return Marshal.GetHRForException(ex);
+            }
+        }
 
         /// <summary>
         /// This is the main managed entry point that the native hosting code calls. It needs to be a single function
@@ -246,6 +280,7 @@ namespace SOS.Extensions
                 // Register the default modules
                 _host.ServiceManager.RegisterModule(new SOSHostingModule());
                 _host.ServiceManager.RegisterModule(new AnalysisModule());
+                _host.ServiceManager.RegisterModule(new ClrmaModule());
 
                 foreach (IDiagnosticsModule module in _additionalModules)
                 {
@@ -260,8 +295,22 @@ namespace SOS.Extensions
                 // Add all the global services to the global service container
                 serviceContainer.AddService<SOSLibrary.ISOSModule>(this);
                 serviceContainer.AddService<SOSHost.INativeDebugger>(DebuggerServices);
+
+                // Optional SOS-defined interfaces implemented by the native debugger adapters.
                 DebuggerComService<INativeDebuggerExpressionService>.Register(serviceContainer, iunk);
                 DebuggerComService<INativeDebuggerDumpService>.Register(serviceContainer, iunk);
+                // DbgEng interfaces forwarded by DbgEngServices to its IDebugClient.
+                // The live event service borrows this client and owns the child client it creates.
+                DebuggerComService<INativeDebugClient>.Register(serviceContainer, iunk);
+                DebuggerComService<INativeDebugControl>.Register(serviceContainer, iunk);
+                DebuggerComService<INativeDebugSymbols>.Register(serviceContainer, iunk);
+                DebuggerComService<INativeDebugSymbols3>.Register(serviceContainer, iunk);
+                DebuggerComService<INativeDebugSystemObjects>.Register(serviceContainer, iunk);
+
+                // ILLDBServices is implemented by the LLDB plugin, not by DbgEng.
+                DebuggerComService<INativeLldbServices>.Register(serviceContainer, iunk);
+                DebuggerComService<INativeLldbServices2>.Register(serviceContainer, iunk);
+
                 serviceContainer.AddService<ICommandService>(_commandService);
                 serviceContainer.AddService<ISymbolService>(_symbolService);
                 serviceContainer.AddService<IConsoleService>(fileLoggingConsoleService);
@@ -407,7 +456,7 @@ namespace SOS.Extensions
             }
             try
             {
-                _commandService.Execute(commandName, commandArguments, string.Equals(commandName, "help", StringComparison.OrdinalIgnoreCase) ?  _contextServiceFromDebuggerServices.Services : _servicesWithManagedOnlyFilter);
+                _commandService.Execute(commandName.ToLowerInvariant(), commandArguments, string.Equals(commandName, "help", StringComparison.OrdinalIgnoreCase) ?  _contextServiceFromDebuggerServices.Services : _servicesWithManagedOnlyFilter);
             }
             catch (Exception ex)
             {
