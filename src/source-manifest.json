@@ -19,16 +19,16 @@
       "commitSha": "80f51a6e37e0bb302786a96d15574f9f78c74edf"
     },
     {
-      "barId": 345472,
+      "barId": 345779,
       "path": "fsharp",
       "remoteUri": "https://github.com/dotnet/fsharp",
-      "commitSha": "4008612571d946897345d943d9e9de131c463d2f"
+      "commitSha": "627bf6bd0e78aca30eb21dddf2ffbb21e4af972c"
     },
     {
-      "barId": 345394,
+      "barId": 345801,
       "path": "msbuild",
       "remoteUri": "https://github.com/dotnet/msbuild",
-      "commitSha": "f4427a6e5c2b059cd3f3cf7108fb7f91dc047c34"
+      "commitSha": "97c949546c1b1ca62b8907cde73143f5b2a07299"
     },
     {
       "barId": 345232,
@@ -49,10 +49,10 @@
       "commitSha": "bf24f41a98492af58516d6aa654cf2ccf752b3f6"
     },
     {
-      "barId": 345429,
+      "barId": 345776,
       "path": "sdk",
       "remoteUri": "https://github.com/dotnet/sdk",
-      "commitSha": "5dc79c37defc5db347ac3b018505e30c0580f3a5"
+      "commitSha": "66d5277375c519fdf212082adac968e6992e8227"
     },
     {
       "barId": 340294,
