@@ -30,6 +30,11 @@ namespace SOS.Hosting {
             /// Get the native SOS client for commands (IDebugClient under dbgeng, ILLDBServices under lldb)
             /// </summary>
             public IntPtr GetNativeClient();
+
+            /// <summary>
+            /// Flushes cached target state if the native debugger has resumed since the last stop.
+            /// </summary>
+            public void FlushCheck();
        }
 
         // This is what dbgeng/IDebuggerServices returns for non-PE modules that don't have a timestamp
@@ -116,9 +121,6 @@ namespace SOS.Hosting {
         public string GetHelpText(string command) => _sosLibrary.GetHelpText(command);
 
         internal bool SourceLinesEnabled => _sosLibrary.SourceLinesEnabled(_client);
-
-        internal bool TryGetClassicSourceLine(IXCLRDataModule module, uint token, uint ilOffset, out string fileName, out int line) =>
-            _sosLibrary.TryGetClassicSourceLine(_client, module, token, ilOffset, out fileName, out line);
 
         #region Reverse PInvoke Implementations
 

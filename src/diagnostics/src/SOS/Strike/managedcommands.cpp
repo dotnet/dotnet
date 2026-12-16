@@ -24,6 +24,110 @@ DECLARE_API(DumpStackObjects)
     return ExecuteManagedOnlyCommand("dumpstackobjects", args);
 }
 
+DECLARE_API(ClrStack)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("clrstack", args);
+}
+
+DECLARE_API(DumpStack)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("dumpstack", args);
+}
+
+DECLARE_API(EEStack)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("eestack", args);
+}
+
+DECLARE_API(enummem)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("enummem", args);
+}
+
+DECLARE_API(GCInfo)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("gcinfo", args);
+}
+
+DECLARE_API(u)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("clru", args);
+}
+
+#ifndef FEATURE_PAL
+DECLARE_API(WatsonBuckets)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("watsonbuckets", args);
+}
+#endif // !FEATURE_PAL
+
+DECLARE_API(clrma)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("clrma", args);
+}
+
+DECLARE_API(clrmaconfig)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("clrmaconfig", args);
+}
+
+HRESULT CLRMACreateInstance(void** ppCLRMA)
+{
+    return (Extensions::GetInstance() != nullptr && GetHostServices() != nullptr) ? NativeAotClrmaCreateInstance(ppCLRMA) : E_NOTIMPL;
+}
+
+HRESULT CLRMAReleaseInstance()
+{
+    return NativeAotClrmaReleaseInstance();
+}
+
+DECLARE_API(Threads)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("clrthreads", args);
+}
+
+#ifdef FEATURE_COMINTEROP
+DECLARE_API(COMState)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("comstate", args);
+}
+
+DECLARE_API(DumpRCW)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("dumprcw", args);
+}
+
+DECLARE_API(DumpCCW)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("dumpccw", args);
+}
+
+DECLARE_API(RCWCleanupList)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("rcwcleanuplist", args);
+}
+#endif // FEATURE_COMINTEROP
+
+DECLARE_API(PrintException)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("printexception", args);
+}
+
 DECLARE_API(EEHeap)
 {
     INIT_API_EXT();
@@ -184,6 +288,18 @@ DECLARE_API(DumpModule)
 {
     INIT_API_EXT();
     return ExecuteManagedOnlyCommand("dumpmodule", args);
+}
+
+DECLARE_API(SaveModule)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("savemodule", args);
+}
+
+DECLARE_API(SaveAllModules)
+{
+    INIT_API_EXT();
+    return ExecuteManagedOnlyCommand("saveallmodules", args);
 }
 
 DECLARE_API(DumpObj)
@@ -402,6 +518,27 @@ DECLARE_API(GCHandleLeaks)
     INIT_API_EXT();
     MINIDUMP_NOT_SUPPORTED();
     return ExecuteManagedOnlyCommand("gchandleleaks", args);
+}
+
+DECLARE_API(StopOnCatch)
+{
+    INIT_API_EXT();
+    MINIDUMP_NOT_SUPPORTED();
+    return ExecuteManagedOnlyCommand("stoponcatch", args);
+}
+
+DECLARE_API(FindRoots)
+{
+    INIT_API_EXT();
+    MINIDUMP_NOT_SUPPORTED();
+    return ExecuteManagedOnlyCommand("findroots", args);
+}
+
+DECLARE_API(bpmd)
+{
+    INIT_API_EXT();
+    MINIDUMP_NOT_SUPPORTED();
+    return ExecuteManagedOnlyCommand("bpmd", args);
 }
 
 typedef HRESULT (*PFN_COMMAND)(PDEBUG_CLIENT client, PCSTR args);
