@@ -1342,13 +1342,10 @@ BOOL IsServerBuild ();
 UINT GetMaxGeneration();
 BOOL GetGcStructuresValid();
 
-void DisassembleToken(IMetaDataImport* i, DWORD token);
-ULONG GetILSize(DWORD_PTR ilAddr); // REturns 0 if error occurs
 ULONG DisplayILOperation(const UINT indentCount, BYTE* pBuffer, ULONG position, std::function<void(DWORD)>& func);
 
 bool IsRuntimeVersionAtLeast(DWORD major);
 bool IsRuntimeVersionAtLeast(VS_FIXEDFILEINFO& fileInfo, DWORD major);
-bool CheckBreakingRuntimeChange(int* pVersion = nullptr);
 #ifndef FEATURE_PAL
 BOOL GetSOSVersion(VS_FIXEDFILEINFO *pFileInfo);
 #endif
@@ -1523,7 +1520,6 @@ struct DumpArrayFlags
 HRESULT GetMTOfObject(TADDR obj, TADDR *mt);
 
 BOOL IsSameModuleName (const char *str1, const char *str2);
-BOOL IsModule (DWORD_PTR moduleAddr);
 BOOL IsMethodDesc (DWORD_PTR value);
 BOOL IsMethodTable (DWORD_PTR value);
 BOOL IsStringObject (size_t obj);
@@ -1615,13 +1611,6 @@ struct StringHolder
     ~StringHolder() { if(data) delete [] data; }
 };
 
-
-ULONG DebuggeeType();
-
-inline BOOL IsKernelDebugger ()
-{
-    return DebuggeeType() == DEBUG_CLASS_KERNEL;
-}
 
 void    ResetGlobals(void);
 HRESULT LoadClrDebugDll(void);
@@ -1889,7 +1878,6 @@ private:
 
 #endif // !FEATURE_PAL
 
-WString BuildRegisterOutput(const SOSStackRefData &ref, bool printObj = true);
 WString MethodNameFromIP(CLRDATA_ADDRESS methodDesc, BOOL bSuppressLines = FALSE, BOOL bAssemblyName = FALSE, BOOL bDisplacement = FALSE, BOOL bAdjustIPForLineNumber = FALSE);
 HRESULT GetGCRefs(ULONG osID, SOSStackRefData **ppRefs, unsigned int *pRefCnt, SOSStackRefError **ppErrors, unsigned int *pErrCount);
 WString GetFrameFromAddress(TADDR frameAddr, IXCLRDataStackWalk *pStackwalk = NULL, BOOL bAssemblyName = FALSE);
