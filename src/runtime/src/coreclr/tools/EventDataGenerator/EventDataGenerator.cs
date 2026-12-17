@@ -19,10 +19,11 @@ var exclusionsOption = new Option<FileInfo>("--exclusion-list") { Description = 
 var inclusionsOption = new Option<FileInfo?>("--inclusion-list") { Description = "Optional list restricting the generated events." };
 var outputOption = new Option<DirectoryInfo>("--output") { Description = "Directory to generate into.", Required = true };
 var dryRunOption = new Option<bool>("--dry-run") { Description = "Print the paths of the files that would be generated." };
+var stubEventPipeOption = new Option<bool>("--stub-eventpipe") { Description = "Generate only no-op CoreCLR EventPipe sources." };
 
 var rootCommand = new RootCommand("Generates native eventing sources from ClrEtwAll.man.")
 {
-    flavorOption, providerOption, manifestOption, exclusionsOption, inclusionsOption, outputOption, dryRunOption
+    flavorOption, providerOption, manifestOption, exclusionsOption, inclusionsOption, outputOption, dryRunOption, stubEventPipeOption
 };
 
 rootCommand.Validators.Add(result =>
@@ -30,6 +31,10 @@ rootCommand.Validators.Add(result =>
     if (result.GetValue(flavorOption) == "nativeaot" && result.GetValue(providerOption) == "lttng")
     {
         result.AddError("NativeAOT does not support the LTTng provider.");
+    }
+    if (result.GetValue(flavorOption) == "nativeaot" && result.GetValue(stubEventPipeOption))
+    {
+        result.AddError("--stub-eventpipe is only supported for CoreCLR.");
     }
 });
 
@@ -42,7 +47,8 @@ rootCommand.SetAction(result =>
         result.GetValue(exclusionsOption)!.FullName,
         result.GetValue(inclusionsOption)?.FullName,
         result.GetValue(outputOption)!.FullName,
-        result.GetValue(dryRunOption));
+        result.GetValue(dryRunOption),
+        result.GetValue(stubEventPipeOption));
     generator.Run();
     return 0;
 });
@@ -280,12 +286,13 @@ sealed class EventDataGenerator
     private readonly string _exclusionPath;
     private readonly string _outputDir;
     private readonly bool _dryRun;
+    private readonly bool _stubEventPipe;
     private readonly XDocument _manifest;
     private readonly Dictionary<string, HashSet<string>> _inclusionList;
     private readonly EventExclusions _exclusions;
     private readonly List<string> _outputs = [];
 
-    public EventDataGenerator(bool nativeAot, string provider, string manifestPath, string exclusionPath, string? inclusionPath, string outputDir, bool dryRun)
+    public EventDataGenerator(bool nativeAot, string provider, string manifestPath, string exclusionPath, string? inclusionPath, string outputDir, bool dryRun, , bool stubEventPipe)
     {
         _nativeAot = nativeAot;
         _provider = provider;
@@ -293,6 +300,7 @@ sealed class EventDataGenerator
         _exclusionPath = exclusionPath;
         _outputDir = outputDir;
         _dryRun = dryRun;
+        _stubEventPipe = stubEventPipe;
         _manifest = XDocument.Load(manifestPath);
         _inclusionList = ParseInclusionList(inclusionPath);
         _exclusions = ParseExclusionList(exclusionPath);
@@ -309,16 +317,20 @@ sealed class EventDataGenerator
     {
         CheckConsistency();
 
-        GenerateEtmDummyHeader();
-        GeneratePlatformIndependentFiles();
+        if (!_stubEventPipe)
+        {
+            GenerateEtmDummyHeader();
+            GeneratePlatformIndependentFiles();
+        }
+
         GenerateEventPipeFiles();
 
-        if (IsWindows)
+        if (!_stubEventPipe && IsWindows)
         {
             GenerateEtwFiles();
         }
 
-        if (_provider == "lttng")
+        if (!_stubEventPipe && _provider == "lttng")
         {
             GenerateLttngFiles();
         }
@@ -1167,7 +1179,8 @@ sealed class EventDataGenerator
         List<XElement> providers = Providers.Where(p => IncludeProvider(Attr(p, "name"))).ToList();
 
         var helper = new StringBuilder(Prologs.EventPipe);
-        helper.Append(_nativeAot ? Templates.NativeAotEventPipeHelperPrefix : Templates.CoreClrEventPipeHelperPrefix);
+        helper.Append(_stubEventPipe ? "#include \"common.h\"\n\n"
+            : _nativeAot ? Templates.NativeAotEventPipeHelperPrefix : Templates.CoreClrEventPipeHelperPrefix);
         foreach (XElement providerNode in providers)
         {
             helper.Append($"{externC}void Init{ProviderPrettyName(Attr(providerNode, "name"))}(void);\n\n");
@@ -1246,7 +1259,7 @@ sealed class EventDataGenerator
         var sb = new StringBuilder();
 
         // The events live in a static table that the provider prepares when a session first enables it.
-        if (includedEvents.Count > 0)
+        if (!_stubEventPipe && includedEvents.Count > 0)
         {
             sb.Append($"static EventPipeEvent EventPipeEvents{prettyName}[{includedEvents.Count}];\n");
         }
@@ -1266,7 +1279,7 @@ sealed class EventDataGenerator
                 sb.Append($$"""
                     EventPipeEvent *EventPipeGetEvent{{eventName}}(void)
                     {
-                        return {{eventExpr}};
+                        return {{(_stubEventPipe ? "nullptr" : eventExpr)}};
                     }
 
 
@@ -1276,7 +1289,7 @@ sealed class EventDataGenerator
             sb.Append($$"""
                 {{EventPipeTypes["BOOL"]}} EventPipeEventEnabled{{eventName}}(void)
                 {
-                    return {{isEnabledFunc}}({{eventExpr}});
+                    return {{(_stubEventPipe ? "false" : $"{isEnabledFunc}({eventExpr})")}};
                 }
 
 
@@ -1284,6 +1297,12 @@ sealed class EventDataGenerator
 
             Template? template = GetTemplate(allTemplates, eventNode);
             sb.Append(GenerateEventPipeWriteSignature(eventName, template));
+            if (_stubEventPipe)
+            {
+                sb.Append("\n{\n    return ERROR_SUCCESS;\n}\n\n");
+                continue;
+            }
+
             sb.Append($$"""
 
                 {
@@ -1333,6 +1352,13 @@ sealed class EventDataGenerator
             {
 
             """);
+
+
+        if (_stubEventPipe)
+        {
+            sb.Append('}');
+            return sb.ToString();
+        }
 
         string tableExpr = "nullptr";
         if (includedEvents.Count > 0)
