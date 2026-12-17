@@ -7,12 +7,13 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Diagnostics.Clrma;
 using Microsoft.Diagnostics.DebugServices;
 using Microsoft.Diagnostics.DebugServices.Implementation;
 using Microsoft.Diagnostics.ExtensionCommands;
 using Microsoft.Diagnostics.Repl;
 using Microsoft.Diagnostics.Runtime;
-using SOS.Hosting;
+using Microsoft.Diagnostics.DebugServices.Interop.CorDebug;
 
 namespace Microsoft.Diagnostics.Tools.Dump
 {
@@ -59,6 +60,7 @@ namespace Microsoft.Diagnostics.Tools.Dump
             // Register the default modules
             ServiceManager.RegisterModule(new SOSHostingModule());
             ServiceManager.RegisterModule(new AnalysisModule());
+            ServiceManager.RegisterModule(new ClrmaModule());
 
             // Adding service factories is not allowed after this point.
             ServiceContainer serviceContainer = CreateServiceContainer();
