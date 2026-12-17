@@ -2,6 +2,9 @@ parameters:
 - name: pool_Linux
   type: object
 
+- name: pool_Linux_Validation
+  type: object
+
 - name: pool_LinuxArm64
   type: object
 
@@ -210,15 +213,7 @@ stages:
           ${{ if eq(leg.targetArchitecture, 'arm64') }}:
             pool: ${{ parameters.pool_LinuxArm64 }}
           ${{ else }}:
-            # Validation shares the (servicing XL) build pool, so run at low priority
-            # to let build jobs get agents first.
-            pool:
-              ${{ each property in parameters.pool_Linux }}:
-                ${{ if ne(property.key, 'demands') }}:
-                  ${{ property.key }}: ${{ property.value }}
-              demands:
-              - ${{ parameters.pool_Linux.demands }}
-              - Priority -equals Low
+            pool: ${{ parameters.pool_Linux_Validation }}
           buildSourceOnly: true
           runOnline: ${{ leg.runOnline }}
           runTests: true
