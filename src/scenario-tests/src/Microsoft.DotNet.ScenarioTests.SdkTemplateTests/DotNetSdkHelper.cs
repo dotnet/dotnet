@@ -104,6 +104,11 @@ internal partial class DotNetSdkHelper
         process.StartInfo.EnvironmentVariables["DOTNET_SKIP_FIRST_TIME_EXPERIENCE"] = "1";
         process.StartInfo.EnvironmentVariables["DOTNET_ROOT"] = dotnetRoot;
         process.StartInfo.EnvironmentVariables["DOTNET_ROLL_FORWARD"] = "Major";
+        // Restore starts a fire-and-forget workload advertising manifest check that uses the NuGet.config hierarchy
+        // of the working directory. On internal builds this hits authenticated feeds, which launches the NuGet
+        // credential provider; it inherits stderr and can outlive the dotnet process, causing the test to hang.
+        // See https://github.com/dotnet/dotnet/issues/11442
+        process.StartInfo.EnvironmentVariables["DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE"] = "true";
         // Don't use the repo infrastructure
         process.StartInfo.EnvironmentVariables["ImportDirectoryBuildProps"] = "false";
         process.StartInfo.EnvironmentVariables["ImportDirectoryBuildTargets"] = "false";
