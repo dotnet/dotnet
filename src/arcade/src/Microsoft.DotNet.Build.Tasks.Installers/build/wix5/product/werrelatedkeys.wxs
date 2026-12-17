@@ -4,46 +4,52 @@
   <Fragment>
     <!-- Set registry keys to allow WER to genereate correct dumps-->
     <ComponentGroup Id="WerRelatedKeys">
+      <?foreach helperModule in $(var.WerRuntimeExceptionHelperModules)?>
       <Component Directory="TARGETDIR">
         <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows\Windows Error Reporting\RuntimeExceptionHelperModules">
           <RegistryValue
             Action="write"
-            Name="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\mscordaccore.dll"
+            Name="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\$(var.helperModule)"
             Type="integer"
             Value="0"
             KeyPath="yes"/>
         </RegistryKey>
       </Component>
-      
+      <?endforeach?>
+
+      <?foreach debuggingDll in $(var.WerKnownManagedDebuggingDlls)?>
       <Component Directory="TARGETDIR">
         <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion\KnownManagedDebuggingDlls">
           <RegistryValue
             Action="write"
-            Name="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\mscordaccore.dll"
+            Name="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\$(var.debuggingDll)"
             Type="integer"
             Value="0"
             KeyPath="yes"/>
         </RegistryKey>
       </Component>
-      
+      <?endforeach?>
+
+      <?foreach functionTableDll in $(var.WerKnownFunctionTableDlls)?>
       <Component Directory="TARGETDIR">
         <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion\KnownFunctionTableDlls">
           <RegistryValue
             Action="write"
-            Name="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\mscordaccore.dll"
+            Name="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\$(var.functionTableDll)"
             Type="integer"
             Value="0"
             KeyPath="yes"/>
         </RegistryKey>
       </Component>
-      
+      <?endforeach?>
+
       <Component Directory="TARGETDIR">
         <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion\MiniDumpAuxiliaryDlls">
           <RegistryValue
             Action="write"
             Name="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\coreclr.dll"
             Type="string"
-            Value="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\mscordaccore.dll"
+            Value="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\$(var.WerMiniDumpAuxiliaryDll)"
             KeyPath="yes"/>
         </RegistryKey>
       </Component>
