@@ -1150,9 +1150,6 @@ public static class CacheFileReader
 			HashSet<string> explicitBasenames = BuildBasenameSet(explicitRefs);
 			this.ExplicitAnalyzerReferenceNames = explicitBasenames;
 
-			HashSet<string> explicitBasenames = BuildBasenameSet(explicitRefs);
-			this.ExplicitAnalyzerReferenceNames = explicitBasenames;
-
 			if (packAnalyzerRefs.IsDefaultOrEmpty)
 			{
 				return explicitRefs;

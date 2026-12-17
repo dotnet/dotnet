@@ -518,11 +518,6 @@ namespace Microsoft.CodeAnalysis.CSharp.Symbols
         {
             get
             {
-                if (ContainingSymbol is SynthesizedUnionCtor)
-                {
-                    return default;
-                }
-
                 var syntax = this.ParameterSyntax;
                 return (syntax != null) ? syntax.AttributeLists : default(SyntaxList<AttributeListSyntax>);
             }
