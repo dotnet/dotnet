@@ -7,10 +7,10 @@
       "commitSha": "f591bc696b3c2f2d1cebf27763b9a015042707ad"
     },
     {
-      "barId": 345500,
+      "barId": 345727,
       "path": "aspnetcore",
       "remoteUri": "https://github.com/dotnet/aspnetcore",
-      "commitSha": "93db027781046f3dc8ab590259f02d05002d0990"
+      "commitSha": "0c4e021759958a76df6badf67929582e079b2959"
     },
     {
       "barId": 345361,
@@ -61,10 +61,10 @@
       "commitSha": "7a84dac70389380433c19c244f6c26fc2df55688"
     },
     {
-      "barId": 344643,
+      "barId": 345842,
       "path": "roslyn",
       "remoteUri": "https://github.com/dotnet/roslyn",
-      "commitSha": "bd4d4fdd543a1df6a384f737d2f01b78bb0d07e0"
+      "commitSha": "5f46a9efdebe31ca9c01f15515e7e9f4be6641eb"
     },
     {
       "barId": 345542,
