@@ -171,10 +171,11 @@ namespace Microsoft.DotNet.Cli.MSBuild.Tests
 
         [TestMethod]
         [ResourceLock(WellKnownResources.EnvironmentVariables)]
-        [DataRow(null, "1")]
-        [DataRow("", "1")]
+        [DataRow(null, "auto")]
+        [DataRow("", "auto")]
         [DataRow("0", "0")]
         [DataRow("1", "1")]
+        [DataRow("custom", "custom")]
         public void ItEnablesMultiThreadedMSBuildUnlessExplicitlyConfigured(string configured, string expected)
         {
             const string variable = "MSBUILDENABLEMULTITHREADED";

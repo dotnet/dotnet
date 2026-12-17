@@ -278,11 +278,11 @@ internal sealed class MSBuildForwardingAppWithoutLogging
             environmentVariables["MSBUILDUSESERVER"] = useServer;
         }
 
-        // Enable MSBuild multi-threaded mode by default unless the user has set MSBUILDENABLEMULTITHREADED.
-        // Use the environment variable rather than a switch so response files and command-line switches can override the default.
+        // Request multi-threaded mode for this build only. MSBuild consumes "auto" without
+        // propagating it to child processes, and explicit switches (including in response files) can override it.
         if (string.IsNullOrEmpty(Env.GetEnvironmentVariable("MSBUILDENABLEMULTITHREADED")))
         {
-            environmentVariables["MSBUILDENABLEMULTITHREADED"] = "1";
+            environmentVariables["MSBUILDENABLEMULTITHREADED"] = "auto";
         }
     }
 

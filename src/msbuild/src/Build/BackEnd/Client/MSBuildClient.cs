@@ -590,8 +590,9 @@ namespace Microsoft.Build.Server
             IDictionary<string, string?>? baseOverrides = DotnetHostEnvironmentHelper.CreateDotnetRootEnvironmentOverrides();
             bool enableServerGC = _multiThreaded && Environment.GetEnvironmentVariable("DOTNET_gcServer") is null;
             bool boundTransientConnectionTimeout = _serverInstanceId is not null;
+            bool sdkMultiThreadedDefault = Traits.IsSdkMultiThreadedDefault;
 
-            if (!enableServerGC && !boundTransientConnectionTimeout)
+            if (!enableServerGC && !boundTransientConnectionTimeout && !sdkMultiThreadedDefault)
             {
                 return baseOverrides;
             }
@@ -603,6 +604,12 @@ namespace Microsoft.Build.Server
             if (enableServerGC)
             {
                 environmentOverrides["DOTNET_gcServer"] = "1";
+            }
+
+            if (sdkMultiThreadedDefault)
+            {
+                // Send "auto" only in the build request so it cannot become a server-wide default.
+                environmentOverrides[Traits.EnableMultiThreadedEnvVarName] = null;
             }
 
             if (boundTransientConnectionTimeout)

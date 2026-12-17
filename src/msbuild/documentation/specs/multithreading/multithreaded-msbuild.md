@@ -409,5 +409,7 @@ When this is a `-mt` (`-multithreaded`) build and `MSBUILDUSESERVER` is unset, M
 
 `-mt` is detected from the full, response-file-aware command-line parse, so it counts wherever it is supplied — command line, auto-response file, a project `Directory.Build.rsp`, or an `@response` file. `MSBUILDENABLEMULTITHREADED=1` enables the mode by default, while an explicit `-mt:false` disables it. `MSBUILDFORCEMULTITHREADED=1` is authoritative and enables the mode regardless of the command-line value. The resulting value decides whether an engaged server is launched with [Server GC](../../MSBuild-Server.md#garbage-collection).
 
+The .NET SDK host uses `MSBUILDENABLEMULTITHREADED=auto` as a default for the current build only. Explicit switches still take precedence. MSBuild consumes the value before running the build so it is not inherited by tasks or child processes. Older MSBuild versions ignore `auto`. This value is an SDK host implementation detail, not a user setting.
+
 The proposed resident/transient routing and TaskHost lifetime model are
 specified in [MT Request Routing and TaskHost Ownership](server-taskhost-ownership.md).

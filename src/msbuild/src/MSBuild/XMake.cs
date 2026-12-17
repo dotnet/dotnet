@@ -490,7 +490,7 @@ namespace Microsoft.Build.CommandLine
 
                 // Determine multithreaded mode from the fully-parsed switches (which include any
                 // response-file-provided switches) using the same logic as the in-proc build path.
-                multiThreaded = IsMultiThreadedEnabled(commandLineSwitches);
+                multiThreaded = IsMultiThreadedEnabled(commandLineSwitches, Traits.IsSdkMultiThreadedDefault);
 
                 bool nodeReuse = ProcessNodeReuseSwitch(commandLineSwitches[CommandLineSwitches.ParameterizedSwitch.NodeReuse]);
 
@@ -899,6 +899,14 @@ namespace Microsoft.Build.CommandLine
             CommandLineSwitches preGatheredSwitchesFromAutoResponseFile,
             CommandLineSwitches preGatheredSwitchesNotFromAutoResponseFile)
         {
+            // Consume the SDK's default before evaluating projects or launching any build nodes.
+            // A server receives it from the client per request, not in its startup environment.
+            bool sdkMultiThreadedDefault = Traits.IsSdkMultiThreadedDefault;
+            if (sdkMultiThreadedDefault)
+            {
+                Environment.SetEnvironmentVariable(Traits.EnableMultiThreadedEnvVarName, null);
+            }
+
             DebuggerLaunchCheck();
 
             // Resets the build completion event, signaling that a new build process is starting.
@@ -1013,6 +1021,7 @@ namespace Microsoft.Build.CommandLine
                 bool buildCanBeInvoked = ProcessCommandLineSwitches(
                                             switchesFromAutoResponseFile,
                                             switchesNotFromAutoResponseFile,
+                                            sdkMultiThreadedDefault,
                                             ref projectFile,
                                             ref targets,
                                             ref toolsVersion,
@@ -2497,6 +2506,7 @@ namespace Microsoft.Build.CommandLine
         private static bool ProcessCommandLineSwitches(
             CommandLineSwitches switchesFromAutoResponseFile,
             CommandLineSwitches switchesNotFromAutoResponseFile,
+            bool sdkMultiThreadedDefault,
             ref string projectFile,
             ref string[] targets,
             ref string toolsVersion,
@@ -2658,6 +2668,7 @@ namespace Microsoft.Build.CommandLine
                         return ProcessCommandLineSwitches(
                                                            switchesFromAutoResponseFile,
                                                            switchesNotFromAutoResponseFile,
+                                                           sdkMultiThreadedDefault,
                                                            ref projectFile,
                                                            ref targets,
                                                            ref toolsVersion,
@@ -2753,7 +2764,7 @@ namespace Microsoft.Build.CommandLine
                     cpuCount = ProcessMaxCPUCountSwitch(commandLineSwitches[CommandLineSwitches.ParameterizedSwitch.MaxCPUCount]);
 
                     // figure out if we should use in-proc nodes for parallel build, effectively running the build multi-threaded
-                    multiThreaded = IsMultiThreadedEnabled(commandLineSwitches);
+                    multiThreaded = IsMultiThreadedEnabled(commandLineSwitches, sdkMultiThreadedDefault);
 
                     precompute = IsPrecomputeEnabled(commandLineSwitches);
 
@@ -2875,6 +2886,9 @@ namespace Microsoft.Build.CommandLine
         }
 
         internal static bool IsMultiThreadedEnabled(CommandLineSwitches commandLineSwitches)
+            => IsMultiThreadedEnabled(commandLineSwitches, sdkMultiThreadedDefault: false);
+
+        private static bool IsMultiThreadedEnabled(CommandLineSwitches commandLineSwitches, bool sdkMultiThreadedDefault)
         {
             // MSBUILDFORCEMULTITHREADED is authoritative: it wins over an explicit -mt:false.
             if (Traits.Instance.ForceMultiThreaded)
@@ -2890,7 +2904,7 @@ namespace Microsoft.Build.CommandLine
                     resourceName: "InvalidMultiThreadedValue");
             }
 
-            return Traits.Instance.EnableMultiThreaded;
+            return sdkMultiThreadedDefault || Traits.Instance.EnableMultiThreaded;
         }
 
         internal static bool IsPrecomputeEnabled(CommandLineSwitches commandLineSwitches)

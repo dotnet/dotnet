@@ -5,6 +5,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Logging;
@@ -521,6 +522,69 @@ namespace Microsoft.Build.Engine.UnitTests
             // observes TaskEnvironment isolated from the global environment (multi-threaded
             // semantics) and the build succeeds.
             success.ShouldBeTrue();
+        }
+
+        [Theory]
+        [InlineData("auto", null, "", null, false, true, "")]
+        [InlineData("auto", "-mt:false", "", null, false, false, "")]
+        [InlineData("auto", "-mt", "-mt:false", null, false, false, "")]
+        [InlineData("auto", "-mt:false", "-mt", null, false, true, "")]
+        [InlineData("auto", "-mt:false", "", "1", false, true, "")]
+        [InlineData("auto", null, "", null, true, true, "")]
+        [InlineData("1", null, "", null, false, true, "1")]
+        [InlineData("0", null, "", null, false, false, "0")]
+        public void MultiThreadedDefaultPrecedenceAndInheritance(
+            string value, string? responseFileSwitch, string commandLineSwitch, string? forceValue,
+            bool useServer, bool multiThreaded, string inheritedValue)
+        {
+            _env.SetEnvironmentVariable("MSBUILDENABLEMULTITHREADED", value);
+            _env.SetEnvironmentVariable("MSBUILDFORCEMULTITHREADED", forceValue);
+            if (useServer)
+            {
+#if NET
+                RunnerUtilities.ApplyDotnetHostPathEnvironmentVariable(_env);
+#endif
+                _env.SetEnvironmentVariable("MSBUILDUSESERVER", "1");
+                _env.SetEnvironmentVariable("MSBUILDNODEHANDSHAKESALT", Guid.NewGuid().ToString("N"));
+            }
+
+            if (responseFileSwitch is not null)
+            {
+                _env.CreateFile("Directory.Build.rsp", responseFileSwitch);
+            }
+
+            string execCommand = NativeMethodsShared.IsWindows
+                ? "if defined MSBUILDENABLEMULTITHREADED (echo child-mt=[%MSBUILDENABLEMULTITHREADED%]) else (echo child-mt=[])"
+                : "echo &quot;child-mt=[$MSBUILDENABLEMULTITHREADED]&quot;";
+            TransientTestFile project = _env.CreateFile("main.proj", $"""
+                <Project>
+                  <UsingTask TaskName="EnvironmentIsolationTestTask" AssemblyFile="{typeof(EnvironmentIsolationTestTask).Assembly.Location}" />
+                  <UsingTask TaskName="ProcessIdTask" AssemblyFile="{typeof(ProcessIdTask).Assembly.Location}" />
+                  <Target Name="Build">
+                    <EnvironmentIsolationTestTask IsMultithreadedMode="{multiThreaded.ToString().ToLowerInvariant()}" />
+                    <ProcessIdTask>
+                      <Output TaskParameter="Pid" PropertyName="ProbePid" />
+                    </ProcessIdTask>
+                    <Message Text="probe-pid=$(ProbePid), project-mt=[$(MSBUILDENABLEMULTITHREADED)]" Importance="high" />
+                    <Exec Command="{execCommand}" />
+                  </Target>
+                </Project>
+                """);
+
+            string output = RunnerUtilities.ExecMSBuild(
+                BuildEnvironmentHelper.Instance.CurrentMSBuildExePath,
+                $"\"{project.Path}\" -nologo -v:normal -m:1 -nr:false {commandLineSwitch}",
+                out bool success, false, _output);
+
+            success.ShouldBeTrue(output);
+            output.ShouldContain($"project-mt=[{inheritedValue}]");
+            output.Split('\n').Select(line => line.Trim()).ShouldContain($"child-mt=[{inheritedValue}]");
+
+            Match clientPid = Regex.Match(output, @"Process ID is (\d+)");
+            Match probePid = Regex.Match(output, @"probe-pid=(\d+),");
+            clientPid.Success.ShouldBeTrue(output);
+            probePid.Success.ShouldBeTrue(output);
+            (clientPid.Groups[1].Value != probePid.Groups[1].Value).ShouldBe(useServer, output);
         }
 
         /// <summary>
