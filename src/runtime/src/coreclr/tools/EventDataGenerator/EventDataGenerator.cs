@@ -292,7 +292,7 @@ sealed class EventDataGenerator
     private readonly EventExclusions _exclusions;
     private readonly List<string> _outputs = [];
 
-    public EventDataGenerator(bool nativeAot, string provider, string manifestPath, string exclusionPath, string? inclusionPath, string outputDir, bool dryRun, , bool stubEventPipe)
+    public EventDataGenerator(bool nativeAot, string provider, string manifestPath, string exclusionPath, string? inclusionPath, string outputDir, bool dryRun, bool stubEventPipe)
     {
         _nativeAot = nativeAot;
         _provider = provider;
