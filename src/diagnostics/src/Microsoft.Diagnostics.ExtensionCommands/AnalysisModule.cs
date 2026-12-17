@@ -4,7 +4,8 @@
 using System;
 using Microsoft.Diagnostics.DebugServices;
 using Microsoft.FileFormats;
-using SOS.Hosting;
+using Microsoft.Diagnostics.DebugServices.Implementation;
+using Microsoft.Diagnostics.DebugServices.Interop.CorDebug;
 
 namespace Microsoft.Diagnostics.ExtensionCommands
 {
@@ -129,6 +130,7 @@ namespace Microsoft.Diagnostics.ExtensionCommands
             commandService.AddCommands<ConsoleLoggingCommand>();
             commandService.AddCommands<HelpCommand>();
             commandService.AddCommands<LoggingCommand>();
+            commandService.AddCommands<SettingsCommand>();
             commandService.AddCommands<ModulesCommand>();
             commandService.AddCommands<Microsoft.Diagnostics.Tools.Dump.ReadMemoryCommand>();
             commandService.AddCommands<RegistersCommand>();
