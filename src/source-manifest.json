@@ -79,10 +79,10 @@
       "commitSha": "2e8e9f7b800372d2f4a24cab3ff5788093aa6373"
     },
     {
-      "barId": 345741,
+      "barId": 346066,
       "path": "runtime",
       "remoteUri": "https://github.com/dotnet/runtime",
-      "commitSha": "3c8430fe43baca746f0c12744df77f99f54e5edf"
+      "commitSha": "df2b04ac225f77e5bb7001e209873dde7aa8078e"
     },
     {
       "barId": 341694,
@@ -139,10 +139,10 @@
       "commitSha": "5e14dc56b1ce1130a823f46bd633fde4140121f3"
     },
     {
-      "barId": 345065,
+      "barId": 346067,
       "path": "wpf",
       "remoteUri": "https://github.com/dotnet/wpf",
-      "commitSha": "29242afaffae5e8eb8a6ac936617222f0446bb8c"
+      "commitSha": "dfd42176cd3a6969f6c3e923c0832b51bd9445f5"
     },
     {
       "barId": 337098,
