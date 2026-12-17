@@ -202,6 +202,14 @@ You can use custom MSBuild properties to control the list of projects which buil
 </Project>
 ```
 
+#### Restoring the projects to build
+
+When the build scripts are invoked with `-restore`, the projects and solutions to build are restored in MSBuild's restore phase (`/restore` switch), separately from the build.
+This ensures that the build uses the latest `.props` and `.targets` files brought in by the restore (e.g. from NuGet packages) instead of stale versions of them.
+
+Targets in `eng/Tools.props` and `eng/Build.props` that are chained after the `Restore` target run before the projects to build are restored.
+To run logic after the projects to build have been restored, chain it after the `RestoreProjectsToBuild` target.
+
 #### Example: custom implementations of 'Restore'
 
 By default, Arcade assumes that the 'Restore' target on projects is implemented using NuGet's restore. If that is not the case, you can opt-out of some Arcade

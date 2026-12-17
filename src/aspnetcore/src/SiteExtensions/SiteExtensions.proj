@@ -7,7 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="Runtime\Microsoft.AspNetCore.Runtime.SiteExtension.pkgproj" />
+    <ProjectReference Include="Runtime\Microsoft.AspNetCore.Runtime.SiteExtension.proj" />
     <ProjectReference Include="LoggingAggregate\src\Microsoft.AspNetCore.AzureAppServices.SiteExtension\Microsoft.AspNetCore.AzureAppServices.SiteExtension.csproj" />
   </ItemGroup>
 

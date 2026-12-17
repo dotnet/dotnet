@@ -23,6 +23,7 @@ This file should be imported by eng/Versions.props
     <MicrosoftDotNetBuildTasksTargetFrameworkPackageVersion>12.0.0-beta.26610.125</MicrosoftDotNetBuildTasksTargetFrameworkPackageVersion>
     <MicrosoftDotNetBuildTasksTemplatingPackageVersion>12.0.0-beta.26610.125</MicrosoftDotNetBuildTasksTemplatingPackageVersion>
     <MicrosoftDotNetCecilPackageVersion>0.11.5-preview.26610.125</MicrosoftDotNetCecilPackageVersion>
+    <MicrosoftDotNetCMakeSdkPackageVersion>12.0.0-beta.26610.125</MicrosoftDotNetCMakeSdkPackageVersion>
     <MicrosoftDotNetCodeAnalysisPackageVersion>12.0.0-beta.26610.125</MicrosoftDotNetCodeAnalysisPackageVersion>
     <MicrosoftDotNetGenAPIPackageVersion>12.0.0-beta.26610.125</MicrosoftDotNetGenAPIPackageVersion>
     <MicrosoftDotNetGenAPITaskPackageVersion>12.0.100-alpha.1.26610.125</MicrosoftDotNetGenAPITaskPackageVersion>
@@ -119,6 +120,7 @@ This file should be imported by eng/Versions.props
     <MicrosoftDotNetBuildTasksTargetFrameworkVersion>$(MicrosoftDotNetBuildTasksTargetFrameworkPackageVersion)</MicrosoftDotNetBuildTasksTargetFrameworkVersion>
     <MicrosoftDotNetBuildTasksTemplatingVersion>$(MicrosoftDotNetBuildTasksTemplatingPackageVersion)</MicrosoftDotNetBuildTasksTemplatingVersion>
     <MicrosoftDotNetCecilVersion>$(MicrosoftDotNetCecilPackageVersion)</MicrosoftDotNetCecilVersion>
+    <MicrosoftDotNetCMakeSdkVersion>$(MicrosoftDotNetCMakeSdkPackageVersion)</MicrosoftDotNetCMakeSdkVersion>
     <MicrosoftDotNetCodeAnalysisVersion>$(MicrosoftDotNetCodeAnalysisPackageVersion)</MicrosoftDotNetCodeAnalysisVersion>
     <MicrosoftDotNetGenAPIVersion>$(MicrosoftDotNetGenAPIPackageVersion)</MicrosoftDotNetGenAPIVersion>
     <MicrosoftDotNetGenAPITaskVersion>$(MicrosoftDotNetGenAPITaskPackageVersion)</MicrosoftDotNetGenAPITaskVersion>

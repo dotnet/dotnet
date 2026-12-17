@@ -6,13 +6,15 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Microsoft.Diagnostics.Clrma;
 using Microsoft.Diagnostics.DebugServices.Implementation;
 using Microsoft.Diagnostics.ExtensionCommands;
 using Microsoft.Diagnostics.Runtime;
 using Microsoft.FileFormats;
 using Microsoft.FileFormats.ELF;
 using Microsoft.FileFormats.MachO;
-using SOS.Hosting;
+using Microsoft.Diagnostics.DebugServices;
+using Microsoft.Diagnostics.DebugServices.Interop.CorDebug;
 using Xunit;
 
 namespace Microsoft.Diagnostics.DebugServices.UnitTests
@@ -110,13 +112,12 @@ namespace Microsoft.Diagnostics.DebugServices.UnitTests
             Assert.Equal(24, registry.Services.Count);
             Assert.Contains((ServiceScope.Global, typeof(IHostAssetResolver)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Global, typeof(IClrDataProcessActivator)), registry.Services.Keys);
-            Assert.Contains((ServiceScope.Global, typeof(SOSLibrary)), registry.Services.Keys);
-            Assert.Contains((ServiceScope.Target, typeof(SOSHost)), registry.Services.Keys);
-            Assert.Contains((ServiceScope.Target, typeof(TargetWrapper)), registry.Services.Keys);
+            Assert.Contains((ServiceScope.Target, typeof(IClrNotificationService)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Runtime, typeof(RuntimeWrapper)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Runtime, typeof(ManagedSourceLineService)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Target, typeof(NativeAddressHelper)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Target, typeof(Reader)), registry.Services.Keys);
+            Assert.Contains(registry.Services.Keys, key => key.Scope == ServiceScope.Target && key.Type.Name == "BpmdService");
             Assert.Contains((ServiceScope.Runtime, typeof(ClrMDHelper)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Runtime, typeof(DumpHeapService)), registry.Services.Keys);
             Assert.Contains((ServiceScope.Runtime, typeof(GCHistory)), registry.Services.Keys);
@@ -134,6 +135,24 @@ namespace Microsoft.Diagnostics.DebugServices.UnitTests
             Assert.Equal("registry", Assert.Throws<ArgumentNullException>(() => new AnalysisModule().RegisterServices(null)).ParamName);
         }
 
+        [Fact]
+        public void ClrmaModuleRegistersExpectedServicesAndCommands()
+        {
+            RecordingRegistry registry = new();
+            ClrmaModule module = new();
+            module.RegisterServices(registry);
+
+            Assert.Single(registry.Services);
+            Assert.Contains((ServiceScope.Global, typeof(ClrmaConfiguration)), registry.Services.Keys);
+            Assert.Equal("registry", Assert.Throws<ArgumentNullException>(() => module.RegisterServices(null)).ParamName);
+
+            CommandService commands = new();
+            module.RegisterCommands(commands);
+            Assert.Contains(commands.Commands, cmd => cmd.name == "clrma");
+            Assert.Contains(commands.Commands, cmd => cmd.name == "clrmaconfig");
+            Assert.Equal("commandService", Assert.Throws<ArgumentNullException>(() => module.RegisterCommands(null)).ParamName);
+        }
+
         [Theory]
         [InlineData(null)]
         [InlineData("")]
@@ -146,7 +165,7 @@ namespace Microsoft.Diagnostics.DebugServices.UnitTests
             manager.RegisterModule(new SOSHostingModule());
             manager.FinalizeServices();
             ServiceContainer services = manager.CreateServiceContainer(ServiceScope.Global, null);
-            services.AddService<SOSLibrary.ISOSModule>(new TestSOSModule(sosPath));
+            services.AddService<ISOSModule>(new TestSOSModule(sosPath));
 
             IHostAssetResolver resolver = services.GetRequiredService<IHostAssetResolver>();
             Assert.Equal(string.IsNullOrEmpty(sosPath) ? fallback.NativeBinariesDirectory : sosPath, resolver.NativeBinariesDirectory);
@@ -158,24 +177,6 @@ namespace Microsoft.Diagnostics.DebugServices.UnitTests
                 resolver.GetCDacPath());
             services.DisposeServices();
             Assert.Equal("services", Assert.Throws<ArgumentNullException>(() => new HostAssetResolver(null)).ParamName);
-        }
-
-        [Fact]
-        public void SOSLibraryInitializationFailurePropagatesAndCanBeRetriedWithHostModule()
-        {
-            Host host = new(HostType.DotnetDump);
-            host.ServiceManager.RegisterModule(new SOSHostingModule());
-            ServiceContainer services = host.CreateServiceContainer();
-            services.AddService<IHostAssetResolver>(new TestHostAssetResolver());
-
-            Assert.Throws<ArgumentNullException>(() => services.GetRequiredService<SOSLibrary>());
-
-            // A borrowed handle skips library loading and must not be freed by this service.
-            services.AddService<SOSLibrary.ISOSModule>(new TestSOSModule("host-sos-directory", new IntPtr(1)));
-            SOSLibrary library = services.GetRequiredService<SOSLibrary>();
-            Assert.Equal("host-sos-directory", library.SOSPath);
-            Assert.Same(library, services.GetRequiredService<SOSLibrary>());
-            services.DisposeServices();
         }
 
         [Fact]
@@ -637,15 +638,18 @@ namespace Microsoft.Diagnostics.DebugServices.UnitTests
             }
         }
 
-        private sealed class TestSOSModule : SOSLibrary.ISOSModule
+        private sealed class TestSOSModule : ISOSModule
         {
-            public TestSOSModule(string sosPath, IntPtr sosHandle = default)
+            public TestSOSModule(string sosPath)
             {
                 SOSPath = sosPath;
-                SOSHandle = sosHandle;
             }
+
             public string SOSPath { get; }
-            public IntPtr SOSHandle { get; }
+
+            public void FlushCheck()
+            {
+            }
         }
 
         private sealed class TestHostAssetResolver : IHostAssetResolver

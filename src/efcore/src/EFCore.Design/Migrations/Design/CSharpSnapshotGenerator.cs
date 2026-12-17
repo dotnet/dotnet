@@ -573,7 +573,7 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
         {
             annotations[RelationalAnnotationNames.DefaultValue] = new Annotation(
                 RelationalAnnotationNames.DefaultValue,
-                valueConverter.ConvertToProvider(defaultValue));
+                valueConverter.ConvertToProvider(defaultValue, null));
         }
 
         if (!annotations.ContainsKey(RelationalAnnotationNames.ColumnName)
@@ -743,7 +743,7 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
                 var valueConverter = FindValueConverter(discriminatorProperty);
                 if (valueConverter != null)
                 {
-                    discriminatorValue = valueConverter.ConvertToProvider(discriminatorValue);
+                    discriminatorValue = valueConverter.ConvertToProvider(discriminatorValue, null);
                 }
 
                 stringBuilder
@@ -1141,7 +1141,7 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
                     var valueConverter = FindValueConverter(discriminatorProperty);
                     if (valueConverter != null)
                     {
-                        value = valueConverter.ConvertToProvider(value);
+                        value = valueConverter.ConvertToProvider(value, null);
                     }
 
                     stringBuilder
@@ -1926,6 +1926,14 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
             stringBuilder
                 .AppendLine()
                 .Append(".IsRequired()");
+        }
+        else if (navigation.IsCollection
+                 && navigation.ForeignKey.IsOwnership
+                 && !navigation.ForeignKey.IsRequiredDependent)
+        {
+            stringBuilder
+                .AppendLine()
+                .Append(".IsRequired(false)");
         }
 
         GenerateNavigationAnnotations(navigationBuilderName, navigation, stringBuilder);

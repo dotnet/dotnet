@@ -17,7 +17,7 @@
       <AdditionalProperties Condition="'$(ClickOnceConfiguration)' != ''">Configuration=$(ClickOnceConfiguration)</AdditionalProperties>
     </ProjectReference>
 
-    <ProjectReference Include="src/clickonce/NetCoreCheck/*.pkgproj"
+    <ProjectReference Include="src/clickonce/NetCoreCheck/*.proj"
                       Pack="true"
                       Test="false"
                       BuildInParallel="false"

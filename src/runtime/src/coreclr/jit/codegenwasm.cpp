@@ -256,28 +256,21 @@ void CodeGen::genZeroInitFrame(int untrLclHi, int untrLclLo, regNumber initReg, 
     assert(untrLclHi > untrLclLo);
     assert(untrLclLo >= 0); // Wasm locals are at non-negative offsets from FP.
 
-    emitter* emit = GetEmitter();
-
-    // Push destination address: FP (+ untrLclLo if non-zero).
-    emit->emitIns_I(INS_local_get, EA_PTRSIZE, GetFramePointerRegIndex());
-    if (untrLclLo != 0)
-    {
-        emit->emitIns_I(INS_I_const, EA_PTRSIZE, untrLclLo);
-        emit->emitIns(INS_I_add);
-    }
-    genWasmZeroInit(untrLclHi - untrLclLo);
+    GetEmitter()->emitIns_I(INS_local_get, EA_PTRSIZE, GetFramePointerRegIndex());
+    genWasmZeroInit(untrLclHi - untrLclLo, static_cast<unsigned>(untrLclLo));
 }
 
 //------------------------------------------------------------------------
 // genWasmZeroInit: zero memory using a scalar or v128 store, or memory.fill.
 //
 // Arguments:
-//    size - Number of bytes to zero.
+//    size   - Number of bytes to zero.
+//    offset - Offset from the base address to the start of the range.
 //
 // Notes:
-//    The destination address must already be on the operand stack.
+//    The base address must already be on the operand stack.
 //
-void CodeGen::genWasmZeroInit(size_t size)
+void CodeGen::genWasmZeroInit(size_t size, unsigned offset)
 {
     instruction store = INS_invalid;
     switch (size)
@@ -304,6 +297,13 @@ void CodeGen::genWasmZeroInit(size_t size)
     }
 
     emitter* emit = GetEmitter();
+    if ((store == INS_invalid) && (offset != 0))
+    {
+        // Unlike a store, memory.fill has no immediate offset.
+        emit->emitIns_I(INS_I_const, EA_PTRSIZE, offset);
+        emit->emitIns(INS_I_add);
+    }
+
     emitAttr attr = (size == 8) ? EA_8BYTE : EA_4BYTE;
     emit->emitIns_I((size == 8) ? INS_i64_const : INS_i32_const, attr, 0);
 
@@ -318,7 +318,7 @@ void CodeGen::genWasmZeroInit(size_t size)
 
     if (store != INS_invalid)
     {
-        emit->emitIns_I(store, attr, 0);
+        emit->emitIns_I(store, attr, offset);
     }
     else
     {
@@ -3007,7 +3007,7 @@ void CodeGen::genCodeForLclFld(GenTreeLclFld* tree)
 //
 void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
 {
-    assert(tree->OperIs(GT_LCL_VAR) && !tree->IsMultiReg());
+    assert(tree->OperIs(GT_LCL_VAR));
     LclVarDsc* varDsc = m_compiler->lvaGetDesc(tree);
 
     // Unlike other targets, we can't "reload at the point of use", since that would require inserting instructions

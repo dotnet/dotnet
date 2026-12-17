@@ -8,7 +8,8 @@ using System.Globalization;
 using Microsoft.Diagnostics.DataContractReader.Contracts;
 using Microsoft.Diagnostics.DataContractReader.Legacy;
 using Microsoft.Diagnostics.DebugServices;
-using SOS.Hosting;
+using Microsoft.Diagnostics.DebugServices.Implementation;
+using Microsoft.Diagnostics.DebugServices.Interop.CorDebug;
 
 namespace Microsoft.Diagnostics.ExtensionCommands;
 
@@ -80,6 +81,22 @@ public sealed class DumpArrayCommand(IServiceProvider services, RuntimeWrapper r
         }
 
         int rank = (int)data.dwRank;
+        if (NoFields && !Details)
+        {
+            Console.WriteLine("-nofields has no effect unless -details is specified");
+        }
+        Console.WriteLine($"Name:        {Dac.GetMethodTableName(data.ElementTypeHandle)}[{new string(',', rank - 1)}]");
+        renderer.WriteAddress("MethodTable: ", data.MethodTable, "DumpMT");
+        DacpMethodTableData mt = default;
+        if (Dac.GetMethodTableData(data.MethodTable, &mt) >= 0)
+        {
+            renderer.WriteAddress("EEClass:     ", mt.klass, "DumpClass");
+        }
+        renderer.WriteSize(data.Size);
+        CorElementType elementType = (CorElementType)data.ElementType;
+        Console.WriteLine($"Array:       Rank {rank}, Number of elements {data.dwNumComponents}, Type {DacObjectRenderer.GetElementTypeName(elementType)}");
+        renderer.WriteAddress("Element Methodtable: ", data.ElementTypeHandle, "DumpMT");
+
         Span<int> indices = stackalloc int[rank];
         Span<int> lowerBounds = stackalloc int[rank];
         Span<uint> bounds = stackalloc uint[rank];
@@ -113,21 +130,6 @@ public sealed class DumpArrayCommand(IServiceProvider services, RuntimeWrapper r
             indices[0] = startIndex;
             offset = (ulong)startOffset;
         }
-        if (NoFields && !Details)
-        {
-            Console.WriteLine("-nofields has no effect unless -details is specified");
-        }
-        Console.WriteLine($"Name:        {Dac.GetMethodTableName(data.ElementTypeHandle)}[{new string(',', rank - 1)}]");
-        renderer.WriteAddress("MethodTable: ", data.MethodTable, "DumpMT");
-        DacpMethodTableData mt = default;
-        if (Dac.GetMethodTableData(data.MethodTable, &mt) >= 0)
-        {
-            renderer.WriteAddress("EEClass:     ", mt.klass, "DumpClass");
-        }
-        renderer.WriteSize(data.Size);
-        CorElementType elementType = (CorElementType)data.ElementType;
-        Console.WriteLine($"Array:       Rank {rank}, Number of elements {data.dwNumComponents}, Type {DacObjectRenderer.GetElementTypeName(elementType)}");
-        renderer.WriteAddress("Element Methodtable: ", data.ElementTypeHandle, "DumpMT");
 
         ulong count = Math.Min(length, data.dwNumComponents - offset);
         bool valueType = DacObjectRenderer.IsElementValueType(elementType);

@@ -48,17 +48,21 @@ engine:
           needs.pat_pool.outputs.pat_number == '9', secrets.COPILOT_PAT_9,
           'NO COPILOT PAT AVAILABLE')
         }}
-    # Agent context from each caller's `agent-context` step. Only one engine
-    # is allowed across a workflow and its imports, so it is declared here.
-    GH_AW_BUILD_OUTCOME: ${{ steps.agent-context.outputs.GH_AW_BUILD_OUTCOME }}
-    GH_AW_BINLOG_DIR: ${{ steps.agent-context.outputs.GH_AW_BINLOG_DIR }}
-    GH_AW_BINLOG_PATH: ${{ steps.agent-context.outputs.GH_AW_BINLOG_PATH }}
-    GH_AW_BINLOG_HOST_PATH: ${{ steps.agent-context.outputs.GH_AW_BINLOG_HOST_PATH }}
-    GH_AW_PR_NUMBER: ${{ steps.agent-context.outputs.GH_AW_PR_NUMBER }}
-    GH_AW_PR_HEAD_SHA: ${{ steps.agent-context.outputs.GH_AW_PR_HEAD_SHA }}
-    GH_AW_PR_MERGE_SHA: ${{ steps.agent-context.outputs.GH_AW_PR_MERGE_SHA }}
-    GH_AW_WORKSPACE: ${{ steps.agent-context.outputs.GH_AW_WORKSPACE }}
-    GH_AW_BINLOG_LIST: ${{ steps.agent-context.outputs.GH_AW_BINLOG_LIST }}
+  # The agent reads its run inputs from a context file written by each
+  # caller's `agent-context` step, not from `env:` here. See that step.
+
+# The MCP gateway cancels every tool call after 60s by default, and a
+# binlog-mcp call on a large binlog can take longer when several are in
+# flight. The agent reaches binlog-mcp through gh-aw's MCP CLI bridge, which
+# gives up on a call after 120s without a response; gh-aw has no setting for
+# that. 110s keeps the gateway's deadline just inside the bridge's, so the
+# gateway ends the call with a clear error instead of the bridge abandoning
+# it mid-flight. `tools.timeout` reaches the gateway as GH_AW_TOOL_TIMEOUT,
+# which start_mcp_gateway.cjs copies into the gateway's `toolTimeout`.
+# (`engine.mcp.tool-timeout` is not accepted in a shared file that also
+# defines the engine, as this one does.)
+tools:
+  timeout: 110
 
 # Preserve the per-phase model overrides when regenerating with a compiler
 # whose default Copilot model is now "auto".
@@ -130,10 +134,18 @@ of read-only `shell` commands (including `cat`).
 
 ## Instructions
 
-1. Read the agent-context environment variables: `GH_AW_BUILD_OUTCOME`,
-   `GH_AW_BINLOG_LIST`, `GH_AW_BINLOG_DIR`, `GH_AW_BINLOG_PATH`,
-   `GH_AW_BINLOG_HOST_PATH`, `GH_AW_PR_NUMBER`, `GH_AW_PR_HEAD_SHA`,
-   `GH_AW_PR_MERGE_SHA`, `GH_AW_WORKSPACE`.
+1. Read the run inputs with
+   `cat /tmp/gh-aw/build-failure-analysis/context.txt`. The workflow writes
+   them to that file before you start. They are **not** environment
+   variables, so do not look for them in the process environment. The file
+   has one `NAME=value` line each for `GH_AW_BUILD_OUTCOME`,
+   `GH_AW_BINLOG_DIR`, `GH_AW_BINLOG_PATH`, `GH_AW_BINLOG_HOST_PATH`,
+   `GH_AW_PR_NUMBER`, `GH_AW_PR_HEAD_SHA`, `GH_AW_PR_MERGE_SHA`,
+   `GH_AW_WORKSPACE`, `GH_AW_REPO_URL` and `GH_AW_RUN_URL`.
+   `GH_AW_BINLOG_LIST` spans several lines: the binlog paths, one per line,
+   between `GH_AW_BINLOG_LIST<<GH_AW_EOF` and `GH_AW_EOF`. Wherever these
+   instructions or the playbook name one of these values, use the value from
+   this file. If the file is missing, call `report_incomplete` and say so.
 
 2. If `GH_AW_BUILD_OUTCOME == 'success'`, the build did not actually fail —
    there is nothing to analyze. Call `noop` with the message
@@ -149,7 +161,11 @@ of read-only `shell` commands (including `cat`).
      `GH_AW_BINLOG_DIR` = `/data/binlogs`) and query the `binlog-mcp` MCP
      server (`binlog_errors`, `binlog_overview`, `binlog_warnings`, …) with
      `binlog_file` set to each leg's path — a failure usually surfaces in only
-     one leg, so do not analyse just the first. `binlog_errors`,
+     one leg, so do not analyse just the first. Query the legs **one at a
+     time**: wait for each `binlog-mcp` call to return before starting the
+     next, and never issue `binlog-mcp` calls in parallel. Every leg is served
+     by the same `binlog-mcp` process, so concurrent queries slow each other
+     down until they hit the per-call timeout. `binlog_errors`,
      `binlog_overview`, `binlog_warnings`, … are **MCP tools** provided by the
      `binlog-mcp` server: prefer calling them **directly as MCP tools** (with a
      `binlog_file` argument). A CLI wrapper is also mounted and allowlisted, so
