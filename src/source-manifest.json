@@ -37,10 +37,10 @@
       "commitSha": "7a84dac70389380433c19c244f6c26fc2df55688"
     },
     {
-      "barId": 346056,
+      "barId": 346088,
       "path": "roslyn",
       "remoteUri": "https://github.com/dotnet/roslyn",
-      "commitSha": "02102f798e50ac92e96e327c71c5b956802aac75"
+      "commitSha": "d6f7d84b535dae5d93e238263b42ad8c18f8c2a2"
     },
     {
       "barId": 344008,
