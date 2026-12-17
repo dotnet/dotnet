@@ -4,11 +4,6 @@
 // Generates the native eventing sources (FireEtw* entry points, EventPipe writers, LTTng and ETW
 // providers) for CoreCLR and NativeAOT from ClrEtwAll.man.
 
-#:package System.CommandLine@$(SystemCommandLineVersion)
-#:property Configuration=Release
-#:property TargetFramework=$(BundledNETCoreAppTargetFramework)
-#:property PublishAot=false
-
 using System.CommandLine;
 using System.Diagnostics;
 using System.Text;
