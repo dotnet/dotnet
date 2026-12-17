@@ -115,10 +115,10 @@
       "commitSha": "f55997ec2557c3ed81a304ac8c85ac243a2e20b6"
     },
     {
-      "barId": 345814,
+      "barId": 346026,
       "path": "winforms",
       "remoteUri": "https://github.com/dotnet/winforms",
-      "commitSha": "daebb1651f60b3b7386796c0ada20b21a7ac3ed6"
+      "commitSha": "dcb2e4d0397d160a27422b1180afc1ce452297a8"
     },
     {
       "barId": 345338,
