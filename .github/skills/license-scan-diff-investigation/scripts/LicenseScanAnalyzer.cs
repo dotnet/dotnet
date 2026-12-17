@@ -24,8 +24,12 @@ internal static class LicenseScanDiffApp
 {
     // These repository-relative paths identify the policy files being compared.
     private const string BaselineDirectory =
-        "test/Microsoft.DotNet.SourceBuild.Tests/assets/LicenseScanTests";
+        "test/Microsoft.DotNet.LicenseScan.Tests/assets/LicenseScanTests";
     private const string LicenseTestPath =
+        "test/Microsoft.DotNet.LicenseScan.Tests/LicenseScanTests.cs";
+    private const string LegacyBaselineDirectory =
+        "test/Microsoft.DotNet.SourceBuild.Tests/assets/LicenseScanTests";
+    private const string LegacyLicenseTestPath =
         "test/Microsoft.DotNet.SourceBuild.Tests/LicenseScanTests.cs";
     private const string ExclusionsPath = BaselineDirectory + "/LicenseExclusions.txt";
     private const string AllowedListMarker = "s_allowedLicenseExpressions";
@@ -161,20 +165,22 @@ internal static class LicenseScanDiffApp
     {
         string repositoryRoot = await ResolveRepositoryRootAsync(options.RepositoryRoot);
 
-        // Load baselines independently because files can be added or removed as part
-        // of the proposed correction.
-        Dictionary<string, Dictionary<string, string?>> beforeBaselines =
-            await LoadBaselinesAsync(repositoryRoot, options.BaseRef);
-        Dictionary<string, Dictionary<string, string?>> afterBaselines =
-            await LoadBaselinesAsync(repositoryRoot, options.ToRef);
-
         string? beforeTest = await ReadTextAsync(repositoryRoot, LicenseTestPath, options.BaseRef);
         string? afterTest = await ReadTextAsync(repositoryRoot, LicenseTestPath, options.ToRef);
+        string beforeBaselineDirectory = beforeTest is null ? LegacyBaselineDirectory : BaselineDirectory;
+        string afterBaselineDirectory = afterTest is null ? LegacyBaselineDirectory : BaselineDirectory;
+        beforeTest ??= await ReadTextAsync(repositoryRoot, LegacyLicenseTestPath, options.BaseRef);
+        afterTest ??= await ReadTextAsync(repositoryRoot, LegacyLicenseTestPath, options.ToRef);
         if (beforeTest is null || afterTest is null)
         {
             throw new InvalidOperationException(
-                $"{LicenseTestPath} must exist on both comparison sides");
+                $"LicenseScanTests.cs must exist on both comparison sides");
         }
+
+        Dictionary<string, Dictionary<string, string?>> beforeBaselines =
+            await LoadBaselinesAsync(repositoryRoot, beforeBaselineDirectory, options.BaseRef);
+        Dictionary<string, Dictionary<string, string?>> afterBaselines =
+            await LoadBaselinesAsync(repositoryRoot, afterBaselineDirectory, options.ToRef);
 
         Dictionary<string, string?> beforeAllowed = ParseAllowedLicenses(beforeTest);
         Dictionary<string, string?> afterAllowed = ParseAllowedLicenses(afterTest);
@@ -183,9 +189,9 @@ internal static class LicenseScanDiffApp
             StringComparer.OrdinalIgnoreCase);
 
         string beforeExclusionText =
-            await ReadTextAsync(repositoryRoot, ExclusionsPath, options.BaseRef) ?? "";
+            await ReadTextAsync(repositoryRoot, $"{beforeBaselineDirectory}/LicenseExclusions.txt", options.BaseRef) ?? "";
         string afterExclusionText =
-            await ReadTextAsync(repositoryRoot, ExclusionsPath, options.ToRef) ?? "";
+            await ReadTextAsync(repositoryRoot, $"{afterBaselineDirectory}/LicenseExclusions.txt", options.ToRef) ?? "";
         Dictionary<string, LicenseExclusion> beforeExclusions =
             LicenseScanPolicy.ParseExclusions(beforeExclusionText);
         Dictionary<string, LicenseExclusion> afterExclusions =
@@ -725,12 +731,13 @@ internal static class LicenseScanDiffApp
     /// </summary>
     private static async Task<Dictionary<string, Dictionary<string, string?>>> LoadBaselinesAsync(
         string repositoryRoot,
+        string baselineDirectory,
         string? gitRef)
     {
         Dictionary<string, Dictionary<string, string?>> baselines =
             new(StringComparer.Ordinal);
 
-        foreach (string path in (await GetBaselinePathsAsync(repositoryRoot, gitRef))
+        foreach (string path in (await GetBaselinePathsAsync(repositoryRoot, baselineDirectory, gitRef))
                      .Order(StringComparer.Ordinal))
         {
             Match match = s_baselineName.Match(Path.GetFileName(path));
@@ -787,13 +794,14 @@ internal static class LicenseScanDiffApp
     /// </summary>
     private static async Task<string[]> GetBaselinePathsAsync(
         string repositoryRoot,
+        string baselineDirectory,
         string? gitRef)
     {
         if (gitRef is null)
         {
             // The working-tree side must include untracked baseline files, so use the
             // filesystem rather than git ls-files.
-            string directory = Path.Combine(repositoryRoot, BaselineDirectory);
+            string directory = Path.Combine(repositoryRoot, baselineDirectory);
             return Directory.EnumerateFiles(directory, "Licenses.*.json")
                 .Select(path => NormalizePath(Path.GetRelativePath(repositoryRoot, path)))
                 .ToArray();
@@ -801,7 +809,7 @@ internal static class LicenseScanDiffApp
 
         ProcessResult result = await RunGitAsync(
             repositoryRoot,
-            ["ls-tree", "-r", "--name-only", gitRef, "--", BaselineDirectory]);
+            ["ls-tree", "-r", "--name-only", gitRef, "--", baselineDirectory]);
         return SplitLines(result.Output)
             .Where(path => s_baselineName.IsMatch(Path.GetFileName(path)))
             .ToArray();

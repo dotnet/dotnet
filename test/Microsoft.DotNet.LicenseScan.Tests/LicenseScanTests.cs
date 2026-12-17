@@ -11,7 +11,7 @@ using Microsoft.DotNet.SourceBuild.LicenseScanning;
 using TestUtilities;
 using Xunit;
 
-namespace Microsoft.DotNet.SourceBuild.Tests;
+namespace Microsoft.DotNet.LicenseScan.Tests;
 
 /// <summary>
 /// Scans the VMR for licenses and compares them to a baseline. This ensures that only open-source licenses are used for relevant files.
@@ -40,9 +40,10 @@ namespace Microsoft.DotNet.SourceBuild.Tests;
 ///     b. False positive
 ///   4. If the license is not allowed for open-souce, the license needs to be fixed. Everything else should go in the baseline file.
 /// </remarks>
-public class LicenseScanTests : TestBase
+public class LicenseScanTests
 {
     private const string BaselineSubDir = nameof(LicenseScanTests);
+    private readonly ITestOutputHelper _outputHelper;
 
     private static readonly string[] s_allowedLicenseExpressions = new string[]
     {
@@ -127,8 +128,10 @@ public class LicenseScanTests : TestBase
     private readonly string _relativeScanPath;
     public static bool ExcludeLicenseScanTests => string.IsNullOrWhiteSpace(Config.LicenseScanPath);
 
-    public LicenseScanTests(ITestOutputHelper outputHelper) : base(outputHelper)
+    public LicenseScanTests(ITestOutputHelper outputHelper)
     {
+        _outputHelper = outputHelper;
+        Directory.CreateDirectory(Config.LogsDirectory);
         Assert.NotNull(Config.LicenseScanPath);
 
         // Normalize the path to remove any double slashes that may result from path concatenation in the pipeline.
@@ -181,7 +184,7 @@ public class LicenseScanTests : TestBase
         ExecuteHelper.ExecuteProcessValidateExitCode(
             "scancode",
             $"--license --processes {processCount} --timeout {FileScanTimeoutSeconds} --strip-root --only-findings {ignoreOptions} --json-pp {scancodeResultsPath} {Config.LicenseScanPath}",
-            OutputHelper,
+            _outputHelper,
             millisecondTimeout: ScanTimeoutMilliseconds);
 
         JsonDocument doc = JsonDocument.Parse(File.ReadAllText(scancodeResultsPath));
@@ -215,7 +218,8 @@ public class LicenseScanTests : TestBase
         string actualFilePath = Path.Combine(Config.LogsDirectory, $"Updated{baselineName}");
         File.WriteAllText(actualFilePath, json);
 
-        BaselineHelper.CompareFiles(expectedFilePath, actualFilePath, OutputHelper);
+        string? message = BaselineHelper.CompareFiles(expectedFilePath, actualFilePath, _outputHelper);
+        Assert.True(message == null, message);
     }
 
     private void FilterFiles(

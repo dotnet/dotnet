@@ -23,9 +23,9 @@ indicates a licensing problem.
 This workflow is specific to these parts of the VMR license scan:
 
 - Allowed-license policy and scan orchestration:
-  `test/Microsoft.DotNet.SourceBuild.Tests/LicenseScanTests.cs`
+  `test/Microsoft.DotNet.LicenseScan.Tests/LicenseScanTests.cs`
 - Baseline directory:
-  `test/Microsoft.DotNet.SourceBuild.Tests/assets/LicenseScanTests`
+  `test/Microsoft.DotNet.LicenseScan.Tests/assets/LicenseScanTests`
   It contains `LicenseExclusions.txt` and `Licenses.<target>.json`.
 - Pipeline:
   `eng/pipelines/templates/stages/vmr-license-scan.yml`
