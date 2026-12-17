@@ -67,10 +67,10 @@
       "commitSha": "f783fce9c9a3b9961204cc2c1d0facef83047f88"
     },
     {
-      "barId": 345017,
+      "barId": 346053,
       "path": "templating",
       "remoteUri": "https://github.com/dotnet/templating",
-      "commitSha": "161cb155e2259a96a02e4672d7bc4e72c30a5d81"
+      "commitSha": "52182ccf94a0a34ed3d96025e13f0b1fc5f2a308"
     },
     {
       "barId": 338811,
