@@ -166,7 +166,7 @@ namespace Microsoft.DotNet.Cli.MSBuild.Tests
 
             var msbuildPath = "<msbuildpath>";
             var startInfo = new MSBuildForwardingApp(new string[0], msbuildPath, TestCommandServices.CreateNonLLM()).GetProcessStartInfo();
-            startInfo.Environment["MSBUILDUSESERVER"].Should().Be("1");
+            startInfo.Environment["MSBUILDUSESERVER"].Should().Be("auto");
         }
 
         [TestMethod]

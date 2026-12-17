@@ -530,21 +530,26 @@ namespace Microsoft.Build.Engine.UnitTests
         [InlineData("auto", "-mt", "-mt:false", null, false, false, "")]
         [InlineData("auto", "-mt:false", "-mt", null, false, true, "")]
         [InlineData("auto", "-mt:false", "", "1", false, true, "")]
-        [InlineData("auto", null, "", null, true, true, "")]
+#if NET
+        [InlineData("auto", null, "", null, true, true, "", "auto", "")]
+        [InlineData("auto", null, "", null, true, true, "", "1", "1")]
+#endif
+        // Like MSBUILDUSESERVER=1, a non-multithreaded build with node reuse disabled runs in-proc.
+        [InlineData("auto", "-mt:false", "", null, false, false, "", "auto", "")]
         [InlineData("1", null, "", null, false, true, "1")]
         [InlineData("0", null, "", null, false, false, "0")]
         public void MultiThreadedDefaultPrecedenceAndInheritance(
             string value, string? responseFileSwitch, string commandLineSwitch, string? forceValue,
-            bool useServer, bool multiThreaded, string inheritedValue)
+            bool useServer, bool multiThreaded, string inheritedValue, string? serverSetting = "0", string inheritedServer = "0")
         {
             _env.SetEnvironmentVariable("MSBUILDENABLEMULTITHREADED", value);
             _env.SetEnvironmentVariable("MSBUILDFORCEMULTITHREADED", forceValue);
+            _env.SetEnvironmentVariable("MSBUILDUSESERVER", serverSetting);
             if (useServer)
             {
 #if NET
                 RunnerUtilities.ApplyDotnetHostPathEnvironmentVariable(_env);
 #endif
-                _env.SetEnvironmentVariable("MSBUILDUSESERVER", "1");
                 _env.SetEnvironmentVariable("MSBUILDNODEHANDSHAKESALT", Guid.NewGuid().ToString("N"));
             }
 
@@ -556,6 +561,9 @@ namespace Microsoft.Build.Engine.UnitTests
             string execCommand = NativeMethodsShared.IsWindows
                 ? "if defined MSBUILDENABLEMULTITHREADED (echo child-mt=[%MSBUILDENABLEMULTITHREADED%]) else (echo child-mt=[])"
                 : "echo &quot;child-mt=[$MSBUILDENABLEMULTITHREADED]&quot;";
+            string execServerCommand = NativeMethodsShared.IsWindows
+                ? "if defined MSBUILDUSESERVER (echo child-server=[%MSBUILDUSESERVER%]) else (echo child-server=[])"
+                : "echo &quot;child-server=[$MSBUILDUSESERVER]&quot;";
             TransientTestFile project = _env.CreateFile("main.proj", $"""
                 <Project>
                   <UsingTask TaskName="EnvironmentIsolationTestTask" AssemblyFile="{typeof(EnvironmentIsolationTestTask).Assembly.Location}" />
@@ -566,7 +574,9 @@ namespace Microsoft.Build.Engine.UnitTests
                       <Output TaskParameter="Pid" PropertyName="ProbePid" />
                     </ProcessIdTask>
                     <Message Text="probe-pid=$(ProbePid), project-mt=[$(MSBUILDENABLEMULTITHREADED)]" Importance="high" />
+                    <Message Text="project-server=[$(MSBUILDUSESERVER)]" Importance="high" />
                     <Exec Command="{execCommand}" />
+                    <Exec Command="{execServerCommand}" />
                   </Target>
                 </Project>
                 """);
@@ -578,7 +588,10 @@ namespace Microsoft.Build.Engine.UnitTests
 
             success.ShouldBeTrue(output);
             output.ShouldContain($"project-mt=[{inheritedValue}]");
-            output.Split('\n').Select(line => line.Trim()).ShouldContain($"child-mt=[{inheritedValue}]");
+            output.ShouldContain($"project-server=[{inheritedServer}]");
+            string[] lines = output.Split('\n').Select(line => line.Trim()).ToArray();
+            lines.ShouldContain($"child-mt=[{inheritedValue}]");
+            lines.ShouldContain($"child-server=[{inheritedServer}]");
 
             Match clientPid = Regex.Match(output, @"Process ID is (\d+)");
             Match probePid = Regex.Match(output, @"probe-pid=(\d+),");

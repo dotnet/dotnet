@@ -411,5 +411,7 @@ When this is a `-mt` (`-multithreaded`) build and `MSBUILDUSESERVER` is unset, M
 
 The .NET SDK host uses `MSBUILDENABLEMULTITHREADED=auto` as a default for the current build only. Explicit switches still take precedence. MSBuild consumes the value before running the build so it is not inherited by tasks or child processes. Older MSBuild versions ignore `auto`. This value is an SDK host implementation detail, not a user setting.
 
+Similarly, when `MSBUILDUSESERVER` is unset, the SDK host passes `MSBUILDUSESERVER=auto` (or `0` when its server default is disabled). MSBuild consumes `auto` before routing the build and uses the server for that invocation, as with `1`, so the SDK's default server behavior is unchanged while tasks, child processes and server builds don't see the SDK value. Older MSBuild versions treat `auto` as an opt-out because only `1` enables the server. Explicit `MSBUILDUSESERVER` values keep their existing meaning and remain in the build environment, so child builds can honor the user's setting.
+
 The proposed resident/transient routing and TaskHost lifetime model are
 specified in [MT Request Routing and TaskHost Ownership](server-taskhost-ownership.md).

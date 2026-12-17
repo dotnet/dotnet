@@ -268,14 +268,11 @@ internal sealed class MSBuildForwardingAppWithoutLogging
 
     private static void AddMSBuildDefaultEnvironmentVariables(Dictionary<string, string?> environmentVariables)
     {
-        // The MSBuild server is enabled by default. Set MSBUILDUSESERVER based on DOTNET_CLI_USE_MSBUILD_SERVER,
-        // unless the user has already set MSBUILDUSESERVER themselves - in which case we leave their value untouched.
-        // An empty value is treated as unset.
-        string? useServer = Env.GetEnvironmentVariable("MSBUILDUSESERVER");
-        if (string.IsNullOrEmpty(useServer))
+        // "auto" uses the server for this build only: MSBuild consumes it before routing, so child builds see
+        // the user's (unset) value. Older MSBuild treats "auto" as an opt-out. An explicit user value remains inheritable.
+        if (string.IsNullOrEmpty(Env.GetEnvironmentVariable("MSBUILDUSESERVER")))
         {
-            useServer = UseMSBuildServer ? "1" : "0";
-            environmentVariables["MSBUILDUSESERVER"] = useServer;
+            environmentVariables["MSBUILDUSESERVER"] = UseMSBuildServer ? "auto" : "0";
         }
 
         // Request multi-threaded mode for this build only. MSBuild consumes "auto" without
