@@ -37,10 +37,10 @@
       "commitSha": "ecaed4ff7a88a3864709aee3b1eda3f34c4b9723"
     },
     {
-      "barId": 345944,
+      "barId": 346173,
       "path": "efcore",
       "remoteUri": "https://github.com/dotnet/efcore",
-      "commitSha": "d4292699eca855e45e5514ded696b4646ee3d2ed"
+      "commitSha": "9d13321f25c2561d531bd28993efff485ae6ed35"
     },
     {
       "barId": 345882,
