@@ -154,6 +154,11 @@ variables:
 - name: alpineContainerName
   value: alpineContainer
 - name: alpineContainerImage
+  value: mcr.microsoft.com/dotnet-buildtools/prereqs:alpine-3.24-amd64
+# Previous distro versions are kept until feature bands consume the current versions' artifacts.
+- name: alpineContainerNamePrevious
+  value: alpineContainerPrevious
+- name: alpineContainerImagePrevious
   value: mcr.microsoft.com/dotnet-buildtools/prereqs:alpine-3.23-amd64
 
 - name: centOSStreamContainerName
@@ -164,16 +169,28 @@ variables:
 - name: fedoraContainerName
   value: fedoraContainer
 - name: fedoraContainerImage
+  value: mcr.microsoft.com/dotnet-buildtools/prereqs:fedora-45-amd64
+- name: fedoraContainerNamePrevious
+  value: fedoraContainerPrevious
+- name: fedoraContainerImagePrevious
   value: mcr.microsoft.com/dotnet-buildtools/prereqs:fedora-43-amd64
 
 - name: ubuntuContainerName
   value: ubuntuContainer
 - name: ubuntuContainerImage
+  value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-amd64
+- name: ubuntuContainerNamePrevious
+  value: ubuntuContainerPrevious
+- name: ubuntuContainerImagePrevious
   value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-24.04
 
 - name: ubuntuArmContainerName
   value: ubuntuArmContainer
 - name: ubuntuArmContainerImage
+  value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-26.04-arm64v8
+- name: ubuntuArmContainerNamePrevious
+  value: ubuntuArmContainerPrevious
+- name: ubuntuArmContainerImagePrevious
   value: mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-24.04-arm64
 
 - name: azurelinuxBuildContainerName
@@ -234,12 +251,18 @@ variables:
 - name: almaLinuxName
   value: AlmaLinux8
 - name: alpineName
+  value: Alpine324
+- name: alpineNamePrevious
   value: Alpine323
 - name: centOSStreamName
   value: CentOSStream10
 - name: fedoraName
+  value: Fedora45
+- name: fedoraNamePrevious
   value: Fedora43
 - name: ubuntuName
+  value: Ubuntu2604
+- name: ubuntuNamePrevious
   value: Ubuntu2404
 
 - name: almaLinuxX64Rid
@@ -255,14 +278,22 @@ variables:
 - name: linuxMuslArm64Rid
   value: linux-musl-arm64
 - name: alpineX64Rid
+  value: alpine.3.24-x64
+- name: alpineX64RidPrevious
   value: alpine.3.23-x64
 - name: centOSStreamX64Rid
   value: centos.10-x64
 - name: fedoraX64Rid
+  value: fedora.45-x64
+- name: fedoraX64RidPrevious
   value: fedora.43-x64
 - name: ubuntux64Rid
+  value: ubuntu.26.04-x64
+- name: ubuntuX64RidPrevious
   value: ubuntu.24.04-x64
 - name: ubuntuArm64Rid
+  value: ubuntu.26.04-arm64
+- name: ubuntuArm64RidPrevious
   value: ubuntu.24.04-arm64
 
 - ${{ if eq(variables['System.TeamProject'], 'public') }}:
