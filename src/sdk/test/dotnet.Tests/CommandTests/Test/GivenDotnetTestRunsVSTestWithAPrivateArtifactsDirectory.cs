@@ -39,7 +39,7 @@ namespace Microsoft.DotNet.Cli.Test.Tests
                 {
                     VSTestArtifactsDirectory.GetBaseDirectory();
                 }
-                catch (Exception ex) when (ex is IOException or Microsoft.DotNet.Cli.Utils.GracefulException)
+                catch (IOException)
                 {
                     s_classLevelBaseDirectoryOverride = Path.Combine(Path.GetTempPath(), "vstest-artifacts-e2e-tests-" + Guid.NewGuid());
                     Directory.CreateDirectory(s_classLevelBaseDirectoryOverride);
