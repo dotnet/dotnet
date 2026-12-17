@@ -5,4 +5,4 @@ accountableOwners:
 routing:
   defaultAreaPath:
     org: dnceng
-    path: internal\Dotnet-Core-Engineering
+    path: internal\.NET Engineering Services
