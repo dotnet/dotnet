@@ -5,7 +5,6 @@
     "rollForward": "patch"
   },
   "tools": {
-    "dotnet": "11.0.100",
     "vs": {
       "version": "17.14.0"
     },
