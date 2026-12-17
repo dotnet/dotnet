@@ -214,6 +214,27 @@ namespace Microsoft.DotNet.Cli.Test.Tests
         }
 
         [TestMethod]
+        public void ItPicksAnotherNameWhenCreatingTheCandidateThrowsANonIOException()
+        {
+            // An embedded NUL makes the path APIs throw ArgumentException from inside the creation attempt on every
+            // platform - standing in for the NotSupportedException, InvalidOperationException and ArgumentException
+            // the Windows ACL APIs can throw. The candidate must be rejected and another one tried, rather than the
+            // exception escaping Create.
+            string invalid = NewCandidatePath() + "\0";
+
+            int candidates = 0;
+            string path = Track(VSTestArtifactsDirectory.Create(() =>
+            {
+                candidates++;
+                return candidates == 1 ? invalid : NewCandidatePath();
+            }));
+
+            candidates.Should().Be(2, "the candidate that could not be created should have been rejected");
+            path.Should().NotBe(invalid);
+            Directory.Exists(path).Should().BeTrue();
+        }
+
+        [TestMethod]
         public void ItGivesUpWithAClearErrorWhenNoUsableDirectoryCanBeCreated()
         {
             string occupied = Track(NewCandidatePath());
