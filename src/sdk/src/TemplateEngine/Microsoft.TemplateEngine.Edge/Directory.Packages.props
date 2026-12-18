@@ -1,0 +1,14 @@
+<Project>
+  <Import Project="..\..\..\Directory.Packages.props" />
+
+  <!-- Keep shipping dependencies on published NuGet versions, updated manually together. -->
+  <ItemGroup Condition="'$(DotNetBuildSourceOnly)' != 'true'">
+    <PackageVersion Update="NuGet.Common" Version="8.0.1" />
+    <PackageVersion Update="NuGet.Configuration" Version="8.0.1" />
+    <PackageVersion Update="NuGet.Credentials" Version="8.0.1" />
+    <PackageVersion Update="NuGet.Frameworks" Version="8.0.1" />
+    <PackageVersion Update="NuGet.Packaging" Version="8.0.1" />
+    <PackageVersion Update="NuGet.Protocol" Version="8.0.1" />
+    <PackageVersion Update="NuGet.Versioning" Version="8.0.1" />
+  </ItemGroup>
+</Project>
