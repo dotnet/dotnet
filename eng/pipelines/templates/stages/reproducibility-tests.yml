@@ -1,9 +1,10 @@
 parameters:
 # This is not expected to be passed in but rather just an object variable reused below
+# The reproducibility builds run outside the main build's critical path, so they don't need XL agents.
 - name: pool_Linux
   type: object
   default:
-    name: $(defaultPoolName)
+    name: $(nonXLPoolName)
     image: $(poolImage_Linux)
     demands: ImageOverride -equals $(poolImage_Linux)
     os: linux
