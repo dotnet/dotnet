@@ -52,7 +52,7 @@ parameters:
 - name: desiredPgo
   displayName: 'Build PGO verticals?'
   type: string
-  default: 'Default (disabled for non-1xx release branches)'
+  default: Disabled
   values:
     - Enabled
     - Disabled
