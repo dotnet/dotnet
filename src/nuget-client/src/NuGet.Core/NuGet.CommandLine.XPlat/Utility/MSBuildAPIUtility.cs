@@ -45,6 +45,15 @@ namespace NuGet.CommandLine.XPlat
         /// </summary>
         private const string DirectoryPackagesPropsPathPropertyName = "DirectoryPackagesPropsPath";
 
+        // Matches the exclusion list in NuGet.targets (_FilterRestoreGraphProjectInputItems).
+        private static readonly HashSet<string> ExcludedSolutionProjectExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".metaproj",
+            ".shproj",
+            ".vcxitems",
+            ".vdproj",
+        };
+
         public ILogger Logger { get; }
 
         public IVirtualProjectBuilder VirtualProjectBuilder { get; }
@@ -102,7 +111,9 @@ namespace NuGet.CommandLine.XPlat
 
             if (XPlatUtility.IsSolutionFile(solutionPath))
             {
-                return sln.ProjectsInOrder.Select(p => p.AbsolutePath);
+                return sln.ProjectsInOrder
+                    .Where(p => p.ProjectType != SolutionProjectType.SolutionFolder && IsRestorableProject(p.AbsolutePath))
+                    .Select(p => p.AbsolutePath);
             }
 
             MethodInfo projectShouldBuildMethod = typeof(SolutionFile).GetMethod("ProjectShouldBuild", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
@@ -111,13 +122,21 @@ namespace NuGet.CommandLine.XPlat
             List<string> projects = new List<string>();
             foreach (var project in sln.ProjectsInOrder)
             {
-                if (projectShouldBuild(project.RelativePath))
+                if (project.ProjectType != SolutionProjectType.SolutionFolder
+                    && projectShouldBuild(project.RelativePath)
+                    && IsRestorableProject(project.AbsolutePath))
                 {
                     projects.Add(project.AbsolutePath);
                 }
             }
 
             return projects;
+        }
+
+        private static bool IsRestorableProject(string projectPath)
+        {
+            string extension = Path.GetExtension(projectPath);
+            return !string.IsNullOrEmpty(extension) && !ExcludedSolutionProjectExtensions.Contains(extension);
         }
 
         /// <summary>

@@ -702,6 +702,98 @@ namespace NuGet.CommandLine.Xplat.Tests
         }
 
         [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void GetProjectsFromSolution_ExcludesNonRestorableProjects(bool useSlnx)
+        {
+            // Arrange
+            using SimpleTestPathContext pathContext = new();
+            string solutionPath = CreateSolutionWithNonRestorableProjects(pathContext.SolutionRoot, useSlnx);
+            string expectedProjectPath = Path.Combine(pathContext.SolutionRoot, "a", "a.csproj");
+
+            // Act
+            IEnumerable<string> projectList = MSBuildAPIUtility.GetProjectsFromSolution(solutionPath);
+
+            // Assert
+            projectList.Should().BeEquivalentTo([expectedProjectPath]);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void GetProjectsFromSolution_WithSolutionFilter_ExcludesNonRestorableProjects(bool useSlnx)
+        {
+            // Arrange
+            using SimpleTestPathContext pathContext = new();
+            string solutionPath = CreateSolutionWithNonRestorableProjects(pathContext.SolutionRoot, useSlnx);
+            string expectedProjectPath = Path.Combine(pathContext.SolutionRoot, "a", "a.csproj");
+
+            string slnfContents = $$"""
+                {
+                    "solution": {
+                        "path": "{{Path.GetFileName(solutionPath)}}",
+                        "projects": [
+                            "a\\a.csproj",
+                            "shared\\shared.shproj",
+                            "sharedUpper\\sharedUpper.SHPROJ",
+                            "cppShared\\cppShared.vcxitems",
+                            "setup\\setup.vdproj",
+                            "meta\\meta.metaproj"
+                        ]
+                    }
+                }
+                """;
+            string slnfPath = Path.Combine(pathContext.SolutionRoot, "filter.slnf");
+            File.WriteAllText(slnfPath, slnfContents);
+
+            // Act
+            IEnumerable<string> projectList = MSBuildAPIUtility.GetProjectsFromSolution(slnfPath);
+
+            // Assert
+            projectList.Should().BeEquivalentTo([expectedProjectPath]);
+        }
+
+        private static string CreateSolutionWithNonRestorableProjects(string solutionRoot, bool useSlnx)
+        {
+            string solutionPath = Path.Combine(solutionRoot, useSlnx ? "solution.slnx" : "solution.sln");
+            string solutionContents = useSlnx
+                ? """
+                  <Solution>
+                    <Project Path="a/a.csproj" />
+                    <Project Path="shared/shared.shproj" Type="d954291e-2a0b-460d-934e-dc6b0785db48" />
+                    <Project Path="sharedUpper/sharedUpper.SHPROJ" Type="d954291e-2a0b-460d-934e-dc6b0785db48" />
+                    <Project Path="cppShared/cppShared.vcxitems" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" />
+                    <Project Path="setup/setup.vdproj" Type="54435603-dbb4-11d2-8724-00a0c9a8b90c" />
+                    <Project Path="meta/meta.metaproj" Type="fae04ec0-301f-11d3-bf4b-00c04f79efbc" />
+                    <Folder Name="/Solution Items/" />
+                  </Solution>
+                  """
+                : """
+                  Microsoft Visual Studio Solution File, Format Version 12.00
+                  # Visual Studio Version 17
+                  Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "a", "a\a.csproj", "{11111111-1111-1111-1111-111111111111}"
+                  EndProject
+                  Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "shared", "shared\shared.shproj", "{22222222-2222-2222-2222-222222222222}"
+                  EndProject
+                  Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "sharedUpper", "sharedUpper\sharedUpper.SHPROJ", "{33333333-3333-3333-3333-333333333333}"
+                  EndProject
+                  Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "cppShared", "cppShared\cppShared.vcxitems", "{44444444-4444-4444-4444-444444444444}"
+                  EndProject
+                  Project("{54435603-DBB4-11D2-8724-00A0C9A8B90C}") = "setup", "setup\setup.vdproj", "{55555555-5555-5555-5555-555555555555}"
+                  EndProject
+                  Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "meta", "meta\meta.metaproj", "{66666666-6666-6666-6666-666666666666}"
+                  EndProject
+                  Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{77777777-7777-7777-7777-777777777777}"
+                  EndProject
+                  Global
+                  EndGlobal
+                  """;
+
+            File.WriteAllText(solutionPath, solutionContents);
+            return solutionPath;
+        }
+
+        [Theory]
         [InlineData("X.sln", "Y.sln")]
         [InlineData("A.csproj", "B.csproj")]
         [InlineData("X.sln", "A.csproj")]
