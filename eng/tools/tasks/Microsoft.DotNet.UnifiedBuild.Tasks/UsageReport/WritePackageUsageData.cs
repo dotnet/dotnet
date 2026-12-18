@@ -168,16 +168,12 @@ namespace Microsoft.DotNet.UnifiedBuild.Tasks.UsageReport
                     // ForEach later.
                     foreach (var relativePath in assetFiles)
                     {
-                        if (!TryReadAssetFile(relativePath, out byte[] content))
-                        {
-                            continue;
-                        }
-
+                        using (var stream = File.OpenRead(Path.Combine(RootDir, relativePath)))
                         using (Stream entryWriter = projectAssetArchive
                             .CreateEntry(relativePath, CompressionLevel.Optimal)
                             .Open())
                         {
-                            entryWriter.Write(content);
+                            stream.CopyTo(entryWriter);
                         }
                     }
                 }
@@ -186,19 +182,12 @@ namespace Microsoft.DotNet.UnifiedBuild.Tasks.UsageReport
             Log.LogMessage(MessageImportance.Low, "Reading usage info...");
 
             var usages = new ConcurrentBag<Usage>();
-            var deletedAssetFiles = new ConcurrentBag<string>();
 
             Parallel.ForEach(
                 assetFiles,
                 assetFile =>
                 {
-                    if (!TryReadAssetFile(assetFile, out byte[] content))
-                    {
-                        deletedAssetFiles.Add(assetFile);
-                        return;
-                    }
-
-                    using var jsonDoc = JsonDocument.Parse(content);
+                    using var jsonDoc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(RootDir, assetFile)));
                     var root = jsonDoc.RootElement;
 
                     var properties = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -263,11 +252,6 @@ namespace Microsoft.DotNet.UnifiedBuild.Tasks.UsageReport
                     }
                 });
 
-            foreach (string deletedAssetFile in deletedAssetFiles)
-            {
-                Log.LogMessage(MessageImportance.Normal, $"Skipped '{deletedAssetFile}', it was deleted after it was found.");
-            }
-
             Log.LogMessage(MessageImportance.Low, "Searching for unused packages...");
 
             foreach (PackageIdentity restoredWithoutUsagesFound in
@@ -314,23 +298,6 @@ namespace Microsoft.DotNet.UnifiedBuild.Tasks.UsageReport
             Log.LogMessage(MessageImportance.Normal, $"Writing package usage data... done. Took {DateTime.Now - startTime}");
 
             return !Log.HasLoggedErrors;
-        }
-
-        private bool TryReadAssetFile(string relativePath, out byte[] content)
-        {
-            // With CleanWhileBuilding, repo artifacts dirs are deleted in the background, so a file
-            // found by the scan can disappear before it is read. Its contents were already backed up
-            // to the artifacts obj dir by BackupProjectAssetsJsonFiles, which is scanned as well.
-            try
-            {
-                content = File.ReadAllBytes(Path.Combine(RootDir, relativePath));
-                return true;
-            }
-            catch (Exception e) when (e is FileNotFoundException || e is DirectoryNotFoundException)
-            {
-                content = null;
-                return false;
-            }
         }
 
         private string GetPathRelativeToRoot(string path)
