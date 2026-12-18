@@ -60,12 +60,12 @@ parameters:
     demands: ImageOverride -equals $(poolImage_Linux)
     os: linux
 
-# Validation jobs share the (servicing XL) build pool, so run them at low priority
+# Validation jobs don't need XL agents, so run them on the regular build pool at low priority
 # to let build jobs get agents first.
 - name: pool_Linux_Validation
   type: object
   default:
-    name: $(defaultPoolName)
+    name: $(nonXLPoolName)
     image: $(poolImage_Linux)
     demands:
     - ImageOverride -equals $(poolImage_Linux)
