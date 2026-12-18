@@ -91,10 +91,10 @@
       "commitSha": "cc52d6f7405e18a90ce0cce0048882d76bd1efb7"
     },
     {
-      "barId": 346169,
+      "barId": 346412,
       "path": "sdk",
       "remoteUri": "https://github.com/dotnet/sdk",
-      "commitSha": "091f0158635a45d6886d0d518c0523dd13ac64ce"
+      "commitSha": "0f4e733a302aca2e31124da1049d4c7693486508"
     },
     {
       "barId": 342147,
