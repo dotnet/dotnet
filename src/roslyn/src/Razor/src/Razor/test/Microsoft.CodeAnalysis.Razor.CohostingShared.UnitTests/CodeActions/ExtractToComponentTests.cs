@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.Razor.Language;
 using Microsoft.AspNetCore.Razor.Test.Common;
 using Microsoft.CodeAnalysis.Razor.Protocol;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Microsoft.VisualStudio.Razor.LanguageClient.Cohost.CodeActions;
 
@@ -655,6 +654,76 @@ public class ExtractToComponentTests(ITestOutputHelper testOutputHelper) : Cohos
                     {
 
                     }
+                    """)]);
+    }
+
+    [Fact]
+    [WorkItem("https://github.com/dotnet/roslyn/issues/85598")]
+    public async Task SelectionStartsInIfConditionAndEndsInMarkup()
+    {
+        await VerifyCodeActionAsync(
+            input: """
+                <div></div>
+
+                @if ([|true)
+                {
+                    <p>Inside the block</p>
+                }
+
+                <p>After the block</p>|]
+
+                <div></div>
+                """,
+            expected: """
+                <div></div>
+
+                <Component />
+
+                <div></div>
+                """,
+            codeActionName: LanguageServerConstants.CodeActions.ExtractToNewComponent,
+            additionalExpectedFiles: [
+                (FileUri("Component.razor"), """
+                    @if (true)
+                    {
+                        <p>Inside the block</p>
+                    }
+
+                    <p>After the block</p>
+                    """)]);
+    }
+
+    [Fact]
+    [WorkItem("https://github.com/dotnet/roslyn/issues/85598")]
+    public async Task SelectionStartsInStatementAndEndsInMarkup()
+    {
+        await VerifyCodeActionAsync(
+            input: """
+                <div></div>
+
+                @{
+                    [|var count = 1;
+                }
+
+                <p>Count: @count</p>|]
+
+                <div></div>
+                """,
+            expected: """
+                <div></div>
+
+                <Component />
+
+                <div></div>
+                """,
+            codeActionName: LanguageServerConstants.CodeActions.ExtractToNewComponent,
+            additionalExpectedFiles: [
+                (FileUri("Component.razor"), """
+                    @{
+                        var count = 1;
+                    }
+
+                    <p>Count: @count</p>
                     """)]);
     }
 

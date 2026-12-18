@@ -37,10 +37,10 @@
       "commitSha": "7a84dac70389380433c19c244f6c26fc2df55688"
     },
     {
-      "barId": 344643,
+      "barId": 346211,
       "path": "roslyn",
       "remoteUri": "https://github.com/dotnet/roslyn",
-      "commitSha": "bd4d4fdd543a1df6a384f737d2f01b78bb0d07e0"
+      "commitSha": "31e86179f9d965e16d9c9adba3e8ca84d75b5de0"
     },
     {
       "barId": 344008,
@@ -49,10 +49,10 @@
       "commitSha": "bf24f41a98492af58516d6aa654cf2ccf752b3f6"
     },
     {
-      "barId": 345776,
+      "barId": 346213,
       "path": "sdk",
       "remoteUri": "https://github.com/dotnet/sdk",
-      "commitSha": "66d5277375c519fdf212082adac968e6992e8227"
+      "commitSha": "0ff9a632445da18f570e2c788cb454f9f66e73bb"
     },
     {
       "barId": 340294,
