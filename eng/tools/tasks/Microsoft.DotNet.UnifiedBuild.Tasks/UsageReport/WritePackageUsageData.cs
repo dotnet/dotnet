@@ -11,6 +11,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.IO.Enumeration;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -69,6 +70,13 @@ namespace Microsoft.DotNet.UnifiedBuild.Tasks.UsageReport
         /// generated during source-build and cause false positives.
         /// </summary>
         public string[] IgnoredProjectAssetsJsonFiles { get; set; }
+
+        /// <summary>
+        /// Directories that are not scanned for project.assets.json files, for example, repo
+        /// artifacts directories whose project.assets.json files were backed up elsewhere under
+        /// RootDir before the directories were deleted.
+        /// </summary>
+        public string[] ExcludedDirectories { get; set; }
 
         /// <summary>
         /// Output usage data JSON file path.
@@ -145,8 +153,22 @@ namespace Microsoft.DotNet.UnifiedBuild.Tasks.UsageReport
 
             Log.LogMessage(MessageImportance.Low, "Finding project.assets.json files...");
 
-            string[] assetFiles = Directory
-                .GetFiles(RootDir, "project.assets.json", SearchOption.AllDirectories)
+            string[] excludedDirectories = ExcludedDirectories.NullAsEmpty()
+                .Select(dir => Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)))
+                .ToArray();
+
+            var assetFileEnumerable = new FileSystemEnumerable<string>(
+                RootDir,
+                (ref FileSystemEntry entry) => entry.ToFullPath(),
+                new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false })
+            {
+                ShouldIncludePredicate = (ref FileSystemEntry entry) =>
+                    !entry.IsDirectory && entry.FileName.Equals("project.assets.json", StringComparison.Ordinal),
+                ShouldRecursePredicate = (ref FileSystemEntry entry) =>
+                    !excludedDirectories.Contains(entry.ToFullPath(), StringComparer.Ordinal)
+            };
+
+            string[] assetFiles = assetFileEnumerable
                 .Select(GetPathRelativeToRoot)
                 .Except(IgnoredProjectAssetsJsonFiles.NullAsEmpty().Select(GetPathRelativeToRoot))
                 .ToArray();
