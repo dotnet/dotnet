@@ -8,8 +8,38 @@
     <PackageProjectUrl>https://github.com/dotnet/symreader</PackageProjectUrl>
     <PublishWindowsPdb>false</PublishWindowsPdb>
 
+    <!-- Use xUnit v3 running on Microsoft.Testing.Platform (MTP). -->
+    <TestRunnerName>XUnitV3</TestRunnerName>
+    <!-- Microsoft.NET.Test.Sdk is VSTest-specific and not needed with MTP. -->
+    <ExcludeMicrosoftNetTestSdk>true</ExcludeMicrosoftNetTestSdk>
+
     <!-- Any code that allows overflows intentionally should be explicitly in an unchecked region. -->
     <CheckForOverflowUnderflow Condition="'$(Configuration)' == 'Debug'">true</CheckForOverflowUnderflow>
+  </PropertyGroup>
+
+  <!--
+    eng/helix.proj builds and publishes the test projects for a single target framework.
+    This must be set before NuGet's per-target-framework package imports are evaluated.
+  -->
+  <PropertyGroup Condition="'$(IsTestProject)' == 'true' and '$(HelixTestTargetFramework)' != ''">
+    <TargetFramework>$(HelixTestTargetFramework)</TargetFramework>
+  </PropertyGroup>
+
+  <!--
+    MTP test applications are executables whose bitness is fixed at build time, so running the
+    .NET Framework tests as x86 requires an x86-specific build. Test projects add this target framework
+    alias to TargetFrameworks to produce that build alongside the default (x64) .NET Framework build.
+  -->
+  <PropertyGroup>
+    <NetFrameworkCurrentX86>$(NetFrameworkCurrent)-x86</NetFrameworkCurrentX86>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == '$(NetFrameworkCurrentX86)'">
+    <TargetFrameworkIdentifier>.NETFramework</TargetFrameworkIdentifier>
+    <TargetFrameworkVersion>v$([MSBuild]::GetTargetFrameworkVersion('$(NetFrameworkCurrent)', 3))</TargetFrameworkVersion>
+    <TargetFrameworkMoniker>$(TargetFrameworkIdentifier),Version=$(TargetFrameworkVersion)</TargetFrameworkMoniker>
+    <PlatformTarget>x86</PlatformTarget>
+    <TestArchitectures>x86</TestArchitectures>
   </PropertyGroup>
 
 </Project>

@@ -1,0 +1,30 @@
+<!-- Licensed to the .NET Foundation under one or more agreements. The .NET Foundation licenses this file to you under the MIT license. -->
+<Project Sdk="Microsoft.DotNet.Helix.Sdk" DefaultTargets="Test">
+
+  <!--
+    Sends the Microsoft.Testing.Platform (xUnit v3) test projects to Helix.
+    Expected properties (passed via HelixProjectArguments):
+      HelixTestTargetFramework - target framework of the test projects to publish and run.
+  -->
+
+  <PropertyGroup>
+    <Language>msbuild</Language>
+    <MTPWorkItemTimeout>00:20:00</MTPWorkItemTimeout>
+    <!-- Produce a TRX file so Helix reports the individual test results. -->
+    <MTPAdditionalArguments>--report-trx</MTPAdditionalArguments>
+  </PropertyGroup>
+
+  <!--
+    HelixTestTargetFramework (a global property of this project) flows to the MTP projects,
+    which then build and publish only that target framework.
+  -->
+  <ItemGroup>
+    <MTPProject Include="$(MSBuildThisFileDirectory)..\src\Microsoft.DiaSymReader.Tests\Microsoft.DiaSymReader.UnitTests.csproj" />
+    <MTPProject Include="$(MSBuildThisFileDirectory)..\src\Microsoft.DiaSymReader.Native.Tests\Microsoft.DiaSymReader.Native.UnitTests.csproj" />
+  </ItemGroup>
+
+  <Target Name="ValidateHelixTestTargetFramework" BeforeTargets="Restore;Build;Test">
+    <Error Condition="'$(HelixTestTargetFramework)' == ''" Text="HelixTestTargetFramework must be specified." />
+  </Target>
+
+</Project>
