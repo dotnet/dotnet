@@ -43,10 +43,8 @@
     <PackageVersion Include="Microsoft.Build" Version="$(MicrosoftBuildVersion)" />
     <PackageVersion Include="Microsoft.Build.TaskAuthoring.Analyzer" Version="$(MicrosoftBuildTaskAuthoringAnalyzerVersion)" />
     <!-- nuget -->
-    <PackageVersion Include="NuGet.Commands" Version="$(NuGetCommandsVersion)" />
     <PackageVersion Include="NuGet.Frameworks" Version="$(NuGetFrameworksVersion)" />
     <PackageVersion Include="NuGet.Packaging" Version="$(NuGetPackagingVersion)" />
-    <PackageVersion Include="NuGet.ProjectModel" Version="$(NuGetProjectModelVersion)" />
     <PackageVersion Include="NuGet.Versioning" Version="$(NuGetVersioningVersion)" />
     <!-- roslyn -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="$(MicrosoftCodeAnalysisCSharpVersion)" />

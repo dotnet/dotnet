@@ -51,7 +51,6 @@ timeout 1800 ./build.sh --restore
 - **Microsoft.DotNet.Build.Tasks.Feed**: NuGet package publishing and feed management
 
 ### Build Tasks and Tooling
-- **Microsoft.DotNet.Build.Tasks.Packaging**: NuGet package creation and validation
 - **Microsoft.DotNet.Build.Tasks.Installers**: MSI/PKG installer generation
 - **Microsoft.DotNet.Build.Tasks.Workloads**: .NET workload packaging
 - **Microsoft.DotNet.Build.Tasks.VisualStudio**: VSIX and VS insertion support
