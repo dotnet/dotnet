@@ -1,16 +1,16 @@
 {
   "repositories": [
     {
-      "barId": 345487,
+      "barId": 345907,
       "path": "arcade",
       "remoteUri": "https://github.com/dotnet/arcade",
-      "commitSha": "e4a6b18b4740d45f2caff18b2d6b47a365df44b5"
+      "commitSha": "f591bc696b3c2f2d1cebf27763b9a015042707ad"
     },
     {
-      "barId": 345727,
+      "barId": 346019,
       "path": "aspnetcore",
       "remoteUri": "https://github.com/dotnet/aspnetcore",
-      "commitSha": "0c4e021759958a76df6badf67929582e079b2959"
+      "commitSha": "5b086faee321195612410395408208f3751866cb"
     },
     {
       "barId": 345361,
@@ -25,28 +25,28 @@
       "commitSha": "3e1964c8b12ec3b8ea1fd103a0dc1dd64aa8e240"
     },
     {
-      "barId": 339595,
+      "barId": 345880,
       "path": "deployment-tools",
       "remoteUri": "https://github.com/dotnet/deployment-tools",
-      "commitSha": "93533633795ca8e625698a553ecb2b19b2d90bfb"
+      "commitSha": "cf671b48b76ea198ea12f8d7d8cf4c042fdbc848"
     },
     {
-      "barId": 345806,
+      "barId": 346031,
       "path": "diagnostics",
       "remoteUri": "https://github.com/dotnet/diagnostics",
-      "commitSha": "591671780f8d7494166cc95cd7f1e0bdbdb45fee"
+      "commitSha": "905206cc1cf2ebaf7b6e8f98ef5c5330bfe0c40f"
     },
     {
-      "barId": 345809,
+      "barId": 346024,
       "path": "efcore",
       "remoteUri": "https://github.com/dotnet/efcore",
-      "commitSha": "8827462f9c8403a3897cc863358b3a7e56c82b3f"
+      "commitSha": "264cf7a18a6881a98d85fdf7a2796f71a846578c"
     },
     {
-      "barId": 345779,
+      "barId": 345926,
       "path": "fsharp",
       "remoteUri": "https://github.com/dotnet/fsharp",
-      "commitSha": "627bf6bd0e78aca30eb21dddf2ffbb21e4af972c"
+      "commitSha": "9cfa00a3110cc262ac3a2e0e4de9d314e70eda00"
     },
     {
       "barId": 345801,
@@ -61,16 +61,16 @@
       "commitSha": "7a84dac70389380433c19c244f6c26fc2df55688"
     },
     {
-      "barId": 345842,
+      "barId": 346012,
       "path": "roslyn",
       "remoteUri": "https://github.com/dotnet/roslyn",
-      "commitSha": "5f46a9efdebe31ca9c01f15515e7e9f4be6641eb"
+      "commitSha": "681e4bf000d5aec38c2b321d58e5cb0e73a897b6"
     },
     {
-      "barId": 345542,
+      "barId": 346116,
       "path": "runtime",
       "remoteUri": "https://github.com/dotnet/runtime",
-      "commitSha": "92cd5e94c63604759f362bda225ea97bb89d02bd"
+      "commitSha": "b769fe2de03b36e25f57e930a3d0ae190105791c"
     },
     {
       "barId": 345363,
@@ -79,10 +79,10 @@
       "commitSha": "0cb0b8c079b822d57e08cf4410c3ded08e851b1d"
     },
     {
-      "barId": 345764,
+      "barId": 346010,
       "path": "sdk",
       "remoteUri": "https://github.com/dotnet/sdk",
-      "commitSha": "0cdb4cd52c2479b12fd05eefb864fe37f5f28740"
+      "commitSha": "6342211a12500103f6f236ff5d56efe48d685277"
     },
     {
       "barId": 344971,
