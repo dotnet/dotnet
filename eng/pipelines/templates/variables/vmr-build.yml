@@ -41,6 +41,11 @@ variables:
 - ${{ elseif eq(parameters.desiredFinalVersionKind, 'Release (produces assets without a branding suffix)') }}:
   - name: brandingType
     value: 'release'
+# Hotfix branches (e.g. internal/release/10.0.1xx-hotfix) build non-stable by default so their
+# assets keep the repo prerelease suffix and can't be confused with the stable servicing release.
+- ${{ elseif endsWith(variables['Build.SourceBranch'], '-hotfix') }}:
+  - name: brandingType
+    value: 'unstable'
 - ${{ else }}:
   - name: brandingType
     value: 'empty'
