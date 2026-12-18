@@ -166,15 +166,16 @@ namespace Microsoft.DotNet.Cli.MSBuild.Tests
 
             var msbuildPath = "<msbuildpath>";
             var startInfo = new MSBuildForwardingApp(new string[0], msbuildPath, TestCommandServices.CreateNonLLM()).GetProcessStartInfo();
-            startInfo.Environment["MSBUILDUSESERVER"].Should().Be("1");
+            startInfo.Environment["MSBUILDUSESERVER"].Should().Be("auto");
         }
 
         [TestMethod]
         [ResourceLock(WellKnownResources.EnvironmentVariables)]
-        [DataRow(null, "1")]
-        [DataRow("", "1")]
+        [DataRow(null, "auto")]
+        [DataRow("", "auto")]
         [DataRow("0", "0")]
         [DataRow("1", "1")]
+        [DataRow("custom", "custom")]
         public void ItEnablesMultiThreadedMSBuildUnlessExplicitlyConfigured(string configured, string expected)
         {
             const string variable = "MSBUILDENABLEMULTITHREADED";
