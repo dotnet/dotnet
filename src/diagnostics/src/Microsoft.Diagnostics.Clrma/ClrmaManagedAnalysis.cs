@@ -9,7 +9,8 @@ using Microsoft.Diagnostics.Clrma.CrashInfo;
 using Microsoft.Diagnostics.Clrma.Dac;
 using Microsoft.Diagnostics.Clrma.Interop;
 using Microsoft.Diagnostics.DebugServices;
-using SOS.Hosting;
+using Microsoft.Diagnostics.DebugServices.Implementation;
+using Microsoft.Diagnostics.DebugServices.Interop.CorDebug;
 using static System.HResults;
 
 namespace Microsoft.Diagnostics.Clrma;
@@ -40,7 +41,7 @@ public sealed partial class ClrmaManagedAnalysis : ICLRManagedAnalysis
     int ICLRManagedAnalysis.AssociateClient(nint pUnknown)
     {
         _activeProvider = null;
-        _host.Services.GetService<SOSHost.INativeDebugger>()?.FlushCheck();
+        _host.Services.GetService<ISOSModule>()?.FlushCheck();
 
         ITarget? target = _host.Services.GetService<IContextService>()?.GetCurrentTarget()
             ?? _host.EnumerateTargets().FirstOrDefault();

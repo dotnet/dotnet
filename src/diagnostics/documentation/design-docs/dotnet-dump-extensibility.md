@@ -119,7 +119,7 @@ Applications that compile additional assemblies into their host explicitly const
 
 The host implements this interface to provide to the rest the global services, current target and the type of host. 
 
-See [IHost.cs](../../src/Microsoft.Diagnostics.DebugServices/IHost.cs) and [host.h](../../src/SOS/inc/host.h) for details.
+See [IHost.cs](../../src/Microsoft.Diagnostics.DebugServices/IHost.cs) and [host.h](https://github.com/dotnet/diagnostics/blob/6af4ee4ccef5899e38e4a0f522b38ec0c850c612/src/SOS/inc/host.h) for details.
 
 ## Targets
 
@@ -137,7 +137,7 @@ The "gcdump" target is a possible target that allows gcdump specific services an
 
 This interface abstracts the data target, contains process architecture and platform info and adds value with things like per-target services like IMemoryService, IModuleService, IThreadService, IRuntimeService, etc.
 
-See [ITarget.cs](../../src/Microsoft.Diagnostics.DebugServices/ITarget.cs) and [target.h](../../src/SOS/inc/target.h) for details.
+See [ITarget.cs](../../src/Microsoft.Diagnostics.DebugServices/ITarget.cs) and [target.h](https://github.com/dotnet/diagnostics/blob/6af4ee4ccef5899e38e4a0f522b38ec0c850c612/src/SOS/inc/target.h) for details.
 
 ## Services
 
@@ -255,7 +255,7 @@ MetadataMappingMemoryService is only used for core dumps when running under lldb
 
 To prevent recursion in these mapping services, the target service container is cloned and the memory service being wrapped replaces the base target memory service.
 
-The address sign extension plan for 32 bit processors (arm32/x86) is that address are masked on entry to the managed infrastructure from DAC or DBI callbacks or from the native SOS code in SOS.Hosting. If the native debugger that the infrastructure is hosted needs addresses to be signed extended like dbgeng, it will happen in the debugger services layer (IDebuggerService).
+The address sign extension plan for 32 bit processors (arm32/x86) is that address are masked on entry to the managed infrastructure from DAC or DBI callbacks (in `Microsoft.Diagnostics.DebugServices.Implementation`, formerly `SOS.Hosting`). If the native debugger that the infrastructure is hosted needs addresses to be signed extended like dbgeng, it will happen in the debugger services layer (IDebuggerService).
 
 See [IMemoryService.cs](../../src/Microsoft.Diagnostics.DebugServices/IMemoryService.cs).
 
@@ -285,25 +285,25 @@ See [ISymbolService.cs](../../src/Microsoft.Diagnostics.DebugServices/ISymbolSer
 
 This service provides the runtime instances in the target process. The IRuntimeService gathers all the runtimes from the possibility multiple IRuntimeProvider's in the system. There is a IRuntimeProvider for the runtimes found with CLRMD and will be one for the Native AOT snapshot parser. The IRuntime abstracts the runtime providing the ClrInfo and ClrRuntime instances from CLRMD and snapshot parser instance for Native AOT.
 
-See [IRuntimeService.cs](../../src/Microsoft.Diagnostics.DebugServices/IRuntimeService.cs), [IRuntimeProvider](../../src/Microsoft.Diagnostics.DebugServices/IRuntimeProvider.cs), [IRuntime.cs](../../src/Microsoft.Diagnostics.DebugServices/IRuntime.cs) and [runtime.h](../../src/SOS/inc/runtime.h) for details.
+See [IRuntimeService.cs](../../src/Microsoft.Diagnostics.DebugServices/IRuntimeService.cs), [IRuntimeProvider](../../src/Microsoft.Diagnostics.DebugServices/IRuntimeProvider.cs), [IRuntime.cs](../../src/Microsoft.Diagnostics.DebugServices/IRuntime.cs) and [runtime.h](https://github.com/dotnet/diagnostics/blob/6af4ee4ccef5899e38e4a0f522b38ec0c850c612/src/SOS/inc/runtime.h) for details.
 
 ### SOSHost/SOSLibrary
 
 This service allows native SOS commands to be executed under hosts like dotnet-dump and VS. It provides all the native SOS hosting pinvokes and interfaces to run the native SOS commands under these debuggers. SOSLibrary is the global portion and manages loading the native SOS module and SOSHost is the per-target portion that does the actual work.
 
-[SOSHost](../../src/SOS/SOS.Hosting/SOSHost.cs) and [SOSLibrary](../../src/SOS/SOS.Hosting/SOSLibrary.cs) for details.
+Historical native SOS hosting wrappers: [SOSHost](https://github.com/dotnet/diagnostics/blob/6af4ee4ccef5899e38e4a0f522b38ec0c850c612/src/SOS/SOS.Hosting/SOSHost.cs) and [SOSLibrary](https://github.com/dotnet/diagnostics/blob/6af4ee4ccef5899e38e4a0f522b38ec0c850c612/src/SOS/SOS.Hosting/SOSLibrary.cs) (consolidated into `Microsoft.Diagnostics.DebugServices.Implementation`).
 
 ### IHostServices
 
 This interface provides services to the native SOS/plugins code. It is a private interface between the native SOS code and the SOS.Extensions host. There are services to register the IDebuggerService instance, dispatch commands and create/detroy target instance.
 
-[hostservices.h](../../src/SOS/inc/hostservices.h) for details.
+[hostservices.h](https://github.com/dotnet/diagnostics/blob/6af4ee4ccef5899e38e4a0f522b38ec0c850c612/src/SOS/inc/hostservices.h) for details.
 
 ### IDebuggerService
 
 This native interface is what the SOS.Extensions host uses to implement the above services. This is another private interface between SOS.Extensions and the native lldb plugin or Windows SOS native code.
 
-[debuggerservice.h](../../src/SOS/inc/debuggerservices.h) for details.
+[debuggerservice.h](https://github.com/dotnet/diagnostics/blob/6af4ee4ccef5899e38e4a0f522b38ec0c850c612/src/SOS/inc/debuggerservices.h) for details.
 
 ## Projects and Assemblies
 
@@ -315,7 +315,7 @@ This assembly implements the host, target and services for the native debuggers 
 
 This is the native code that interops with the managed SOS.Extensions to host the native debuggers. It sets up the managed runtime (.NET Core on Linux/MacOS or desktop on Windows) and calls the SOS.Extensions initialization entry point. It is linked into the lldbplugin on Linux/MacOS and into SOS.dll on Windows. 
 
-### SOS.Hosting
+### SOS.Hosting (historical; consolidated into Microsoft.Diagnostics.DebugServices.Implementation)
 
 This contains the hosting support used by the dotnet-dump REPL and an eventual Visual Studio package to run native SOS commands without a native debugger like dbgeng or lldb.
 
