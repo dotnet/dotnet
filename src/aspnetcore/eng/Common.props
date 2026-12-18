@@ -19,6 +19,18 @@
 
     <BuildNodeJS>$(BuildNodeJSUnlessSourcebuild)</BuildNodeJS>
     <BuildNodeJS Condition="'$(DotNetBuildSourceOnly)' == 'true'">false</BuildNodeJS>
+
+    <!--
+      For product build, each Windows build produces the hosting bundle for its architecture (except PGO instrumented builds).
+      The ASP.NET Core Module in the x64 and arm64 hosting bundles also targets the other architectures that those machines
+      can run, so it links libnethost from runtime's cross-built host transport package for them.
+    -->
+    <BuildWindowsHostingBundle Condition="'$(BuildWindowsHostingBundle)' == '' and
+                                          '$(DotNetBuild)' == 'true' and
+                                          '$(DotNetBuildSourceOnly)' != 'true' and
+                                          '$(TargetOsName)' == 'win' and
+                                          '$(PgoInstrument)' != 'true' and
+                                          ('$(DotNetBuildPass)' == '' or '$(DotNetBuildPass)' == '1')">true</BuildWindowsHostingBundle>
   </PropertyGroup>
 
   <PropertyGroup Condition=" '$(BuildAllProjects)' == 'true' ">

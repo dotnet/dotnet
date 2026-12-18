@@ -80,9 +80,14 @@
     <RepositoryReference Remove="@(SharedRepositoryReference)" />
   </ItemGroup>
 
-  <!-- Don't build repositories that aren't part of the current build pass. -->
+  <!--
+    Don't build repositories that aren't part of the current build pass.
+    Arcade is the exception: it builds quickly and every repository needs its SDK, so it's built in every build pass
+    instead of being downloaded from another vertical.
+  -->
   <ItemGroup Condition="'$(DotNetBuildPass)' != '' and '$(DotNetBuildPass)' != '1'">
     <_repositoryReferenceIncluded Include="@(RepositoryReference->WithMetadataValue('DotNetBuildPass', '$(DotNetBuildPass)'))" />
+    <_repositoryReferenceIncluded Include="@(RepositoryReference->WithMetadataValue('Identity', 'arcade'))" />
     <_repositoryReferenceExcluded Include="@(RepositoryReference)" Exclude="@(_repositoryReferenceIncluded)" />
 
     <RepositoryReference Update="@(_repositoryReferenceExcluded)" BuildReference="false" />

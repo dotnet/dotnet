@@ -638,9 +638,9 @@
 
   <!--
     In the VMR, cross-build the host for the other Windows architectures and ship it in a non-shipping transport package
-    (see the project for details).
+    for the sdk and aspnetcore (see the project for details).
   -->
-  <ItemGroup Condition="$(_subset.Contains('+host.pkg+')) and '$(BuildCrossArchHostFxrTransport)' == 'true' and '$(TargetOS)' == 'windows' and ('$(TargetArchitecture)' == 'x64' or '$(TargetArchitecture)' == 'arm64')">
+  <ItemGroup Condition="$(_subset.Contains('+host.pkg+')) and '$(DotNetBuildFromVMR)' == 'true' and '$(PgoInstrument)' != 'true' and '$(TargetOS)' == 'windows' and ('$(TargetArchitecture)' == 'x64' or '$(TargetArchitecture)' == 'arm64')">
     <ProjectToBuild Include="$(InstallerProjectRoot)pkg\Microsoft.DotNet.HostFxr.Transport\Microsoft.DotNet.HostFxr.Transport.proj" Category="host" />
   </ItemGroup>
 
