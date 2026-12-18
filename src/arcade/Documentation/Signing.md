@@ -46,7 +46,7 @@ This field **requires** the following metadata: `PublicKeyToken`, `CertificateNa
 
 **FileExtensionSignInfo** - Optional parameter
 
-This field requires two metadata attributes: `CertificateName` and `Include` which should be a file extension in the format `.ext`. This field is used to configure a default certificate for all files that have an specific extension.
+This field requires two metadata attributes: `CertificateName` and `Include` which should be a file extension in the format `.ext`. The multi-part extensions `.tar.gz` and `.symbols.nupkg` are also supported; when a file name matches multiple extensions, the longest match wins (e.g. `.symbols.nupkg` takes precedence over `.nupkg`). This field is used to configure a default certificate for all files that have an specific extension.
 
 Note:  Technically this is optional, but it's best practice to at least provide the default value for this property when calling signtool (ie. `FileExtensionSigninfo=@(FileExtensionSignInfo)`.  If this property is entirely ommitted, signtool will ignore all files.
 
