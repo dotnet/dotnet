@@ -458,6 +458,80 @@ namespace NuGet.XPlat.FuncTest
             Assert.Contains("Project 'ProjectA'", output.ToString());
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task CanListPackagesForSolutionWithSharedProject(bool useSlnx)
+        {
+            // Arrange
+            using SimpleTestPathContext pathContext = new();
+
+            SimpleTestProjectContext packageReferenceProject = SetupTestProject(pathContext);
+            SetupAssetsAndProps(packageReferenceProject);
+
+            string sharedProjectDir = Path.Combine(pathContext.SolutionRoot, "Shared");
+            Directory.CreateDirectory(sharedProjectDir);
+            string sharedProjectPath = Path.Combine(sharedProjectDir, "Shared.shproj");
+            File.WriteAllText(
+                sharedProjectPath,
+                """
+                <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+                  <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\CodeSharing\Microsoft.CodeSharing.Common.Default.props" />
+                </Project>
+                """);
+
+            string solutionPath = Path.Combine(pathContext.SolutionRoot, useSlnx ? "solution.slnx" : "solution.sln");
+            string projectRelativePath = PathUtility.GetRelativePath(solutionPath, packageReferenceProject.ProjectPath);
+            string sharedRelativePath = PathUtility.GetRelativePath(solutionPath, sharedProjectPath);
+            string solutionContents = useSlnx
+                ? $$"""
+                  <Solution>
+                    <Project Path="{{projectRelativePath}}" />
+                    <Project Path="{{sharedRelativePath}}" Type="d954291e-2a0b-460d-934e-dc6b0785db48" />
+                  </Solution>
+                  """
+                : $$"""
+                  Microsoft Visual Studio Solution File, Format Version 12.00
+                  # Visual Studio Version 17
+                  Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "{{packageReferenceProject.ProjectName}}", "{{projectRelativePath}}", "{{{packageReferenceProject.ProjectGuid.ToString().ToUpperInvariant()}}}"
+                  EndProject
+                  Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Shared", "{{sharedRelativePath}}", "{22222222-2222-2222-2222-222222222222}"
+                  EndProject
+                  Global
+                  EndGlobal
+                  """;
+            File.WriteAllText(solutionPath, solutionContents);
+
+            StringBuilder output = new();
+            StringBuilder error = new();
+            using TextWriter consoleOut = new StringWriter(output);
+            using TextWriter consoleError = new StringWriter(error);
+            TestLogger logger = new(_testOutputHelper);
+            ListPackageCommandRunner listPackageCommandRunner = new(
+                new MSBuildAPIUtility(logger, virtualProjectBuilder: null));
+            ListPackageArgs listPackageArgs = new(
+                path: solutionPath,
+                packageSources: [new PackageSource(pathContext.PackageSource)],
+                frameworks: [],
+                reportType: ReportType.Default,
+                renderer: new ListPackageConsoleRenderer(consoleOut, consoleError),
+                includeTransitive: false,
+                prerelease: false,
+                highestPatch: false,
+                highestMinor: false,
+                auditSources: null,
+                logger: logger,
+                cancellationToken: CancellationToken.None);
+
+            // Act
+            int result = await listPackageCommandRunner.ExecuteCommandAsync(listPackageArgs);
+
+            // Assert
+            Assert.Equal(0, result);
+            Assert.Empty(error.ToString());
+            Assert.Contains("Project 'ProjectA'", output.ToString());
+        }
+
         [Fact]
         public async Task GetReportDataAsync_WhenReportTypeIsVulnerable_ShouldUseAuditSources()
         {

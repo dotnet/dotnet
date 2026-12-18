@@ -53,12 +53,10 @@ This file should be imported by eng/Versions.props
     <!-- dotnet-xharness dependencies -->
     <MicrosoftDotNetXHarnessCLIPackageVersion>11.0.0-prerelease.26556.1</MicrosoftDotNetXHarnessCLIPackageVersion>
     <!-- nuget-nuget.client dependencies -->
-    <NuGetCommandsPackageVersion>7.0.3</NuGetCommandsPackageVersion>
     <NuGetCommonPackageVersion>7.0.3</NuGetCommonPackageVersion>
     <NuGetConfigurationPackageVersion>7.0.3</NuGetConfigurationPackageVersion>
     <NuGetFrameworksPackageVersion>7.0.3</NuGetFrameworksPackageVersion>
     <NuGetPackagingPackageVersion>7.0.3</NuGetPackagingPackageVersion>
-    <NuGetProjectModelPackageVersion>7.0.3</NuGetProjectModelPackageVersion>
     <NuGetVersioningPackageVersion>7.0.3</NuGetVersioningPackageVersion>
   </PropertyGroup>
   <!--Property group for alternate package version names-->
@@ -111,12 +109,10 @@ This file should be imported by eng/Versions.props
     <!-- dotnet-xharness dependencies -->
     <MicrosoftDotNetXHarnessCLIVersion>$(MicrosoftDotNetXHarnessCLIPackageVersion)</MicrosoftDotNetXHarnessCLIVersion>
     <!-- nuget-nuget.client dependencies -->
-    <NuGetCommandsVersion>$(NuGetCommandsPackageVersion)</NuGetCommandsVersion>
     <NuGetCommonVersion>$(NuGetCommonPackageVersion)</NuGetCommonVersion>
     <NuGetConfigurationVersion>$(NuGetConfigurationPackageVersion)</NuGetConfigurationVersion>
     <NuGetFrameworksVersion>$(NuGetFrameworksPackageVersion)</NuGetFrameworksVersion>
     <NuGetPackagingVersion>$(NuGetPackagingPackageVersion)</NuGetPackagingVersion>
-    <NuGetProjectModelVersion>$(NuGetProjectModelPackageVersion)</NuGetProjectModelVersion>
     <NuGetVersioningVersion>$(NuGetVersioningPackageVersion)</NuGetVersioningVersion>
   </PropertyGroup>
 </Project>

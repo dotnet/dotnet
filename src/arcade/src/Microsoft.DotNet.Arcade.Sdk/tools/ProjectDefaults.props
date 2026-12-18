@@ -41,8 +41,8 @@
     <!-- Disable the message indicating we are using a preview SDK. That is understood and by design -->
     <SuppressNETCoreSdkPreviewMessage>true</SuppressNETCoreSdkPreviewMessage>
 
-    <!-- By default do not build NuGet package for a non pkgproj project. Project may override. -->
-    <IsPackable Condition="'$(MSBuildProjectExtension)' != '.pkgproj'">false</IsPackable>
+    <!-- By default do not build NuGet package for a project. Project may override. -->
+    <IsPackable>false</IsPackable>
 
     <!--
       Official build:
