@@ -412,7 +412,8 @@ public class SignToolTask : Task
 
     private readonly HashSet<string> specialExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        ".tar.gz"
+        ".tar.gz",
+        ".symbols.nupkg"
     };
 
     private Dictionary<string, List<SignInfo>> ParseFileExtensionSignInfo()
