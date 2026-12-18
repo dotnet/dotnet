@@ -53,6 +53,17 @@ The `Windows_Shortstack_Workloads` job declares the short-stack jobs it needs in
 `workloads.csproj` can find and wrap them. Packages from the Windows verticals are **not**
 available to this job.
 
+### Non-1xx SDK bands
+
+Non-1xx bands (2xx, 3xx, ...) don't build the runtime or the short-stack jobs
+(`excludeRuntimeDependentJobs`), so they have no `Windows_Shortstack_Workloads` job. Their Windows
+verticals still use `WorkloadBuildMode=Vertical`, and `repo-projects/sdk.proj` adds
+`DownloadWorkloadMsis=true` because they don't build the shared components. These verticals
+download the workload manifest MSI packages for their own architecture from the 1xx build
+(`DotNet1xxWorkloadManifestVersion`, `DotNet1xxWorkloadManifestPackageIdSuffix`) and chain them
+into their SDK bundle in build pass 1. They don't build pack MSIs or VS drops, and they don't
+republish the downloaded MSI packages.
+
 ## Short-Stack Builds
 
 Short-stack builds produce runtime packages for platforms that can't be built as part of the

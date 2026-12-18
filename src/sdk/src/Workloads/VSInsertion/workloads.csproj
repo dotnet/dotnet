@@ -25,6 +25,7 @@
       ''         Build the manifest MSIs, pack MSIs and VS components of all workloads (default).
       'Vertical' Windows x64/arm64 verticals: build manifest MSIs for $(TargetArchitecture), use the emsdk pack MSIs
                  published by dotnet/emsdk for that architecture and, on x64 only, build the VS components and package groups.
+                 With DownloadWorkloadMsis (non-1xx SDK bands), only download the 1xx manifest MSIs for $(TargetArchitecture).
       'Packs'    Workloads job: build only the Mono toolchain pack MSIs from the packs built by the short-stack verticals.
   -->
   <PropertyGroup Condition="'$(WorkloadBuildMode)' != ''">
@@ -123,6 +124,19 @@
     <EmsdkWorkloadPacksToDownload Remove="@(_OtherArchEmsdkWorkloadPacks)" />
   </ItemGroup>
 
+  <!-- Non-1xx bands don't build workload MSIs or VS drops: their Windows verticals only need the 1xx band's
+       manifest MSIs for their own architecture, which are chained into the SDK bundle. -->
+  <ItemGroup Condition="'$(WorkloadBuildMode)' == 'Vertical' and '$(DownloadWorkloadMsis)' == 'true'">
+    <EmsdkWorkloadPacksToDownload Remove="@(EmsdkWorkloadPacksToDownload)" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <_DownloadedWorkloadManifestMsiPlatforms>x86;x64;arm64</_DownloadedWorkloadManifestMsiPlatforms>
+    <_DownloadedWorkloadManifestMsiPlatforms Condition="'$(WorkloadBuildMode)' == 'Vertical'">$(TargetArchitecture)</_DownloadedWorkloadManifestMsiPlatforms>
+    <_DownloadedWorkloadManifestMsiPlatformPattern>*</_DownloadedWorkloadManifestMsiPlatformPattern>
+    <_DownloadedWorkloadManifestMsiPlatformPattern Condition="'$(WorkloadBuildMode)' == 'Vertical'">$(TargetArchitecture)</_DownloadedWorkloadManifestMsiPlatformPattern>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- The emsdk repo builds, signs and publishes the MSI packages for its packs at the same version as the packs. -->
     <EmsdkWorkloadMsiPackages Include="@(EmsdkWorkloadPacksToDownload->'%(Identity).Msi.%(MsiPlatform)')" />
@@ -146,7 +160,8 @@
   <Target Name="_AddMsiPackageDownloads"
           BeforeTargets="CollectPackageDownloads"
           Condition="'$(BuildWorkloads)' == 'true' and '$(DownloadWorkloadMsis)' == 'true'">
-    <ItemGroup>
+    <!-- Item batching over an empty item list still runs once with empty metadata, so skip these when there are no runtime packs. -->
+    <ItemGroup Condition="'@(RuntimeWorkloadPacksToDownload)' != ''">
       <!-- MSI packages for RuntimeWorkloadPacksToDownload -->
       <!-- For RID-specific packages, add single MSI with matching architecture -->
       <PackageDownload Include="%(RuntimeWorkloadPacksToDownload.Identity).Msi.x64" 
@@ -169,19 +184,24 @@
       <PackageDownload Include="%(RuntimeWorkloadPacksToDownload.Identity).Msi.arm64" 
                        Version="[$(DotNet1xxRuntimeVersion)]"
                        Condition="!$([System.String]::Copy('%(RuntimeWorkloadPacksToDownload.Identity)').Contains('.win-')) and '%(RuntimeWorkloadPacksToDownload.ExcludeAsMsi)' != 'true'" />
+    </ItemGroup>
 
+    <ItemGroup>
       <!-- MSI packages for EmsdkWorkloadPacksToDownload -->
       <PackageDownload Include="@(EmsdkWorkloadMsiPackages)"
                        Version="[$(MicrosoftNETRuntimeEmscriptenInternalPackageVersion)]" />
 
       <!-- MSI packages for ManifestPackagesToDownload -->
-      <!-- Manifest packages are not RID-specific, add MSI packages for all three architectures -->
-      <PackageDownload Include="%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand).Msi.x86" 
-                       Version="[$(DotNet1xxWorkloadManifestVersion)]" />
-      <PackageDownload Include="%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand).Msi.x64" 
-                       Version="[$(DotNet1xxWorkloadManifestVersion)]" />
-      <PackageDownload Include="%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand).Msi.arm64" 
-                       Version="[$(DotNet1xxWorkloadManifestVersion)]" />
+      <!-- Manifest packages are not RID-specific, add MSI packages for each platform -->
+      <PackageDownload Include="%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand)$(DotNet1xxWorkloadManifestPackageIdSuffix).Msi.x86" 
+                       Version="[$(DotNet1xxWorkloadManifestVersion)]"
+                       Condition="$([System.String]::Copy(';$(_DownloadedWorkloadManifestMsiPlatforms);').Contains(';x86;'))" />
+      <PackageDownload Include="%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand)$(DotNet1xxWorkloadManifestPackageIdSuffix).Msi.x64" 
+                       Version="[$(DotNet1xxWorkloadManifestVersion)]"
+                       Condition="$([System.String]::Copy(';$(_DownloadedWorkloadManifestMsiPlatforms);').Contains(';x64;'))" />
+      <PackageDownload Include="%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand)$(DotNet1xxWorkloadManifestPackageIdSuffix).Msi.arm64" 
+                       Version="[$(DotNet1xxWorkloadManifestVersion)]"
+                       Condition="$([System.String]::Copy(';$(_DownloadedWorkloadManifestMsiPlatforms);').Contains(';arm64;'))" />
     </ItemGroup>
   </Target>
 
@@ -215,9 +235,10 @@
           Condition="'$(BuildWorkloads)' == 'true' and '$(DownloadWorkloadMsis)' == 'true'">
     <ItemGroup>
       <DownloadedWorkloadMsis Include="$(NuGetPackageRoot)\%(RuntimeWorkloadPacksToDownload.Identity).Msi.*\$(DotNet1xxRuntimeVersion)\*.nupkg" 
-                              Condition="'%(RuntimeWorkloadPacksToDownload.ExcludeAsMsi)' != 'true'" />
-      <DownloadedWorkloadMsis Include="$(NuGetPackageRoot)\%(EmsdkWorkloadPacksToDownload.Identity).Msi.*\$(MicrosoftNETRuntimeEmscriptenInternalPackageVersion)\*.nupkg" />
-      <DownloadedWorkloadMsis Include="$(NuGetPackageRoot)\%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand).Msi.*\$(DotNet1xxWorkloadManifestVersion)\*.nupkg" />
+                              Condition="'%(RuntimeWorkloadPacksToDownload.Identity)' != '' and '%(RuntimeWorkloadPacksToDownload.ExcludeAsMsi)' != 'true'" />
+      <DownloadedWorkloadMsis Include="$(NuGetPackageRoot)\%(EmsdkWorkloadPacksToDownload.Identity).Msi.*\$(MicrosoftNETRuntimeEmscriptenInternalPackageVersion)\*.nupkg"
+                              Condition="'%(EmsdkWorkloadPacksToDownload.Identity)' != ''" />
+      <DownloadedWorkloadMsis Include="$(NuGetPackageRoot)\%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand)$(DotNet1xxWorkloadManifestPackageIdSuffix).Msi.$(_DownloadedWorkloadManifestMsiPlatformPattern)\$(DotNet1xxWorkloadManifestVersion)\*.nupkg" />
     </ItemGroup>
 
     <!-- Copy to shipping packages directory so they appear as build outputs -->
