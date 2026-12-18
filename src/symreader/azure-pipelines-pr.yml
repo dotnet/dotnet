@@ -61,11 +61,9 @@ stages:
         - powershell: |
             $globalJson = Get-Content global.json -Raw | ConvertFrom-Json
             Write-Host "##vso[task.setvariable variable=HelixDotNetSdkVersion]$($globalJson.tools.dotnet)"
-            $properties = & .\.dotnet\dotnet.exe msbuild src\Microsoft.DiaSymReader.Tests\Microsoft.DiaSymReader.UnitTests.csproj -nologo -getProperty:NetCurrent,XUnitVersion
+            $properties = & .\.dotnet\dotnet.exe msbuild src\Microsoft.DiaSymReader.Tests\Microsoft.DiaSymReader.UnitTests.csproj -nologo -getProperty:NetCurrent
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            $properties = ($properties | Out-String | ConvertFrom-Json).Properties
-            Write-Host "##vso[task.setvariable variable=HelixTestTargetFramework]$($properties.NetCurrent)"
-            Write-Host "##vso[task.setvariable variable=HelixXUnitRunnerVersion]$($properties.XUnitVersion)"
+            Write-Host "##vso[task.setvariable variable=HelixTestTargetFramework]$(($properties | Out-String).Trim())"
           displayName: Read Test Runtime Settings
         - template: /eng/common/templates/steps/send-to-helix.yml
           parameters:
@@ -75,12 +73,8 @@ stages:
             HelixTargetQueues: Windows.11.Arm64.Open
             HelixConfiguration: $(_BuildConfig)
             Creator: dotnet-symreader
-            HelixProjectArguments: /p:Configuration=$(_BuildConfig) /p:DotNetCliRuntime=win-arm64
-            XUnitProjects: '$(Build.SourcesDirectory)\src\Microsoft.DiaSymReader.Tests\Microsoft.DiaSymReader.UnitTests.csproj;$(Build.SourcesDirectory)\src\Microsoft.DiaSymReader.Native.Tests\Microsoft.DiaSymReader.Native.UnitTests.csproj'
-            XUnitPublishTargetFramework: $(HelixTestTargetFramework)
-            XUnitRuntimeTargetFramework: netcoreapp2.0
-            XUnitRunnerVersion: $(HelixXUnitRunnerVersion)
-            XUnitWorkItemTimeout: '00:20:00'
+            HelixProjectPath: eng/helix.proj
+            HelixProjectArguments: /p:Configuration=$(_BuildConfig) /p:DotNetCliRuntime=win-arm64 /p:HelixTestTargetFramework=$(HelixTestTargetFramework)
             IncludeDotNetCli: true
             DotNetCliPackageType: sdk
             DotNetCliVersion: $(HelixDotNetSdkVersion)
