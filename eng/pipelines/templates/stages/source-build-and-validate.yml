@@ -2,6 +2,9 @@ parameters:
 - name: pool_Linux
   type: object
 
+- name: pool_Linux_Validation
+  type: object
+
 - name: pool_LinuxArm64
   type: object
 
@@ -210,7 +213,7 @@ stages:
           ${{ if eq(leg.targetArchitecture, 'arm64') }}:
             pool: ${{ parameters.pool_LinuxArm64 }}
           ${{ else }}:
-            pool: ${{ parameters.pool_Linux }}
+            pool: ${{ parameters.pool_Linux_Validation }}
           buildSourceOnly: true
           runOnline: ${{ leg.runOnline }}
           runTests: true
