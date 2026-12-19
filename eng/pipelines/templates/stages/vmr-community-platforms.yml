@@ -1,0 +1,50 @@
+### Source-only cross builds for community-supported platforms, the way their maintainers build the SDK
+### (e.g. https://github.com/filipnavara/dotnet-riscv). Only run in public builds.
+
+parameters:
+- name: pool_Linux
+  type: object
+
+- name: isBuiltFromVmr
+  type: boolean
+  default: true
+
+- name: legs
+  type: object
+  default:
+  - buildName: Linux
+    targetOS: linux
+    targetArchitecture: riscv64
+    targetRid: linux-riscv64
+    containerImage: mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-4.0-net12.0-cross-riscv64
+  - buildName: FreeBSD
+    targetOS: freebsd
+    targetArchitecture: arm64
+    targetRid: freebsd-arm64
+    containerImage: mcr.microsoft.com/dotnet-buildtools/prereqs:azurelinux-4.0-net12.0-cross-freebsd-14-arm64
+
+stages:
+- stage: VMR_Community_Platforms_Build
+  displayName: VMR Community Platforms Build
+  dependsOn: []
+  variables:
+  - template: ../variables/vmr-build.yml
+    parameters:
+      buildSourceOnly: true
+  jobs:
+  - ${{ each leg in parameters.legs }}:
+    - template: ../jobs/vmr-build.yml
+      parameters:
+        buildName: ${{ leg.buildName }}
+        isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
+        pool: ${{ parameters.pool_Linux }}
+        container:
+          name: ${{ leg.buildName }}_${{ leg.targetArchitecture }}_CrossContainer
+          image: ${{ leg.containerImage }}
+        crossRootFs: /crossrootfs/${{ leg.targetArchitecture }}
+        targetOS: ${{ leg.targetOS }}
+        targetArchitecture: ${{ leg.targetArchitecture }}
+        targetRid: ${{ leg.targetRid }}
+        buildSourceOnly: true
+        runTests: false
+        disableComponentGovernance: true
