@@ -52,9 +52,9 @@ This table includes links to download the latest builds of the ASP.NET Core Shar
 
 | Platform | Shared Framework (Installer) | Shared Framework (Binaries) | Hosting Bundle (Installer) |
 | :--------- | :----------: | :----------: | :----------: |
-| **Windows x64** | [Installer](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-win-x64.exe) | [Binaries](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-win-x64.zip) | [Installer](https://aka.ms/dotnet/12.0/daily/dotnet-hosting-win.exe) |
-| **Windows x86** | [Installer](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-win-x86.exe) | [Binaries](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-win-x86.zip) | [Installer](https://aka.ms/dotnet/12.0/daily/dotnet-hosting-win.exe) |
-| **Windows arm64** | [Installer](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-win-arm64.exe) | [Binaries](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-win-arm64.zip) | [Installer](https://aka.ms/dotnet/12.0/daily/dotnet-hosting-win.exe) |
+| **Windows x64** | [Installer](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-win-x64.exe) | [Binaries](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-win-x64.zip) | [Installer](https://aka.ms/dotnet/12.0/daily/dotnet-hosting-win-x64.exe) |
+| **Windows x86** | [Installer](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-win-x86.exe) | [Binaries](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-win-x86.zip) | [Installer](https://aka.ms/dotnet/12.0/daily/dotnet-hosting-win-x86.exe) |
+| **Windows arm64** | [Installer](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-win-arm64.exe) | [Binaries](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-win-arm64.zip) | [Installer](https://aka.ms/dotnet/12.0/daily/dotnet-hosting-win-arm64.exe) |
 | **macOS x64** | **N/A** | [Binaries](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-osx-x64.tar.gz) | **N/A** |
 | **macOS arm64** | **N/A** | [Binaries](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-osx-arm64.tar.gz) | **N/A** |
 | **Linux x64** | [Deb Installer](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-x64.deb) - [RPM Installer](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-x64.rpm) | [Binaries](https://aka.ms/dotnet/12.0/daily/aspnetcore-runtime-linux-x64.tar.gz) | **N/A** |

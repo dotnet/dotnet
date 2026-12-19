@@ -12,10 +12,17 @@
     <BuildArgs>$(BuildArgs) /p:DotNetRuntimeSourceFeedKey=$(DotNetRuntimeSourceFeedKey)</BuildArgs>
 
     <BuildArgs Condition="'$(PgoInstrument)' == 'true'">$(BuildArgs) /p:PgoInstrument=true</BuildArgs>
+    <!-- When runtime is built in this vertical, build the Visual Studio components with its cross-built hostfxr. -->
+    <BuildArgs Condition="'$(TargetOS)' == 'windows' and '$(PgoInstrument)' != 'true' and '$(DotNetBuildSharedComponents)' == 'true'">$(BuildArgs) /p:UseCrossArchHostTransport=true</BuildArgs>
     <BuildArgs Condition="'$(EnablePoison)' == 'true' or '$(SkipUsingCrossgen)' == 'true'">$(BuildArgs) /p:SkipUsingCrossgen=true</BuildArgs>
 
     <BuildArgs Condition="'$(BuildWorkloads)' == 'true'">$(BuildArgs) /p:BuildWorkloads=true</BuildArgs>
-    <BuildArgs Condition="'$(BuildWorkloads)' == 'true' and '$(DotNetBuildSharedComponents)' != 'true'">$(BuildArgs) /p:DownloadWorkloadMsis=true</BuildArgs>
+    <!-- Split workload build: the Windows verticals (WorkloadBuildMode=Vertical) build their workload MSIs and SDK bundle in the first build pass,
+         without the orchestrator-level BuildWorkloads switch that adds a second build pass of the sdk repo.
+         This applies to all SDK bands: non-1xx bands download the workload MSIs produced by the 1xx band instead of building them. -->
+    <BuildArgs Condition="'$(WorkloadBuildMode)' == 'Vertical' and '$(BuildWorkloads)' != 'true'">$(BuildArgs) /p:BuildWorkloads=true</BuildArgs>
+    <BuildArgs Condition="'$(WorkloadBuildMode)' != ''">$(BuildArgs) /p:WorkloadBuildMode=$(WorkloadBuildMode)</BuildArgs>
+    <BuildArgs Condition="('$(BuildWorkloads)' == 'true' or '$(WorkloadBuildMode)' == 'Vertical') and '$(DotNetBuildSharedComponents)' != 'true'">$(BuildArgs) /p:DownloadWorkloadMsis=true</BuildArgs>
     <BuildArgs Condition="'$(DotNetBuildSharedComponents)' != 'true'">$(BuildArgs) /p:DotNet1xxRuntimeVersion=$(MicrosoftNETCoreAppRefVersion) /p:DotNet1xxWorkloadManifestVersion=$(DotNet1xxWorkloadManifestVersion) /p:DotNet1xxWorkloadManifestPackageIdSuffix=$(DotNet1xxWorkloadManifestPackageIdSuffix)</BuildArgs>
   </PropertyGroup>
 

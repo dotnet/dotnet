@@ -134,6 +134,47 @@ public class CreateVisualStudioWorkload : VisualStudioWorkloadTaskBase
     } = false;
 
     /// <summary>
+    /// When <see langword="true" /> (default), MSIs, NuGet payload projects and SWIX projects are generated for
+    /// workload manifests.
+    /// </summary>
+    public bool CreateManifestMsis
+    {
+        get;
+        set;
+    } = true;
+
+    /// <summary>
+    /// When <see langword="true" /> (default), MSIs, NuGet payload projects and SWIX projects are generated for
+    /// workload packs. When <see langword="false" />, workload packs are not resolved from <see cref="PackageSource"/>.
+    /// </summary>
+    public bool CreatePackMsis
+    {
+        get;
+        set;
+    } = true;
+
+    /// <summary>
+    /// When <see langword="true" /> (default), SWIX projects are generated for Visual Studio components
+    /// and, when side-by-side manifests are enabled, manifest package groups.
+    /// </summary>
+    public bool CreateComponents
+    {
+        get;
+        set;
+    } = true;
+
+    /// <summary>
+    /// An optional set of platforms (e.g. x64, arm64) to limit generated manifest and pack MSIs to. The set is
+    /// intersected with the platforms supported by each manifest's SDK feature band. When empty, all supported
+    /// platforms are generated.
+    /// </summary>
+    public string[] Platforms
+    {
+        get;
+        set;
+    }
+
+    /// <summary>
     /// A set of previously built workload pack MSI payload packages, e.g. <c>Microsoft.NET.Runtime.Emscripten.Node.win-x64.Msi.x64</c>.
     /// When set, the MSI for every workload pack and platform is taken from the package matching the pack's ID, version and
     /// platform instead of building a new MSI, and the task fails if there's no matching package. No MSI item, payload
@@ -146,12 +187,26 @@ public class CreateVisualStudioWorkload : VisualStudioWorkloadTaskBase
     }
 
     /// <summary>
+    /// Filters a set of supported platforms using an optional set of requested platforms.
+    /// </summary>
+    internal static string[] FilterPlatforms(string[] supportedPlatforms, string[] requestedPlatforms) =>
+        requestedPlatforms == null || requestedPlatforms.Length == 0
+            ? supportedPlatforms
+            : supportedPlatforms.Where(p => requestedPlatforms.Contains(p, StringComparer.OrdinalIgnoreCase)).ToArray();
+
+    /// <summary>
     /// Maps "{PackageId}|{NormalizedVersion}" of the prebuilt MSI payload packages to their paths.
     /// </summary>
     private readonly Dictionary<string, string> _prebuiltPackMsiPackages = new(StringComparer.OrdinalIgnoreCase);
 
     protected override bool ExecuteCore()
     {
+        if (!CreatePackMsis && CreateWorkloadPackGroups)
+        {
+            Log.LogError($"{nameof(CreateWorkloadPackGroups)} requires {nameof(CreatePackMsis)} to be enabled.");
+            return false;
+        }
+
         if (PrebuiltPackMsiPackages?.Length > 0)
         {
             if (CreateWorkloadPackGroups)
@@ -201,8 +256,8 @@ public class CreateVisualStudioWorkload : VisualStudioWorkloadTaskBase
             }
 
             Dictionary<string, WorkloadManifestMsi> manifestMsisByPlatform = new();
-            string[] supportedPlatforms = WorkloadPackageBase.GetSupportedPlatforms(manifestPackage.SdkFeatureBand);
-            foreach (string platform in supportedPlatforms)
+            string[] supportedPlatforms = FilterPlatforms(WorkloadPackageBase.GetSupportedPlatforms(manifestPackage.SdkFeatureBand), Platforms);
+            foreach (string platform in CreateManifestMsis ? supportedPlatforms : [])
             {
                 WorkloadManifestMsi manifestMsi = new(manifestPackage, platform, BuildEngine, WixToolsetConfig, BaseIntermediateOutputPath, 
                     EnableSideBySideManifests, CreateWixPacks);
@@ -212,7 +267,7 @@ public class CreateVisualStudioWorkload : VisualStudioWorkloadTaskBase
 
             // If we're supporting SxS manifests, generate a package group to wrap the manifest VS packages
             // so we don't deal with unstable package IDs during VS insertions.
-            if (EnableSideBySideManifests)
+            if (EnableSideBySideManifests && CreateComponents)
             {
                 SwixPackageGroup packageGroup = new(manifestPackage);
 
@@ -254,7 +309,7 @@ public class CreateVisualStudioWorkload : VisualStudioWorkloadTaskBase
                         };
                     }
 
-                    foreach (WorkloadPackId packId in wd.Packs)
+                    foreach (WorkloadPackId packId in CreatePackMsis ? wd.Packs : [])
                     {
                         WorkloadPack pack = manifest.Packs[packId];
 
@@ -347,6 +402,11 @@ public class CreateVisualStudioWorkload : VisualStudioWorkloadTaskBase
                             }
                             groupPackage.ManifestsPerPlatform[platform].Add(manifestPackage);
                         }                            
+                    }
+
+                    if (!CreateComponents)
+                    {
+                        continue;
                     }
 
                     // Finally, add a component for the workload in Visual Studio.

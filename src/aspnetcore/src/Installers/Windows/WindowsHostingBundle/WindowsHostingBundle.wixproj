@@ -2,13 +2,24 @@
 <Project>
   <Import Project="Sdk.props" Sdk="Microsoft.WixToolset.Sdk" />
   <PropertyGroup>
-    <Name>dotnet-hosting-$(_ProductVersionForInstallers)-win</Name>
+    <!--
+      eng/Build.props passes Platform, but the repo-wide NuGet restore evaluates this project without it (Arcade then
+      defaults Platform to AnyCPU). Fall back to the target architecture so restore-time payload downloads are valid.
+    -->
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">$(TargetArchitecture)</Platform>
+    <Name>dotnet-hosting-$(_ProductVersionForInstallers)-win-$(Platform)</Name>
     <OutputName>$(Name)</OutputName>
     <PackageFileName>$(Name).exe</PackageFileName>
     <IsShipping>true</IsShipping>
     <ProjectGuid>6F1B115C-1903-40CB-837D-7961AB610F4E</ProjectGuid>
     <OutputType>Bundle</OutputType>
-    <Platform>x86</Platform>
+    <!--
+      Platform is the architecture of the bundle's payloads (x86, x64 or arm64); there is one hosting bundle per architecture.
+      The bundle engine is always x86 so that every bundle runs on any Windows (and reads the same registry view).
+    -->
+    <InstallerPlatform>x86</InstallerPlatform>
+    <!-- Platform intentionally differs from InstallerPlatform; skip WiX's mismatch check (see AfterWix.Common.targets). -->
+    <SkipResolveInstallerPlatform>true</SkipResolveInstallerPlatform>
     <SchemaVersion>2.0</SchemaVersion>
     <!-- We import D.B.T ourselves in this file -->
     <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
@@ -28,30 +39,15 @@
 
   <ItemGroup>
     <ProjectReference Include="$(RepoRoot)src\Installers\Windows\AspNetCoreModule-Setup\ANCMV2\ANCMV2.wixproj">
-      <SetPlatform>Platform=x86</SetPlatform>
-      <Name>AspNetCoreModuleV2_x86</Name>
-      <BindName>AspNetCoreModuleV2_x86</BindName>
-      <Project>f9bacb48-3bd7-4ec2-ae31-664e8703ec12</Project>
-      <Private>True</Private>
-      <DoNotHarvest>true</DoNotHarvest>
-    </ProjectReference>
-    <ProjectReference Include="$(RepoRoot)src\Installers\Windows\AspNetCoreModule-Setup\ANCMV2\ANCMV2.wixproj">
-      <SetPlatform>Platform=x64</SetPlatform>
-      <Name>AspNetCoreModuleV2_x64</Name>
-      <BindName>AspNetCoreModuleV2_x64</BindName>
-      <Project>f9bacb48-3bd7-4ec2-ae31-664e8703ec12</Project>
-      <Private>True</Private>
-      <DoNotHarvest>true</DoNotHarvest>
-    </ProjectReference>
-    <ProjectReference Include="$(RepoRoot)src\Installers\Windows\AspNetCoreModule-Setup\ANCMV2\ANCMV2.wixproj">
-      <SetPlatform>Platform=arm64</SetPlatform>
-      <Name>AspNetCoreModuleV2_arm64</Name>
-      <BindName>AspNetCoreModuleV2_arm64</BindName>
+      <SetPlatform>Platform=$(Platform)</SetPlatform>
+      <Name>AspNetCoreModuleV2</Name>
+      <BindName>AspNetCoreModuleV2</BindName>
       <Project>f9bacb48-3bd7-4ec2-ae31-664e8703ec12</Project>
       <Private>True</Private>
       <DoNotHarvest>true</DoNotHarvest>
     </ProjectReference>
     <ProjectReference Include="$(RepoRoot)src\Installers\Windows\HostOptions\HostOptions.wixproj">
+      <SetPlatform>Platform=$(Platform)</SetPlatform>
       <Name>HostOptions</Name>
       <BindName>HostOptions</BindName>
       <Project>20248cd1-c5aa-4f42-ad88-bc260d64deea</Project>
@@ -62,25 +58,12 @@
     </ProjectReference>
   </ItemGroup>
 
+  <!-- In the .NET product build, nothing else builds the IIS Express module installer, so build it alongside the bundle. -->
   <ItemGroup Condition="'$(DotNetBuild)' == 'true'" >
     <ProjectReference Include="$(RepoRoot)src\Installers\Windows\AspNetCoreModule-Setup\ANCMIISExpressV2\AncmIISExpressV2.wixproj">
-      <SetPlatform>Platform=x86</SetPlatform>
-      <Name>AspNetCoreModuleV2IISExpress_x86</Name>
-      <BindName>AspNetCoreModuleV2IISExpress_x86</BindName>
-      <Private>True</Private>
-      <DoNotHarvest>true</DoNotHarvest>
-    </ProjectReference>
-    <ProjectReference Include="$(RepoRoot)src\Installers\Windows\AspNetCoreModule-Setup\ANCMIISExpressV2\AncmIISExpressV2.wixproj">
-      <SetPlatform>Platform=x64</SetPlatform>
-      <Name>AspNetCoreModuleV2IISExpress_x64</Name>
-      <BindName>AspNetCoreModuleV2IISExpress_x64</BindName>
-      <Private>True</Private>
-      <DoNotHarvest>true</DoNotHarvest>
-    </ProjectReference>
-    <ProjectReference Include="$(RepoRoot)src\Installers\Windows\AspNetCoreModule-Setup\ANCMIISExpressV2\AncmIISExpressV2.wixproj">
-      <SetPlatform>Platform=arm64</SetPlatform>
-      <Name>AspNetCoreModuleV2IISExpress_arm64</Name>
-      <BindName>AspNetCoreModuleV2IISExpress_arm64</BindName>
+      <SetPlatform>Platform=$(Platform)</SetPlatform>
+      <Name>AspNetCoreModuleV2IISExpress</Name>
+      <BindName>AspNetCoreModuleV2IISExpress</BindName>
       <Private>True</Private>
       <DoNotHarvest>true</DoNotHarvest>
     </ProjectReference>
@@ -103,7 +86,7 @@
     <BundleName>$(BundleNameShort) - $(BundleNameSub)</BundleName>
     <BundleNameFull>$(BundleName) ($(Platform))</BundleNameFull>
     <BundleManufacturer>Microsoft Corporation</BundleManufacturer>
-    <BundleLogPrefix>dd_DotNetCoreWinSvrHosting</BundleLogPrefix>
+    <BundleLogPrefix>dd_DotNetCoreWinSvrHosting_$(Platform)</BundleLogPrefix>
 
     <!-- Registration -->
     <BundleRegManufacturer>Microsoft</BundleRegManufacturer>
@@ -122,24 +105,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <SharedFxInstallers Include="$(CrossArchitectureInstallerBasePathNormalized)$(RuntimeInstallerBaseName)-$(SharedFxMsiVersion)-win-x64.msi">
-      <TargetPlatform>x64</TargetPlatform>
-      <BundleNameProperty>SharedFxRedistInstallerx64</BundleNameProperty>
-      <Version>$(SharedFxPackageVersion)</Version>
-    </SharedFxInstallers>
-    <SharedFxInstallers Include="$(CrossArchitectureInstallerBasePathNormalized)$(RuntimeInstallerBaseName)-$(SharedFxMsiVersion)-win-x86.msi">
-      <TargetPlatform>x86</TargetPlatform>
-      <BundleNameProperty>SharedFxRedistInstallerx86</BundleNameProperty>
-      <Version>$(SharedFxPackageVersion)</Version>
-    </SharedFxInstallers>
-    <SharedFxInstallers Include="$(CrossArchitectureInstallerBasePathNormalized)$(RuntimeInstallerBaseName)-$(SharedFxMsiVersion)-win-arm64.msi">
-      <TargetPlatform>arm64</TargetPlatform>
-      <BundleNameProperty>SharedFxRedistInstallerarm64</BundleNameProperty>
-      <Version>$(SharedFxPackageVersion)</Version>
-    </SharedFxInstallers>
+    <SharedFxInstallers Include="$(CrossArchitectureInstallerBasePathNormalized)$(RuntimeInstallerBaseName)-$(SharedFxMsiVersion)-win-$(Platform).msi" />
   </ItemGroup>
 
   <PropertyGroup>
+    <DefineConstants>$(DefineConstants);HostingBundleArch=$(Platform)</DefineConstants>
     <DefineConstants>$(DefineConstants);BundleName=$(BundleName)</DefineConstants>
     <DefineConstants>$(DefineConstants);BundleNameFull=$(BundleNameFull)</DefineConstants>
     <DefineConstants>$(DefineConstants);BundleNameShort=$(BundleNameShort)</DefineConstants>
@@ -153,16 +123,13 @@
   </PropertyGroup>
 
   <Target Name="ExtractPropertiesFromSharedFxMsi" DependsOnTargets="FetchDependencies" AfterTargets="ResolveProjectReferences">
-    <!-- Create properties that holds the executable name. These are passed to the bundles so we can reference them as variables
-             from inside the ExePackage authoring. -->
-    <CreateProperty Value="%(SharedFxInstallers.Filename)%(Extension)">
-      <Output TaskParameter="Value" PropertyName="%(SharedFxInstallers.BundleNameProperty)"/>
-    </CreateProperty>
-
     <PropertyGroup>
-      <DefineConstants>$(DefineConstants);SharedFxRedistInstallerx64=$(SharedFxRedistInstallerx64)</DefineConstants>
-      <DefineConstants>$(DefineConstants);SharedFxRedistInstallerx86=$(SharedFxRedistInstallerx86)</DefineConstants>
-      <DefineConstants>$(DefineConstants);SharedFxRedistInstallerarm64=$(SharedFxRedistInstallerarm64)</DefineConstants>
+      <DefineConstants>$(DefineConstants);SharedFxRedistInstaller=@(SharedFxInstallers->'%(Filename)%(Extension)')</DefineConstants>
     </PropertyGroup>
+  </Target>
+
+  <Target Name="_ValidateHostingBundleArch" BeforeTargets="PrepareForBuild">
+    <Error Text="The hosting bundle must be built with Platform set to x86, x64 or arm64 (was '$(Platform)')."
+           Condition="'$(Platform)' != 'x86' AND '$(Platform)' != 'x64' AND '$(Platform)' != 'arm64'" />
   </Target>
 </Project>

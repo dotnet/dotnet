@@ -628,7 +628,14 @@ public class CreateWixBuildWixpack : Task, IMultiThreadableTask
                             else
                             {
                                 // Resolved source is a single file, copy it to a subfolder
+                                // Resolve preprocessor variables in the id so the folder name
+                                // matches what WiX computes when the wixpack is rebuilt.
                                 var id = element.Attribute(idAttr)?.Value;
+                                if (!string.IsNullOrEmpty(id))
+                                {
+                                    id = ResolvePath(id);
+                                }
+
                                 if (string.IsNullOrEmpty(id))
                                 {
                                     id = Path.GetFileName(source);

@@ -77,6 +77,16 @@ parameters:
   type: object
   default: []
 
+# When set, only check out these directories (cone mode). Used by join jobs that only build a few repos.
+- name: sparseCheckoutDirectories
+  type: string
+  default: ''
+
+# When set, only download the matching files from the reuseBuildArtifactsFrom artifacts.
+- name: reuseBuildArtifactsPatterns
+  type: string
+  default: ''
+
 # Enables usage of the system libraries when building.
 - name: useSystemLibraries
   type: boolean
@@ -503,6 +513,8 @@ jobs:
     fetchDepth: 1
     fetchTags: false
     retryCountOnTaskFailure: 5
+    ${{ if ne(parameters.sparseCheckoutDirectories, '') }}:
+      sparseCheckoutDirectories: ${{ parameters.sparseCheckoutDirectories }}
 
   - ${{ if eq(parameters.tagPipelineBuildWithCodeql, true) }}:
     - pwsh: Write-Host "##vso[build.addbuildtag]CodeQL"
@@ -579,6 +591,8 @@ jobs:
           inputs:
             artifactName: ${{ reuseBuildArtifacts }}_Artifacts
             targetPath: $(sourcesPath)/artifacts/
+            ${{ if ne(parameters.reuseBuildArtifactsPatterns, '') }}:
+              patterns: ${{ parameters.reuseBuildArtifactsPatterns }}
           displayName: Download Previous Build (${{ reuseBuildArtifacts }})
 
   - ${{ if eq(parameters.withPreviousSDK, 'true') }}:
