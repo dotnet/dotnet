@@ -31,10 +31,10 @@
       "commitSha": "cf671b48b76ea198ea12f8d7d8cf4c042fdbc848"
     },
     {
-      "barId": 346220,
+      "barId": 346527,
       "path": "diagnostics",
       "remoteUri": "https://github.com/dotnet/diagnostics",
-      "commitSha": "d71e96cbb1c908f8a71398e6c068c7a0a1b097f5"
+      "commitSha": "5e7c131a6f7106a8e7af756a620db7b58f83267c"
     },
     {
       "barId": 346404,
