@@ -13,6 +13,7 @@ namespace Test.Utility.ProjectManagement
             var packageSpec = new PackageSpec();
             packageSpec.FilePath = projectPath;
             packageSpec.Name = Path.GetFileNameWithoutExtension(projectPath);
+            packageSpec.RestoreSettings = new ProjectRestoreSettings() { HideWarningsAndErrors = true };
             packageSpec.RestoreMetadata = new ProjectRestoreMetadata();
             packageSpec.RestoreMetadata.ProjectUniqueName = projectPath;
             packageSpec.RestoreMetadata.ProjectStyle = ProjectStyle.PackageReference;

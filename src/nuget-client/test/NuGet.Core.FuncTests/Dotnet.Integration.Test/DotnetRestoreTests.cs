@@ -4378,6 +4378,33 @@ EndGlobal";
             }
         }
 
+        [Fact]
+        public void DotnetPublish_WithInvalidVersionSuffix_ReportsNu1105DuringRestore()
+        {
+            using SimpleTestPathContext pathContext = _dotnetFixture.CreateSimpleTestPathContext(addTemplateFeed: false);
+            string projectFile = Path.Combine(pathContext.SolutionRoot, "ProjectA.csproj");
+            File.WriteAllText(projectFile, """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                  </PropertyGroup>
+                </Project>
+                """);
+
+            var result = _dotnetFixture.RunDotnetExpectFailure(
+                pathContext.SolutionRoot,
+                "publish -p:VersionSuffix=beta.01 --tl:off",
+                testOutputHelper: _testOutputHelper);
+
+            string assetsFile = Path.Combine(pathContext.SolutionRoot, "obj", "project.assets.json");
+            var lockFile = new LockFileFormat().Read(assetsFile);
+            var error = lockFile.LogMessages.Should().ContainSingle().Which;
+            error.Code.Should().Be(NuGetLogCode.NU1105);
+            error.Message.Should().Contain("1.0.0-beta.01");
+            result.AllOutput.Should().Contain($"{projectFile} : error NU1105: {error.Message}");
+            result.AllOutput.Should().NotContain("error MSB4181:");
+        }
+
         [Theory]
         [InlineData(false, false)]
         [InlineData(true, false)]
@@ -4422,6 +4449,7 @@ EndGlobal";
             var versionError = Assert.Throws<ArgumentException>(() => NuGetVersion.Parse("1.0.badversion"));
             lockFile.LogMessages[0].Message.Should().Be(
                 string.Format(NuGet.Commands.Strings.Error_ReadingProjectInformation, projectName, versionError.Message));
+            result.AllOutput.Should().Contain($"error NU1105: {lockFile.LogMessages[0].Message}");
         }
 
         [Theory]
