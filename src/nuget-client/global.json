@@ -4,7 +4,7 @@
     "pinned": true
   },
   "msbuild-sdks": {
-    "Microsoft.DotNet.Arcade.Sdk": "11.0.0-beta.26610.126",
+    "Microsoft.DotNet.Arcade.Sdk": "11.0.0-beta.26619.101",
     "Microsoft.Build.NoTargets": "3.7.0"
   }
 }
