@@ -5,37 +5,37 @@
       <Uri>https://github.com/dotnet/icu</Uri>
       <Sha>0d85fcb46da6eca41b48c96fd8f6b7c927d383be</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26566.1">
+    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26615.1">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>7de62a913d7e7d624a03af82dcf3ef993c6496f6</Sha>
+      <Sha>5220a78ab120398609b5849beb16658514f827c2</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26566.1">
+    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26615.1">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>7de62a913d7e7d624a03af82dcf3ef993c6496f6</Sha>
+      <Sha>5220a78ab120398609b5849beb16658514f827c2</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26566.1">
+    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26615.1">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>7de62a913d7e7d624a03af82dcf3ef993c6496f6</Sha>
+      <Sha>5220a78ab120398609b5849beb16658514f827c2</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26566.1">
+    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26615.1">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>7de62a913d7e7d624a03af82dcf3ef993c6496f6</Sha>
+      <Sha>5220a78ab120398609b5849beb16658514f827c2</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26566.1">
+    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26615.1">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>7de62a913d7e7d624a03af82dcf3ef993c6496f6</Sha>
+      <Sha>5220a78ab120398609b5849beb16658514f827c2</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26566.1">
+    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26615.1">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>7de62a913d7e7d624a03af82dcf3ef993c6496f6</Sha>
+      <Sha>5220a78ab120398609b5849beb16658514f827c2</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26566.1">
+    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26615.1">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>7de62a913d7e7d624a03af82dcf3ef993c6496f6</Sha>
+      <Sha>5220a78ab120398609b5849beb16658514f827c2</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26566.1">
+    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.JIT.Tools" Version="23.1.0-alpha.1.26615.1">
       <Uri>https://github.com/dotnet/llvm-project</Uri>
-      <Sha>7de62a913d7e7d624a03af82dcf3ef993c6496f6</Sha>
+      <Sha>5220a78ab120398609b5849beb16658514f827c2</Sha>
     </Dependency>
     <Dependency Name="System.CommandLine" Version="4.0.0-alpha.1.26610.125">
       <Uri>https://github.com/dotnet/dotnet</Uri>
