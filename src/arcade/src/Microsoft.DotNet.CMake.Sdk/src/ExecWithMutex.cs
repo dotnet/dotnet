@@ -16,7 +16,7 @@ public sealed class ExecWithMutex : Exec
 
     public override bool Execute()
     {
-        using var mutex = CMakeBuildMutex.Acquire(TaskEnvironment, MutexName);
+        using var mutex = CMakeBuildMutex.Acquire(TaskEnvironment, MutexName, BuildEngine3);
         return base.Execute();
     }
 }

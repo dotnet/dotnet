@@ -65,7 +65,7 @@ public class GetCMakeArtifactsFromFileApi : Task, IMultiThreadableTask
                 return false;
             }
 
-            using var mutex = SynchronizeWithCMakeBuild ? CMakeBuildMutex.Acquire(TaskEnvironment, CMakeOutputDir) : null;
+            using var mutex = SynchronizeWithCMakeBuild ? CMakeBuildMutex.Acquire(TaskEnvironment, CMakeOutputDir, BuildEngine3) : null;
             
             AbsolutePath replyDirPath = TaskEnvironment.GetAbsolutePath(replyDir);
             if (!Directory.Exists(replyDirPath))
