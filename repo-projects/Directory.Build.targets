@@ -923,6 +923,7 @@
     CopyRepoSymbols;
     CopyInnerBuildRestoredPackages;
     ExtractToolPackage;
+    BackupProjectAssetsJsonFiles;
     CleanupRepo" />
 
   <Target Name="RepoTest"
