@@ -31,10 +31,10 @@
       "commitSha": "8b7439e7423993b37d4c4c7c89d96f42d7d044ee"
     },
     {
-      "barId": 346276,
+      "barId": 346699,
       "path": "nuget-client",
       "remoteUri": "https://github.com/nuget/nuget.client",
-      "commitSha": "8d10b1e3a2aed41e193939a7353ce0ac3f78dd4b"
+      "commitSha": "86ec65ac446de71ea68fb11e865a645d7ecee9d8"
     },
     {
       "barId": 346469,

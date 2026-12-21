@@ -1450,6 +1450,8 @@ namespace NuGet.SolutionRestoreManager.Test
             DependencyGraphSpec productionMinimalDGSpec = VsSolutionRestoreService.CreateMinimalDependencyGraphSpec(projectPath, outputPath);
             DependencyGraphSpec testMinimalDGSpec = DependencyGraphSpecTestUtilities.CreateMinimalDependencyGraphSpec(projectPath, outputPath);
 
+            Assert.True(productionMinimalDGSpec.Projects.Single().RestoreSettings.HideWarningsAndErrors);
+
             string prodJson = Newtonsoft.Json.JsonConvert.SerializeObject(productionMinimalDGSpec);
             string testJson = Newtonsoft.Json.JsonConvert.SerializeObject(testMinimalDGSpec);
 
