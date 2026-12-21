@@ -38,7 +38,7 @@ parameters:
 - name: buildScope
   displayName: 'Build Scope'
   type: string
-  default: 'auto'
+  default: 'full'
   values:
     - auto
     - lite

@@ -377,37 +377,37 @@
       <Uri>https://github.com/dotnet/dotnet</Uri>
       <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26607.2">
+    <Dependency Name="runtime.linux-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26614.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>aeb9b15a0a0810d5b903f750dabd2bf5290bd043</Sha>
+      <Sha>49702ee67296d4ac0ec9e3b0faf07e77a4ad553d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26607.2">
+    <Dependency Name="runtime.linux-musl-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26614.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>aeb9b15a0a0810d5b903f750dabd2bf5290bd043</Sha>
+      <Sha>49702ee67296d4ac0ec9e3b0faf07e77a4ad553d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26607.2">
+    <Dependency Name="runtime.linux-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26614.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>aeb9b15a0a0810d5b903f750dabd2bf5290bd043</Sha>
+      <Sha>49702ee67296d4ac0ec9e3b0faf07e77a4ad553d</Sha>
     </Dependency>
-    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26607.2">
+    <Dependency Name="runtime.linux-musl-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26614.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>aeb9b15a0a0810d5b903f750dabd2bf5290bd043</Sha>
+      <Sha>49702ee67296d4ac0ec9e3b0faf07e77a4ad553d</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26607.2">
+    <Dependency Name="runtime.osx-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26614.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>aeb9b15a0a0810d5b903f750dabd2bf5290bd043</Sha>
+      <Sha>49702ee67296d4ac0ec9e3b0faf07e77a4ad553d</Sha>
     </Dependency>
-    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26607.2">
+    <Dependency Name="runtime.osx-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26614.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>aeb9b15a0a0810d5b903f750dabd2bf5290bd043</Sha>
+      <Sha>49702ee67296d4ac0ec9e3b0faf07e77a4ad553d</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26607.2">
+    <Dependency Name="runtime.win-arm64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26614.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>aeb9b15a0a0810d5b903f750dabd2bf5290bd043</Sha>
+      <Sha>49702ee67296d4ac0ec9e3b0faf07e77a4ad553d</Sha>
     </Dependency>
-    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26607.2">
+    <Dependency Name="runtime.win-x64.Microsoft.NETCore.Runtime.Wasm.Node.Transport" Version="11.0.0-alpha.1.26614.2">
       <Uri>https://github.com/dotnet/node</Uri>
-      <Sha>aeb9b15a0a0810d5b903f750dabd2bf5290bd043</Sha>
+      <Sha>49702ee67296d4ac0ec9e3b0faf07e77a4ad553d</Sha>
     </Dependency>
     <Dependency Name="Microsoft.NET.HostModel.TestData" Version="11.0.0-beta.26603.3">
       <Uri>https://github.com/dotnet/runtime-assets</Uri>
