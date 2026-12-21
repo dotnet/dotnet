@@ -91,10 +91,10 @@
       "commitSha": "222c0cb1a4326916ec9407f0abe7ae178a2d85d3"
     },
     {
-      "barId": 344237,
+      "barId": 345965,
       "path": "sourcelink",
       "remoteUri": "https://github.com/dotnet/sourcelink",
-      "commitSha": "f13979e6b07c9f1b50d870607d86917a080304ef"
+      "commitSha": "ec081bf5b321455c0778c96ae3d620a03e670dc0"
     },
     {
       "barId": 346186,
