@@ -15,20 +15,41 @@ internal sealed class CMakeBuildMutex : IDisposable
 
     private CMakeBuildMutex(Mutex mutex) => _mutex = mutex;
 
-    public static CMakeBuildMutex Acquire(TaskEnvironment taskEnvironment, string path)
+    public static CMakeBuildMutex Acquire(TaskEnvironment taskEnvironment, string path, IBuildEngine3 buildEngine)
     {
         var result = new CMakeBuildMutex(CreateMutex(taskEnvironment, path));
         try
         {
             try
             {
-                result._mutex.WaitOne();
+                result._ownsMutex = result._mutex.WaitOne(0);
             }
             catch (AbandonedMutexException)
             {
+                result._ownsMutex = true;
             }
 
-            result._ownsMutex = true;
+            if (!result._ownsMutex)
+            {
+                buildEngine.Yield();
+                try
+                {
+                    try
+                    {
+                        result._mutex.WaitOne();
+                    }
+                    catch (AbandonedMutexException)
+                    {
+                    }
+
+                    result._ownsMutex = true;
+                }
+                finally
+                {
+                    buildEngine.Reacquire();
+                }
+            }
+
             return result;
         }
         catch
