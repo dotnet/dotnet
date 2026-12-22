@@ -1425,4 +1425,72 @@
     </command:examples>
   </command:command>
 
+  <command:command
+      xmlns:maml="http://schemas.microsoft.com/maml/2004/10"
+      xmlns:command="http://schemas.microsoft.com/maml/dev/command/2004/10"
+      xmlns:dev="http://schemas.microsoft.com/maml/dev/2004/10">
+    <command:details>
+      <command:name>Import-PackageInitScript</command:name>
+      <maml:description>
+        <maml:para>Explicitly runs installed package init scripts.</maml:para>
+      </maml:description>
+      <command:verb>Import</command:verb>
+      <command:noun>PackageInitScript</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>With no arguments, runs all discovered tools/init.ps1 scripts. Alternatively, accepts positional or pipeline paths, objects with a FullName property, or package IDs with -Packages. Paths and -Packages cannot be combined. Only installed solution package init scripts can run; install.ps1 and uninstall.ps1 are never executed by this cmdlet. Null or empty path collections do nothing.</maml:para>
+      <maml:para>Scripts run in dependency order, once per package identity per solution session. Scripts that already ran in this solution are skipped, including scripts that failed. Reopening the solution resets this state.</maml:para>
+      <maml:para>If a script throws an exception, the remaining scripts still run, and the command reports a terminating error after all selected scripts have been attempted. Earlier script changes are not undone; restarting Visual Studio may be necessary when changing package versions.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem><maml:name>Import-PackageInitScript</maml:name></command:syntaxItem>
+      <command:syntaxItem>
+        <maml:name>Import-PackageInitScript</maml:name>
+        <command:parameter required="true" position="1">
+          <maml:name>FullName</maml:name>
+          <command:parameterValue required="true">object[]</command:parameterValue>
+        </command:parameter>
+      </command:syntaxItem>
+      <command:syntaxItem>
+        <maml:name>Import-PackageInitScript</maml:name>
+        <command:parameter required="true" position="named">
+          <maml:name>Packages</maml:name>
+          <command:parameterValue required="true">string[]</command:parameterValue>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="true" position="1" pipelineInput="true (ByValue, ByPropertyName)">
+        <maml:name>FullName</maml:name>
+        <maml:description>
+          <maml:para>Script paths or objects with a FullName property, such as Get-PackageInitScript output or FileInfo objects. Path is an alias. Inputs must identify installed tools/init.ps1 files.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true">object[]</command:parameterValue>
+      </command:parameter>
+      <command:parameter required="true" position="named" pipelineInput="false">
+        <maml:name>Packages</maml:name>
+        <maml:description>
+          <maml:para>One or more installed package IDs. Matches all installed versions unless a version is specified with id@version. Cannot be combined with script paths.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true">string[]</command:parameterValue>
+      </command:parameter>
+    </command:parameters>
+    <command:examples>
+      <command:example>
+        <maml:title>----------  EXAMPLE 1 ----------</maml:title>
+        <dev:code>PM&gt; Import-PackageInitScript</dev:code>
+        <dev:remarks><maml:para>Imports all installed init scripts.</maml:para></dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>----------  EXAMPLE 2 ----------</maml:title>
+        <dev:code>PM&gt; Get-PackageInitScript | Import-PackageInitScript</dev:code>
+        <dev:remarks><maml:para>Imports scripts supplied through the pipeline. Import-PackageInitScript (Get-PackageInitScript) also accepts these objects.</maml:para></dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>----------  EXAMPLE 3 ----------</maml:title>
+        <dev:code>PM&gt; Import-PackageInitScript -Packages Package1,Package2@2.0.0</dev:code>
+        <dev:remarks><maml:para>Imports only the selected packages' init scripts.</maml:para></dev:remarks>
+      </command:example>
+    </command:examples>
+  </command:command>
 </helpItems>

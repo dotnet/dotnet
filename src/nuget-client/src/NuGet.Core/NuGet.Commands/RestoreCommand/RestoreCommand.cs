@@ -249,8 +249,7 @@ namespace NuGet.Commands
 
                 telemetry.TelemetryEvent[NoOpResult] = false; // Getting here means we did not no-op.
 
-                bool success = !_request.AdditionalMessages?.Any(m => m.Level == LogLevel.Error) ?? true;
-                success &= BeforeGraphResolutionValidations(httpSourcesCount, auditEnabled);
+                bool success = BeforeGraphResolutionValidations(httpSourcesCount, auditEnabled);
 
                 var packagesLockFilePath = PackagesLockFileUtilities.GetNuGetLockFilePath(_request.Project);
                 PackagesLockFile packagesLockFile = null;
@@ -375,6 +374,7 @@ namespace NuGet.Commands
         {
             var success = true;
 
+            success &= LogAdditionalMessages();
             success &= EnsureNotDeprecatedProjectJsonProjectType();
             success &= AreCentralVersionRequirementsSatisfied(_request, httpSourcesCount);
             success &= EvaluateHttpSourceUsage(auditEnabled);
@@ -382,6 +382,24 @@ namespace NuGet.Commands
             success &= PackageReferencesHaveVersions();
             success &= AreFloatingVersionsCompatibleWithPackageSourceCooldown(_request, _logger);
             success &= EnsureNoAliasesWithDisallowedCharacters();
+
+            return success;
+        }
+
+        private bool LogAdditionalMessages()
+        {
+            if (_request.AdditionalMessages == null)
+            {
+                return true;
+            }
+
+            var success = true;
+
+            foreach (IAssetsLogMessage message in _request.AdditionalMessages)
+            {
+                _logger.Log(message.AsRestoreLogMessage());
+                success &= message.Level != LogLevel.Error;
+            }
 
             return success;
         }
@@ -870,15 +888,8 @@ namespace NuGet.Commands
                 }
 
                 // Write the logs into the assets file
-                var logsEnumerable = _logger.Errors
-                    .Select(l => AssetsLogMessage.Create(l));
-
-                if (_request.AdditionalMessages != null)
-                {
-                    logsEnumerable = logsEnumerable.Concat(_request.AdditionalMessages);
-                }
-
-                var logs = logsEnumerable
+                var logs = _logger.Errors
+                    .Select(l => AssetsLogMessage.Create(l))
                     .ToList();
                 success &= !logs.Any(l => l.Level == LogLevel.Error);
                 assetsFile.LogMessages = logs;

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using FluentAssertions;
 using NuGet.Frameworks;
+using NuGet.Packaging;
 using NuGet.Test.Utility;
 using Xunit;
 using Xunit.Abstractions;
@@ -79,6 +80,46 @@ $@"<Project>
 
             packResult.ExitCode.Should().Be(0, packResult.AllOutput);
             packResult.AllOutput.Should().Contain("NU5052");
+        }
+
+        [PlatformFact(Platform.Windows)]
+        public void MsbuildPack_ClassicPackageReferenceProject_PacksBuildOutput()
+        {
+            // Arrange
+            using var pathContext = new SimpleTestPathContext();
+
+            var project = SimpleTestProjectContext.CreateLegacyPackageReference(
+                "ClassLibrary1",
+                pathContext.SolutionRoot,
+                NuGetFramework.Parse("net472"));
+            project.Properties.Add("Authors", "test");
+            project.Properties.Add("TargetFrameworkVersion", "v4.7.2");
+
+            var solution = new SimpleTestSolutionContext(pathContext.SolutionRoot, project);
+            solution.Create();
+
+            File.WriteAllText(
+                Path.Combine(Path.GetDirectoryName(project.ProjectPath), "Program.cs"),
+                "class Program { static void Main() { } }");
+
+            File.WriteAllText(
+                Path.Combine(pathContext.SolutionRoot, "Directory.Build.targets"),
+@"<Project>
+  <Import Project=""$(NuGetBuildTasksPackTargets)"" />
+</Project>");
+
+            // Act
+            var packResult = _msbuildFixture.RunMsBuild(
+                pathContext.WorkingDirectory,
+                $@"/restore /t:pack ""{project.ProjectPath}"" /p:PackageOutputPath=""{pathContext.WorkingDirectory}""",
+                ignoreExitCode: true,
+                testOutputHelper: _testOutputHelper);
+
+            // Assert
+            packResult.ExitCode.Should().Be(0, packResult.AllOutput);
+
+            using var package = new PackageArchiveReader(Path.Combine(pathContext.WorkingDirectory, $"ClassLibrary1.{project.Version}.nupkg"));
+            package.GetFiles().Should().Contain("lib/net472/ClassLibrary1.exe");
         }
     }
 }

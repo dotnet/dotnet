@@ -70,6 +70,8 @@ Register-TabExpansion 'Get-PackageInitScript' @{
     }
 }
 
+Register-TabExpansion 'Import-PackageInitScript' $TabExpansionCommands['Get-PackageInitScript']
+
 Register-TabExpansion 'Install-Package' @{
     'Id' = {
         param($context)

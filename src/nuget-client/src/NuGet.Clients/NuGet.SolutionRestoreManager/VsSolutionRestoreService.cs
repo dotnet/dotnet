@@ -415,6 +415,7 @@ namespace NuGet.SolutionRestoreManager
             {
                 FilePath = projectPath,
                 Name = Path.GetFileNameWithoutExtension(projectPath),
+                RestoreSettings = new ProjectRestoreSettings() { HideWarningsAndErrors = true },
                 RestoreMetadata = new ProjectRestoreMetadata()
                 {
                     ProjectUniqueName = projectPath,

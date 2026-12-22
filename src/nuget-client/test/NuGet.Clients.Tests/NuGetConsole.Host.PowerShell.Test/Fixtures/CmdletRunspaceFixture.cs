@@ -31,9 +31,25 @@ namespace NuGetConsole.Host.PowerShell.Test
                 new SessionStateCmdletEntry("Get-Package", typeof(GetPackageCommand), null));
             initialSessionState.Commands.Add(
                 new SessionStateCmdletEntry("Get-PackageInitScript", typeof(GetPackageInitScriptCommand), null));
+            initialSessionState.Commands.Add(
+                new SessionStateCmdletEntry("Import-PackageInitScript", typeof(ImportPackageInitScriptCommand), null));
 
             _runspace = RunspaceFactory.CreateRunspace(host, initialSessionState);
             _runspace.Open();
+            IsolateEnvironmentDrive();
+        }
+
+        // Back Env: with session variables so cmdlets that update $env:PATH can't change the test process environment.
+        private void IsolateEnvironmentDrive()
+        {
+            using var pipeline = _runspace.CreatePipeline();
+            pipeline.Commands.AddScript(@"
+$originalPath = [Environment]::GetEnvironmentVariable('PATH')
+Remove-PSDrive -Name Env -Force -ErrorAction Stop
+New-PSDrive -Name Env -PSProvider Variable -Root '' -Scope Global -ErrorAction Stop | Out-Null
+$env:PATH = $originalPath
+Remove-Variable -Name originalPath");
+            pipeline.Invoke();
         }
 
         public IList<PSObject> Invoke(string cmdletName, Dictionary<string, object> parameters)

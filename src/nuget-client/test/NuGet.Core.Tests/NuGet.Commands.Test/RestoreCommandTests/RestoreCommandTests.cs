@@ -2574,8 +2574,10 @@ namespace NuGet.Commands.Test.RestoreCommandTests
             }
         }
 
-        [Fact]
-        public async Task RestoreCommand_MinimalProjectWithAdditionalMessages_WritesAssetsFileWithMessages()
+        [Theory]
+        [InlineData(false, 1)]
+        [InlineData(true, 0)]
+        public async Task RestoreCommand_MinimalProjectWithAdditionalMessages_LogsMessagesAndWritesAssetsFile(bool hideWarningsAndErrors, int expectedErrorCount)
         {
             // Arrange
             var sources = new List<PackageSource>();
@@ -2593,10 +2595,13 @@ namespace NuGet.Commands.Test.RestoreCommandTests
 
                 var dgspec1 = DependencyGraphSpecTestUtilities.CreateMinimalDependencyGraphSpec(Path.Combine(project1.FullName, "project1.csproj"), project1Obj.FullName);
                 var spec1 = dgspec1.Projects[0];
+                spec1.RestoreSettings = new ProjectRestoreSettings() { HideWarningsAndErrors = hideWarningsAndErrors };
 
                 var logger = new TestLogger();
                 var request = new TestRestoreRequest(spec1, sources, packagesDir.FullName, logger)
                 {
+                    DependencyGraphSpec = dgspec1,
+                    AllowNoOp = true,
                     AdditionalMessages = new List<IAssetsLogMessage>()
                     {
                         new AssetsLogMessage(LogLevel.Error, NuGetLogCode.NU1105, "Test error")
@@ -2612,6 +2617,24 @@ namespace NuGet.Commands.Test.RestoreCommandTests
                 // Assert
                 Assert.False(result.Success);
                 Assert.Equal(1, lockFile.LogMessages.Count);
+                Assert.Equal(expectedErrorCount, logger.ErrorMessages.Count);
+                if (!hideWarningsAndErrors)
+                {
+                    Assert.Contains(logger.ErrorMessages, message => message.Contains("NU1105") && message.Contains("Test error"));
+                }
+
+                var secondLogger = new TestLogger();
+                var secondRequest = new TestRestoreRequest(spec1, sources, packagesDir.FullName, secondLogger)
+                {
+                    DependencyGraphSpec = dgspec1,
+                    AllowNoOp = true,
+                    AdditionalMessages = request.AdditionalMessages
+                };
+                var secondResult = await new RestoreCommand(secondRequest).ExecuteAsync();
+
+                Assert.False(secondResult.Success);
+                Assert.Equal(expectedErrorCount, secondLogger.ErrorMessages.Count);
+                Assert.Equal(1, secondResult.LockFile.LogMessages.Count);
             }
         }
 
