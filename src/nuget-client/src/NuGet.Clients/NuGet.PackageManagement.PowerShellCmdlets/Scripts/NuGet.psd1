@@ -62,15 +62,16 @@ FunctionsToExport = @('Register-TabExpansion')
 
 # Cmdlets to export from this module
 CmdletsToExport = @(
-    'Install-Package', 
-    'Uninstall-Package',
-    'Update-Package',
-    'Get-Package', 
+    'Add-BindingRedirect',
+    'Find-Package',
+    'Get-Package',
     'Get-PackageInitScript',
     'Get-Project',
-    'Sync-Package', 
-	'Find-Package'
-	'Add-BindingRedirect')
+    'Import-PackageInitScript',
+    'Install-Package',
+    'Sync-Package',
+    'Uninstall-Package',
+    'Update-Package')
 
 # Variables to export from this module
 VariablesToExport = ''
