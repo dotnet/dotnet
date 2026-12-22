@@ -7,10 +7,10 @@
       "commitSha": "6a3321b369ab219abd98f7fe7d97282d9591a0a2"
     },
     {
-      "barId": 346431,
+      "barId": 346738,
       "path": "aspnetcore",
       "remoteUri": "https://github.com/dotnet/aspnetcore",
-      "commitSha": "22a1ca58d9e2da91a427efc17187269f1b631a93"
+      "commitSha": "d10c8864f57353e5a6a407f3ea5440b8ecb4db76"
     },
     {
       "barId": 345361,
@@ -137,7 +137,7 @@
     {
       "path": "aspnetcore/src/submodules/googletest",
       "remoteUri": "https://github.com/google/googletest",
-      "commitSha": "fcf5529f043a9f445af921815a8013577a69ed75"
+      "commitSha": "784e0bed096412f1ce2e623283478ad0019411a8"
     },
     {
       "path": "aspnetcore/src/submodules/MessagePack-CSharp",
