@@ -184,6 +184,11 @@
         <target state="translated">Nie można w całości odinstalować co najmniej jednego pakietu: „{0}”. Uruchom ponownie program Visual Studio, aby ukończyć dezinstalację.</target>
         <note />
       </trans-unit>
+      <trans-unit id="Cmdlet_SkippingScript">
+        <source>Skipping script '{0}' because it was already run.</source>
+        <target state="new">Skipping script '{0}' because it was already run.</target>
+        <note>{0} is the script path.</note>
+      </trans-unit>
       <trans-unit id="Cmdlet_TotalTime">
         <source>Time Elapsed: {0}</source>
         <target state="translated">Czas trwania: {0}</target>
@@ -235,10 +240,15 @@
         <target state="new">This feature is not yet enabled.</target>
         <note />
       </trans-unit>
+      <trans-unit id="InitScript_InvalidPath">
+        <source>'{0}' is not an installed tools/init.ps1 script in this solution. Use Get-PackageInitScript to list available scripts.</source>
+        <target state="new">'{0}' is not an installed tools/init.ps1 script in this solution. Use Get-PackageInitScript to list available scripts.</target>
+        <note>{0} is the input path. {Locked="tools/init.ps1"}{Locked="Get-PackageInitScript"}</note>
+      </trans-unit>
       <trans-unit id="InitScript_PackageNotFound">
         <source>No installed tools/init.ps1 script matches package '{0}'. Use Get-PackageInitScript to list available scripts.</source>
         <target state="new">No installed tools/init.ps1 script matches package '{0}'. Use Get-PackageInitScript to list available scripts.</target>
-        <note>{0} is the package selector supplied by the user. Do not localize tools/init.ps1 or Get-PackageInitScript.</note>
+        <note>{0} is the package selector supplied by the user. {Locked="tools/init.ps1"}{Locked="Get-PackageInitScript"}</note>
       </trans-unit>
       <trans-unit id="PowerShellHostTitle">
         <source>Package Manager Console Host Version {0}</source>
