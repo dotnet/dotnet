@@ -36,6 +36,9 @@ folder InstallDir:\Common7\IDE\CommonExtensions\Microsoft\NuGet
         file source=$(ReferenceOutputPath)System.Runtime.CompilerServices.Unsafe.dll
         file source=$(ReferenceOutputPath)System.Threading.Tasks.Dataflow.dll
 
+folder InstallDir:\MSBuild\Current\Microsoft.Common.targets\ImportAfter
+        file source=$(ReferenceOutputPath)NuGet.Pack.ImportAfter.targets
+
 folder InstallDir:\Common7\IDE\CommonExtensions\Microsoft\NuGet\cs
         file source=$(ReferenceOutputPath)cs\Microsoft.Build.NuGetSdkResolver.resources.dll
         file source=$(ReferenceOutputPath)cs\Microsoft.Web.XmlTransform.resources.dll
