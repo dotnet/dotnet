@@ -367,7 +367,9 @@ Copyright (c) .NET Foundation. All rights reserved.
         <!-- Cross-targeting: address each inner-framework instance by its TargetFramework global property. -->
         <_ProjectsWithTFM Condition="'$(TargetFrameworks)' != ''" Include="$(MSBuildProjectFullPath)" AdditionalProperties="TargetFramework=%(_TargetFrameworks.Identity)" />
         <!-- Single-targeting: reuse the current (already-built) instance. Adding a TargetFramework global property here would fork a redundant evaluation. -->
-        <_ProjectsWithTFM Condition="'$(TargetFrameworks)' == ''" Include="$(MSBuildProjectFullPath)" />
+        <_ProjectsWithTFM Condition="'$(TargetFrameworks)' == '' and '$(TargetFramework)' != ''" Include="$(MSBuildProjectFullPath)" />
+        <!-- Non-SDK style projects don't define TargetFramework, so the TFM specific targets need it as a global property. -->
+        <_ProjectsWithTFM Condition="'$(TargetFrameworks)' == '' and '$(TargetFramework)' == ''" Include="$(MSBuildProjectFullPath)" AdditionalProperties="TargetFramework=%(_TargetFrameworks.Identity)" />
 
         <!-- _GetFrameworkAssemblyReferences depends on ResolveReferences, which participates in the project-to-project
              reference protocol. During a normal pack the referenced projects have already been built, so ResolveReferences
