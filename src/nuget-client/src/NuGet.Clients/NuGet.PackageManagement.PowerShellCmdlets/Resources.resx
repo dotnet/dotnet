@@ -226,6 +226,10 @@
   <data name="Cmdlet_ExecutingScript" xml:space="preserve">
     <value>Executing script file '{0}'</value>
   </data>
+  <data name="Cmdlet_SkippingScript" xml:space="preserve">
+    <value>Skipping script '{0}' because it was already run.</value>
+    <comment>{0} is the script path.</comment>
+  </data>
   <data name="Cmdlet_NoPackageActions" xml:space="preserve">
     <value>No package actions available to be executed.</value>
   </data>
@@ -294,6 +298,10 @@
   </data>
   <data name="InitScript_PackageNotFound" xml:space="preserve">
     <value>No installed tools/init.ps1 script matches package '{0}'. Use Get-PackageInitScript to list available scripts.</value>
-    <comment>{0} is the package selector supplied by the user. Do not localize tools/init.ps1 or Get-PackageInitScript.</comment>
+    <comment>{0} is the package selector supplied by the user. {Locked="tools/init.ps1"}{Locked="Get-PackageInitScript"}</comment>
+  </data>
+  <data name="InitScript_InvalidPath" xml:space="preserve">
+    <value>'{0}' is not an installed tools/init.ps1 script in this solution. Use Get-PackageInitScript to list available scripts.</value>
+    <comment>{0} is the input path. {Locked="tools/init.ps1"}{Locked="Get-PackageInitScript"}</comment>
   </data>
 </root>
