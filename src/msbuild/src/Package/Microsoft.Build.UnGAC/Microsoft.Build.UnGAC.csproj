@@ -7,6 +7,7 @@
     <!-- VS Insertion -->
     <VisualStudioInsertionComponent>Microsoft.Build.UnGAC</VisualStudioInsertionComponent>
     <TargetVsixContainerType>Exe</TargetVsixContainerType>
+    <ExcludeFromDotNetBuild>true</ExcludeFromDotNetBuild>
   </PropertyGroup>
 
   <!-- SwrProperty is an arcade concept. -->
