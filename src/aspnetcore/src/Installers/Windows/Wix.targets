@@ -48,10 +48,10 @@
       <Output TaskParameter="Guid" PropertyName="UpgradeCode" />
     </GenerateGuid>
 
-    <GenerateGuid Condition="'$(ProductNameShort)' == '$(HostOptionsNameShort)'" NamespaceGuid="$(NamespaceGuid)" Values="$(ProductNameShort);$(Version)">
+    <GenerateGuid Condition="'$(ProductNameShort)' == '$(HostOptionsNameShort)'" NamespaceGuid="$(NamespaceGuid)" Values="$(ProductNameShort);$(Platform);$(Version)">
       <Output TaskParameter="Guid" PropertyName="ProductCode" />
     </GenerateGuid>
-    <GenerateGuid Condition="'$(ProductNameShort)' == '$(HostOptionsNameShort)'" NamespaceGuid="$(NamespaceGuid)" Values="$(ProductNameShort);$(AspNetCoreMajorMinorVersion);$(OutputType)">
+    <GenerateGuid Condition="'$(ProductNameShort)' == '$(HostOptionsNameShort)'" NamespaceGuid="$(NamespaceGuid)" Values="$(ProductNameShort);$(AspNetCoreMajorMinorVersion);$(Platform);$(OutputType)">
       <Output TaskParameter="Guid" PropertyName="UpgradeCode" />
     </GenerateGuid>
 
@@ -63,9 +63,11 @@
   <Target Name="_GenerateBundleGuids" Condition="'$(OutputType)' == 'bundle'">
     <!-- Don't need to use the name of the bundle since we have separate namespace GUIDs. The name will also changes based on the milestone and destabalize
          the upgrade code. Bundle upgrades pivot on Major.Minor.Patch changes. For example, 3.0.1-preview 1 can upgrade to 3.0.1-preview 8, but 3.0.1
-         cannot upgrade to 3.0.2 or 3.1. -->
+         cannot upgrade to 3.0.2 or 3.1.
+         Platform is the architecture of the bundle's payloads (one bundle per architecture). The 'HostingBundle' suffix keeps these
+         identities distinct from the single multi-architecture x86 bundle that was produced before .NET 12. -->
     <PropertyGroup>
-      <BundleGuidInputs>$(AspNetCoreMajorMinorVersion);$(Platform)</BundleGuidInputs>
+      <BundleGuidInputs>$(AspNetCoreMajorMinorVersion);$(Platform);HostingBundle</BundleGuidInputs>
     </PropertyGroup>
     <GenerateGuid NamespaceGuid="$(NamespaceGuid)" Values="$(BundleGuidInputs)">
       <Output TaskParameter="Guid" PropertyName="BundleProviderKey" />

@@ -4,14 +4,14 @@
     <DisallowDotNetFinalVersionKindOverride>true</DisallowDotNetFinalVersionKindOverride>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(TargetOS)' == 'linux' and '$(TargetArchitecture)' == 'x64' and '$(EnableDefaultRidSpecificArtifacts)' == 'true'">
-    <!--
-      We have a BuildPass2 leg that has no dependencies on Windows artifacts except for Arcade.
-      To make sure that job doesn't need to wait for the Windows verticals,
-      we'll build all of Arcade with Internal visibility.
-    -->
-    <EnableDefaultRidSpecificArtifacts></EnableDefaultRidSpecificArtifacts>
-    <DefaultArtifactVisibility>Internal</DefaultArtifactVisibility>
+  <!--
+    Arcade is built again in later build passes (see Directory.Build.targets), so that those jobs don't need to download it
+    from another vertical. Its artifacts are already published by the first build pass, so don't publish them again.
+    Arcade doesn't define any projects for later passes, so its inner build always runs as the first pass.
+  -->
+  <PropertyGroup Condition="'$(DotNetBuildPass)' != '' and '$(DotNetBuildPass)' != '1'">
+    <DefaultArtifactVisibility>Vertical</DefaultArtifactVisibility>
+    <CommonArgs>$(CommonArgs.Replace(' /p:DotNetBuildPass=$(DotNetBuildPass)', ''))</CommonArgs>
   </PropertyGroup>
 
   <ItemGroup>

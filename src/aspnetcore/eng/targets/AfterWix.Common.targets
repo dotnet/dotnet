@@ -1,0 +1,11 @@
+<!-- Imported by the WiX SDK after wix.targets (via CustomAfterWixTargets). -->
+<Project>
+  <!--
+    Projects whose Platform intentionally differs from an explicitly set InstallerPlatform (e.g. the per-architecture
+    hosting bundles, which always use an x86 engine) opt out of ResolveInstallerPlatform. Without a RuntimeIdentifier
+    that target leaves InstallerPlatform unchanged and only logs a code-less mismatch warning, which fails the build
+    when warnings are treated as errors.
+  -->
+  <Import Project="SkipResolveInstallerPlatform.targets"
+          Condition="'$(SkipResolveInstallerPlatform)' == 'true' and '$(RuntimeIdentifier)' == ''" />
+</Project>

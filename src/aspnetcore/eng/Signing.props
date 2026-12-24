@@ -118,4 +118,14 @@
     </Artifact>
   </ItemGroup>
 
+  <!-- SiteExtensions package names carry the architecture but not the RID, so the RID-specific default filter misses them
+       in non-RID-agnostic Windows verticals. -->
+  <ItemGroup Condition="'$(EnableDefaultRidSpecificArtifacts)' == 'true' and ('$(TargetRid)' == 'win-x64' or '$(TargetRid)' == 'win-x86')">
+    <_SiteExtensionPackageArtifact Include="$(ArtifactsPackagesDir)**\AspNetCoreRuntime.*.$(TargetRid.Substring(4)).*.nupkg;
+                                            $(ArtifactsPackagesDir)**\Microsoft.AspNetCore.AzureAppServices.SiteExtension.*.$(TargetRid.Substring(4)).*.nupkg" />
+    <Artifact Include="@(_SiteExtensionPackageArtifact)"
+              IsShipping="$([System.String]::Copy('%(RecursiveDir)').StartsWith('Shipping'))"
+              Kind="Package" />
+  </ItemGroup>
+
 </Project>

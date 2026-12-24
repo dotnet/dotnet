@@ -19,6 +19,18 @@
 
     <BuildNodeJS>$(BuildNodeJSUnlessSourcebuild)</BuildNodeJS>
     <BuildNodeJS Condition="'$(DotNetBuildSourceOnly)' == 'true'">false</BuildNodeJS>
+
+    <!--
+      For product build, each Windows build produces the hosting bundle for its architecture (except PGO instrumented builds).
+      The ASP.NET Core Module in the x64 and arm64 hosting bundles also targets the other architectures that those machines
+      can run, so it links libnethost from runtime's cross-built host transport package for them.
+    -->
+    <BuildWindowsHostingBundle Condition="'$(BuildWindowsHostingBundle)' == '' and
+                                          '$(DotNetBuild)' == 'true' and
+                                          '$(DotNetBuildSourceOnly)' != 'true' and
+                                          '$(TargetOsName)' == 'win' and
+                                          '$(PgoInstrument)' != 'true' and
+                                          ('$(DotNetBuildPass)' == '' or '$(DotNetBuildPass)' == '1')">true</BuildWindowsHostingBundle>
   </PropertyGroup>
 
   <PropertyGroup Condition=" '$(BuildAllProjects)' == 'true' ">
@@ -36,8 +48,10 @@
     <BuildNative Condition=" '$(BuildNative)' == '' ">false</BuildNative>
   </PropertyGroup>
 
-  <!-- Don't restore w/ nuget.targets in VMR pass 2 -->
-  <!-- This allows us to hook targets before Restore in the SiteExtensions build -->
+  <!--
+    Don't restore w/ nuget.targets in VMR pass 2. This makes Arcade restore each pass-2 project individually,
+    which honors the RestoreInParallel=false mitigation for https://github.com/dotnet/dotnet/issues/4558 in eng/Build.props.
+  -->
   <PropertyGroup Condition=" '$(DotNetBuildPass)' == '2' " >
     <RestoreUsingNuGetTargets>false</RestoreUsingNuGetTargets>
   </PropertyGroup>
