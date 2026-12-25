@@ -286,6 +286,9 @@ variables:
       ]
   - name: shortStackPoolName
     value: NetCore-Public
+  # Regular-size (non-XL) build pool for jobs that don't need XL agents, e.g. validation jobs.
+  - name: nonXLPoolName
+    value: NetCore-Public
   - name: poolImage_Linux
     value: build.azurelinux.3.amd64.open
   - name: poolImage_LinuxArm64
@@ -312,6 +315,9 @@ variables:
         )
       ]
   - name: shortStackPoolName
+    value: NetCore1ESPool-Internal
+  # Regular-size (non-XL) build pool for jobs that don't need XL agents, e.g. validation jobs.
+  - name: nonXLPoolName
     value: NetCore1ESPool-Internal
   - name: poolImage_Linux
     value: build.azurelinux.3.amd64
