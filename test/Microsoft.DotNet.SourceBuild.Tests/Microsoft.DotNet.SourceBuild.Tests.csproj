@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- This project is built and run as part of the VMR and by sdk-diff-tests.yml and vmr-license-scan.yml. -->
+  <!-- This project is built and run as part of the VMR and by sdk-diff-tests.yml. -->
 
   <PropertyGroup>
     <TargetFramework>$(BundledNETCoreAppTargetFramework)</TargetFramework>
@@ -64,17 +64,6 @@
       <!-- Optional values -->
       <RuntimeHostConfigurationOption Include="$(MSBuildProjectName).CustomPackagesPath">
         <Value>$(SourceBuildTestsCustomSourceBuiltPackagesPath)</Value>
-      </RuntimeHostConfigurationOption>
-      <RuntimeHostConfigurationOption Include="$(MSBuildProjectName).LicenseScanPath">
-        <Value>$(SourceBuildTestsLicenseScanPath)</Value>
-      </RuntimeHostConfigurationOption>
-      <RuntimeHostConfigurationOption Include="$(MSBuildProjectName).LicenseScanIgnorePatterns"
-                                      Condition="'$(SourceBuildTestsLicenseScanIgnorePatterns)' != ''">
-        <Value>$(SourceBuildTestsLicenseScanIgnorePatterns)</Value>
-      </RuntimeHostConfigurationOption>
-      <RuntimeHostConfigurationOption Include="$(MSBuildProjectName).LicenseScanProcessCount"
-                                      Condition="'$(SourceBuildTestsLicenseScanProcessCount)' != ''">
-        <Value>$(SourceBuildTestsLicenseScanProcessCount)</Value>
       </RuntimeHostConfigurationOption>
       <RuntimeHostConfigurationOption Include="$(MSBuildProjectName).MsftSdkTarballPath">
         <Value>$(MsftSdkTarballPath)</Value>
