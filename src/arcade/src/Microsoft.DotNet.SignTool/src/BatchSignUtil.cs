@@ -326,20 +326,27 @@ internal sealed class BatchSignUtil
             // While there are files left to process,
             //  Identify which files are ready for processing (ready to repack or sign)
             //  Repack those of that set that are containers
+            //  Repeat these two steps until no more files become ready. A container that isn't signed itself is done
+            //  once it's repacked, so the container that it's nested in can still be part of this round.
             //  Sign any of those files that need signing, along with their engines.
             while (toProcessList.Count > 0)
             {
-                var trackList = identifyNextGroup();
+                var trackList = new List<FileSignInfo>();
+                int fileModifiedCount;
+
+                telemetryRepackedTime.Start();
+                for (var readyList = identifyNextGroup(); readyList.Count > 0; readyList = identifyNextGroup())
+                {
+                    repackGroup(readyList, out fileModifiedCount);
+                    telemetryTotalFilesRepacked += fileModifiedCount;
+                    trackList.AddRange(readyList);
+                }
+                telemetryRepackedTime.Stop();
+
                 if (trackList.Count == 0)
                 {
                     throw new InvalidOperationException("No progress made on signing which indicates a bug");
                 }
-
-                int fileModifiedCount;
-                telemetryRepackedTime.Start();
-                repackGroup(trackList, out fileModifiedCount);
-                telemetryRepackedTime.Stop();
-                telemetryTotalFilesRepacked += fileModifiedCount;
 
                 try
                 {

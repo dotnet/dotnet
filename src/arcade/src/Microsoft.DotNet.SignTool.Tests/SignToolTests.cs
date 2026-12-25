@@ -1253,6 +1253,41 @@ $@"
         });
     }
 
+    [Fact]
+    public void NestedUnsignedContainerDoesNotDelaySigningOfItsParent()
+    {
+        var itemsToSign = new List<ItemToSign>()
+        {
+            new ItemToSign(GetResourcePath("Simple.nupkg")),
+            // The assemblies in this package are nested in 'test.zip', which gets repacked but not signed.
+            new ItemToSign(GetResourcePath("PackageWithZip.nupkg"))
+        };
+
+        var strongNameSignInfo = new Dictionary<string, List<SignInfo>>()
+        {
+            { "581d91ccdfc4ea9c", new List<SignInfo>{ new SignInfo(certificate: "ArcadeCertTest", strongName: "ArcadeStrongTest") } }
+        };
+
+        ValidateGeneratedProject(itemsToSign, strongNameSignInfo, new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>(), s_fileExtensionSignInfo, new[]
+        {
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "2", "Simple.dll"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>
+<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "7", "NativeLibrary.dll"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>
+<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "8", "SOS.NETCore.dll"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>",
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "Simple.nupkg"))}"">
+  <Authenticode>NuGet</Authenticode>
+</FilesToSign>
+<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "PackageWithZip.nupkg"))}"">
+  <Authenticode>NuGet</Authenticode>
+</FilesToSign>"
+        });
+    }
+
     [Theory]
     // Every container exceeds the size budget, so they are repacked one at a time.
     [InlineData(2, 1)]
