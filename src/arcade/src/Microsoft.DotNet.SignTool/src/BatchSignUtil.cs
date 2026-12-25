@@ -122,14 +122,12 @@ internal sealed class BatchSignUtil
         var trackedSet = new HashSet<SignedFileContentKey>();
 
         // Given a list of files that need signing, sign them in a batch.
-        bool signGroup(IEnumerable<FileSignInfo> files, out int signedCount)
+        bool signGroup(IReadOnlyCollection<FileSignInfo> filesToSign, int signingRound)
         {
-            var filesToSign = files.Where(fileInfo => fileInfo.SignInfo.ShouldSign).ToArray();
-            var filesToNotarize = files.Where(fileInfo => fileInfo.SignInfo.ShouldNotarize).ToArray();
-            signedCount = filesToSign.Length;
-            if (filesToSign.Length == 0) return true;
+            var filesToNotarize = filesToSign.Where(fileInfo => fileInfo.SignInfo.ShouldNotarize).ToArray();
+            if (filesToSign.Count == 0) return true;
 
-            _log.LogMessage(MessageImportance.High, $"Round {round}: Signing {filesToSign.Length} files" +
+            _log.LogMessage(MessageImportance.High, $"Round {signingRound}: Signing {filesToSign.Count} files" +
                 $"{(filesToNotarize.Length > 0? $", Notarizing {filesToNotarize.Length} files" : "")}");
 
             foreach (var file in filesToSign)
@@ -147,29 +145,27 @@ internal sealed class BatchSignUtil
                 _log.LogMessage(MessageImportance.Low, $"{file} {collisionIdInfo}");
             }
 
-            return _signTool.Sign(_buildEngine, round, filesToSign);
+            return _signTool.Sign(_buildEngine, signingRound, filesToSign);
         }
 
-        // Given a list of files that need signing, sign the installer engines
-        // of those that are wix containers.
-        bool signEngines(IEnumerable<FileSignInfo> files, out int signedCount)
+        // Is this file a wix bundle? The installer engine of a bundle has to be signed before the bundle itself.
+        bool isBundle(FileSignInfo file) => file.IsUnpackableWixContainer() && Path.GetExtension(file.FullPath) == ".exe";
+
+        // Given a list of bundles that need signing, sign their installer engines.
+        bool signEngines(IReadOnlyCollection<FileSignInfo> bundles, int signingRound)
         {
-            var enginesToSign = files.Where(fileInfo => fileInfo.SignInfo.ShouldSign && 
-                                            fileInfo.IsUnpackableWixContainer() &&
-                                            Path.GetExtension(fileInfo.FullPath) == ".exe").ToArray();
-            signedCount = enginesToSign.Length;
-            if (enginesToSign.Length == 0)
+            if (bundles.Count == 0)
             {
                 return true;
             }
 
-            _log.LogMessage(MessageImportance.High, $"Round {round}: Signing {enginesToSign.Length} engines.");
+            _log.LogMessage(MessageImportance.High, $"Round {signingRound}: Signing {bundles.Count} engines.");
 
             Dictionary<SignedFileContentKey, FileSignInfo> engines = new Dictionary<SignedFileContentKey, FileSignInfo>();
             var workingDirectory = Path.Combine(_signTool.TempDir, "engines");
             int engineContainer = 0;
             // extract engines
-            foreach (var file in enginesToSign)
+            foreach (var file in bundles)
             {
                 string engineFileName = $"{Path.Combine(workingDirectory, $"{engineContainer}", file.FileName)}{SignToolConstants.MsiEngineExtension}";
                 _log.LogMessage(MessageImportance.Normal, $"Extracting engine from {file.FullPath}");
@@ -187,7 +183,7 @@ internal sealed class BatchSignUtil
             }
 
             // sign engines
-            bool signResult = _signTool.Sign(_buildEngine, round, engines.Select(engine =>
+            bool signResult = _signTool.Sign(_buildEngine, signingRound, engines.Select(engine =>
                 new FileSignInfo(new PathWithHash(engine.Key.FileName, engine.Value.ContentHash), engine.Value.SignInfo)));
             if(!signResult)
             {
@@ -328,17 +324,17 @@ internal sealed class BatchSignUtil
             //  Repack those of that set that are containers
             //  Repeat these two steps until no more files become ready. A container that isn't signed itself is done
             //  once it's repacked, so the container that it's nested in can still be part of this round.
-            //  Sign any of those files that need signing, along with their engines.
+            //  Sign any of those files that need signing. Bundles take two steps, as their engine needs to be signed
+            //  first. Do that in parallel with the other files, so that those don't have to wait for the engines.
             while (toProcessList.Count > 0)
             {
                 var trackList = new List<FileSignInfo>();
-                int fileModifiedCount;
 
                 telemetryRepackedTime.Start();
                 for (var readyList = identifyNextGroup(); readyList.Count > 0; readyList = identifyNextGroup())
                 {
-                    repackGroup(readyList, out fileModifiedCount);
-                    telemetryTotalFilesRepacked += fileModifiedCount;
+                    repackGroup(readyList, out int repackedCount);
+                    telemetryTotalFilesRepacked += repackedCount;
                     trackList.AddRange(readyList);
                 }
                 telemetryRepackedTime.Stop();
@@ -348,34 +344,35 @@ internal sealed class BatchSignUtil
                     throw new InvalidOperationException("No progress made on signing which indicates a bug");
                 }
 
+                var filesToSign = trackList.Where(file => file.SignInfo.ShouldSign).ToArray();
+                var bundles = filesToSign.Where(isBundle).ToArray();
+                var otherFiles = filesToSign.Where(file => !isBundle(file)).ToArray();
+
+                int otherFilesRound = otherFiles.Length > 0 ? round++ : round;
+                int enginesRound = bundles.Length > 0 ? round++ : round;
+                int bundlesRound = bundles.Length > 0 ? round++ : round;
+
+                bool otherFilesSigned = false;
+                bool bundlesSigned = false;
+
+                telemetrySignedTime.Start();
                 try
                 {
-                    telemetrySignedTime.Start();
-                    if (!signEngines(trackList, out fileModifiedCount))
-                    {
-                        return false;
-                    }
-                    if (fileModifiedCount > 0)
-                    {
-                        round++;
-                        telemetryTotalFilesSigned += fileModifiedCount;
-                    }
-
-                    if (!signGroup(trackList, out fileModifiedCount))
-                    {
-                        return false;
-                    }
-                    if (fileModifiedCount > 0)
-                    {
-                        round++;
-                        telemetryTotalFilesSigned += fileModifiedCount;
-                    }
+                    Parallel.Invoke(
+                        () => otherFilesSigned = signGroup(otherFiles, otherFilesRound),
+                        () => bundlesSigned = signEngines(bundles, enginesRound) && signGroup(bundles, bundlesRound));
                 }
                 finally
                 {
                     telemetrySignedTime.Stop();
                 }
 
+                if (!otherFilesSigned || !bundlesSigned)
+                {
+                    return false;
+                }
+
+                telemetryTotalFilesSigned += filesToSign.Length + bundles.Length;
                 trackList.ForEach(x => trackedSet.Add(x.FileContentKey));
             }
         }

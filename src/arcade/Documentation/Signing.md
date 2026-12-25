@@ -263,7 +263,7 @@ CN=.NET DAC, O=Microsoft Corporation, L=Redmond, S=Washington, C=US
 
 ## Logs & MicroBuild configuration files
 
-The log messages from the SignToolTask itself will be included in the log (+.binlog) of the original build process. The binary log of executing the MicroBuild signing plugin will be stored in files named `SigningX.binlog` in the `LogDir` folder. The project files used to call the MicroBuild plugin will be stored in files named `RoundX.proj` in the `TempDir` folder. In both cases the `X` in the name refers to a signing round.
+The log messages from the SignToolTask itself will be included in the log (+.binlog) of the original build process. The binary log of executing the MicroBuild signing plugin will be stored in files named `SigningX.binlog` in the `LogDir` folder. The project files used to call the MicroBuild plugin will be stored in files named `RoundX.proj` in the `TempDir` folder. In both cases the `X` in the name refers to a signing round. Rounds can overlap: WiX bundles are signed right after their engine, while the other files that are ready are signed in parallel.
 
 ## Valid Argument Values
 
