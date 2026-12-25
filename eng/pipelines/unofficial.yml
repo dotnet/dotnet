@@ -85,6 +85,18 @@ extends:
       ${{ variables.ubuntuArmContainerName }}:
         image: ${{ variables.ubuntuArmContainerImage }}
         options: ${{ variables.defaultContainerOptions }}
+      ${{ variables.alpineContainerNamePrevious }}:
+        image: ${{ variables.alpineContainerImagePrevious }}
+        options: ${{ variables.defaultContainerOptions }}
+      ${{ variables.fedoraContainerNamePrevious }}:
+        image: ${{ variables.fedoraContainerImagePrevious }}
+        options: ${{ variables.defaultContainerOptions }}
+      ${{ variables.ubuntuContainerNamePrevious }}:
+        image: ${{ variables.ubuntuContainerImagePrevious }}
+        options: ${{ variables.defaultContainerOptions }}
+      ${{ variables.ubuntuArmContainerNamePrevious }}:
+        image: ${{ variables.ubuntuArmContainerImagePrevious }}
+        options: ${{ variables.defaultContainerOptions }}
       ${{ variables.azurelinuxBuildContainerName }}:
         image: ${{ variables.azurelinuxBuildContainerImage }}
         options: ${{ variables.defaultContainerOptions }}
