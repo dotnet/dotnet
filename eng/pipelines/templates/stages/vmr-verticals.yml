@@ -83,6 +83,43 @@ parameters:
     demands: ImageOverride -equals $(poolImage_Linux)
     os: linux
 
+# Validation jobs share the (servicing XL) build pool, so run them at low priority
+# to let build jobs get agents first.
+- name: pool_Linux_Validation
+  type: object
+
+- name: pool_Windows_Validation
+  type: object
+  default:
+    name: $(defaultPoolName)
+    image: $(poolImage_Windows)
+    demands:
+    - ImageOverride -equals $(poolImage_Windows)
+    - Priority -equals Low
+    os: windows
+
+# Run the tests of the 'validationLegs' in a separate stage instead of in their build jobs.
+- name: runTestsInSeparateStage
+  type: boolean
+  default: false
+
+# Legs that can run the SDK they build. All other legs only run a few quick tests, which stay in the build job.
+- name: validationLegs
+  type: object
+  default:
+  - buildName: Windows
+    targetOS: windows
+    targetArchitecture: x64
+    archiveExtension: .zip
+  - buildName: Linux
+    targetOS: linux
+    targetArchitecture: x64
+    archiveExtension: .tar.gz
+  - buildName: OSX
+    targetOS: osx
+    targetArchitecture: arm64
+    archiveExtension: .tar.gz
+
 # Indicates whether to exclude runtime dependent jobs.
 # This is used to skip building the cross-OS DACs and other runtime dependent jobs in non-1xx branches.
 - name: excludeRuntimeDependentJobs
@@ -161,6 +198,7 @@ stages:
           tagPipelineBuildWithSdkVersion: ${{ parameters.isOfficialBuild }}
           tagPipelineBuildWithCodeql: ${{ parameters.isCodeqlActive }}
           enableAstred: ${{ parameters.isOfficialBuild }}
+          runTests: ${{ not(parameters.runTestsInSeparateStage) }}
           brandingType: ${{ variables.brandingType }}
           sourceIndexName: dotnet-dotnet-windows
           sourceIndexIncludeRepos: 'winforms wpf windowsdesktop aspnetcore'
@@ -410,6 +448,7 @@ stages:
           targetOS: linux
           targetArchitecture: x64
           extraProperties: /p:TargetCxxStandardLibrary=libc++ /p:TargetCxxStandardLibraryStatic=true /p:TargetCxxAbiLibrary=libstdc++
+          runTests: ${{ not(parameters.runTestsInSeparateStage) }}
           brandingType: ${{ variables.brandingType }}
 
       - template: ../jobs/vmr-build.yml
@@ -541,6 +580,7 @@ stages:
           pool: ${{ parameters.pool_Mac }}
           targetOS: osx
           targetArchitecture: arm64
+          runTests: ${{ not(parameters.runTestsInSeparateStage) }}
           brandingType: ${{ variables.brandingType }}
 
       - template: ../jobs/vmr-build.yml
@@ -724,6 +764,65 @@ stages:
           - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
             - Windows_x86
           - Windows_arm64
+
+#### VERTICAL VALIDATION ####
+- ${{ if eq(parameters.runTestsInSeparateStage, true) }}:
+  - stage: VMR_Vertical_Validation
+    displayName: VMR Vertical Validation
+    dependsOn:
+    - VMR_Vertical_Build
+    variables:
+    - template: ../variables/vmr-build.yml
+      parameters:
+        desiredSigning: ${{ parameters.desiredSigning }}
+        isOfficialBuild: ${{ parameters.isOfficialBuild }}
+        desiredFinalVersionKind: ${{ parameters.desiredFinalVersionKind }}
+    jobs:
+    - ${{ each leg in parameters.validationLegs }}:
+      - template: ../jobs/vmr-build.yml
+        parameters:
+          buildName: ${{ leg.buildName }}_Validation
+          isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
+          ${{ if eq(leg.targetOS, 'windows') }}:
+            pool: ${{ parameters.pool_Windows_Validation }}
+          ${{ elseif eq(leg.targetOS, 'osx') }}:
+            pool: ${{ parameters.pool_Mac }}
+          ${{ else }}:
+            pool: ${{ parameters.pool_Linux_Validation }}
+            container:
+              name: ${{ variables.azurelinuxX64CrossContainerName }}
+              image: ${{ variables.azurelinuxX64CrossContainerImage }}
+          targetOS: ${{ leg.targetOS }}
+          targetArchitecture: ${{ leg.targetArchitecture }}
+          runTests: true
+          skipBuild: true
+          # The binaries report only exists in the build job. The legs that run their tests there check it.
+          extraProperties: /p:DotNetTestOnly=true /p:ExtraRestoreSourcePath=$(Pipeline.Workspace)/msft-pkgs /p:SkipDetectBinaries=true
+          brandingType: ${{ variables.brandingType }}
+
+          testInitSteps:
+          - template: ../steps/download-artifacts.yml
+            parameters:
+              artifactDescription: SDK Archive
+              artifactName: ${{ leg.buildName }}_${{ leg.targetArchitecture }}_Artifacts
+              downloadFilePatterns: assets/Release/Sdk/**/dotnet-sdk-*${{ leg.archiveExtension }}
+              copyDestination: $(Build.SourcesDirectory)/artifacts
+          - template: ../steps/download-artifacts.yml
+            parameters:
+              artifactDescription: Packages
+              artifactName: ${{ leg.buildName }}_${{ leg.targetArchitecture }}_Artifacts
+              downloadFilePatterns: packages/Release/Shipping/**
+              copyDestination: $(Pipeline.Workspace)/msft-pkgs
+              flattenDirs: true
+          # RID-agnostic packages are only published by the Windows x64 leg.
+          - ${{ if ne(leg.targetOS, 'windows') }}:
+            - template: ../steps/download-artifacts.yml
+              parameters:
+                artifactDescription: Windows Packages
+                artifactName: Windows_x64_Artifacts
+                downloadFilePatterns: packages/Release/Shipping/**
+                copyDestination: $(Pipeline.Workspace)/msft-pkgs
+                flattenDirs: true
 
 #### VERTICAL BUILD (Scouting) ####
 - ${{ if in(parameters.scope, 'scout') }}:

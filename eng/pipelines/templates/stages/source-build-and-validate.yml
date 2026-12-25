@@ -244,7 +244,7 @@ stages:
           extraProperties: >
             ${{ leg.extraProperties }}
             ${{ parameters.extraPropertiesStage2 }}
-            /p:DotNetSourceOnlyTestOnly=true
+            /p:DotNetTestOnly=true
             /p:ExtraRestoreSourcePath=$(Pipeline.Workspace)/msft-pkgs
             /p:RestoreAdditionalProjectSources=$(Pipeline.Workspace)/msft-pkgs
           excludeRuntimeDependentJobs: ${{ parameters.excludeRuntimeDependentJobs }}
