@@ -164,6 +164,8 @@
       <StripCommand Condition="$([MSBuild]::IsOSPlatform(OSX))">strip</StripCommand>
       <UsesPythonFromEmsdk Condition="!$([MSBuild]::IsOSPlatform(Linux))">true</UsesPythonFromEmsdk>
       <PythonEnvironment Condition="$([MSBuild]::IsOSPlatform(Linux))">EMSDK_PYTHON=/usr/bin/python3</PythonEnvironment>
+      <!-- Otherwise emscripten uses the first python3 on the PATH. That can be the one from Xcode, which is too old. -->
+      <PythonEnvironment Condition="$([MSBuild]::IsOSPlatform(OSX))">EMSDK_PYTHON=$(PythonPath)</PythonEnvironment>
     </PropertyGroup>
 
     <Exec WorkingDirectory="$(RepoRoot)"
@@ -234,10 +236,10 @@
     <!-- Emscripten doesn't support multiple embuilder tasks in the same run -->
     <Exec WorkingDirectory="$(EmscriptenDir)"
       Command="$(EmBuilder) build SYSTEM"
-      EnvironmentVariables="EM_LLVM_ROOT=$(BuildLLVMDir)\bin;EM_BINARYEN_ROOT=$(BuildBinaryenDir);EM_NODE_JS=$(BuildNodeDir)\bin\node"/>
+      EnvironmentVariables="$(PythonEnvironment);EM_LLVM_ROOT=$(BuildLLVMDir)\bin;EM_BINARYEN_ROOT=$(BuildBinaryenDir);EM_NODE_JS=$(BuildNodeDir)\bin\node"/>
     <Exec WorkingDirectory="$(EmscriptenDir)"
       Command="$(EmBuilder) build MINIMAL"
-      EnvironmentVariables="EM_LLVM_ROOT=$(BuildLLVMDir)\bin;EM_BINARYEN_ROOT=$(BuildBinaryenDir);EM_NODE_JS=$(BuildNodeDir)\bin\node"/>
+      EnvironmentVariables="$(PythonEnvironment);EM_LLVM_ROOT=$(BuildLLVMDir)\bin;EM_BINARYEN_ROOT=$(BuildBinaryenDir);EM_NODE_JS=$(BuildNodeDir)\bin\node"/>
 
     <Delete Files="$(EmscriptenDir)\node_modules\.bin\google-closure-compiler" />
 
