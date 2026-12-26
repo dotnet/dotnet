@@ -674,6 +674,10 @@ jobs:
         enableMicrobuildForMacAndLinux: true
         ${{ if ne(parameters.signType, 'Real') }}:
           microbuildUseESRP: false
+    - ${{ if eq(parameters.signType, 'Real') }}:
+      - template: ../steps/raise-microbuild-batch-limit.yml
+        parameters:
+          targetOS: ${{ parameters.targetOS }}
 
   - ${{ if eq(parameters.targetOS, 'windows') }}:
     # Node is a toolset dependency to build aspnetcore
