@@ -197,11 +197,8 @@ stages:
           targetArchitecture: x64
           tagPipelineBuildWithSdkVersion: ${{ parameters.isOfficialBuild }}
           tagPipelineBuildWithCodeql: ${{ parameters.isCodeqlActive }}
-          enableAstred: ${{ parameters.isOfficialBuild }}
           runTests: ${{ not(parameters.runTestsInSeparateStage) }}
           brandingType: ${{ variables.brandingType }}
-          sourceIndexName: dotnet-dotnet-windows
-          sourceIndexIncludeRepos: 'winforms wpf windowsdesktop aspnetcore'
 
     - ${{ if and(not(parameters.excludeRuntimeDependentJobs), containsValue(parameters.verifications, 'unified-build-windows-x86')) }}:
       - template: ../jobs/vmr-build.yml
@@ -621,6 +618,11 @@ stages:
           targetArchitecture: x64
           extraProperties: /p:PgoInstrument=true
           brandingType: ${{ variables.brandingType }}
+          # The internal-only Astred and source index steps run in this leg as it compiles the same projects as the regular
+          # Windows x64 leg, but isn't signed and finishes much earlier.
+          enableAstred: ${{ parameters.isOfficialBuild }}
+          sourceIndexName: dotnet-dotnet-windows
+          sourceIndexIncludeRepos: 'winforms wpf windowsdesktop aspnetcore'
 
       - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
         - template: ../jobs/vmr-build.yml

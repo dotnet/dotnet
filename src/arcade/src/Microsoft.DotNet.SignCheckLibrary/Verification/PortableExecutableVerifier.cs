@@ -14,12 +14,6 @@ namespace Microsoft.SignCheck.Verification;
 /// </summary>
 public class PortableExecutableVerifier : AuthentiCodeVerifier
 {
-    protected PortableExecutableHeader PEHeader
-    {
-        get;
-        private set;
-    }
-
     public PortableExecutableVerifier(Log log, Exclusions exclusions, SignatureVerificationOptions options, string fileExtension) :
         base(log, exclusions, options, fileExtension)
     {
@@ -37,11 +31,11 @@ public class PortableExecutableVerifier : AuthentiCodeVerifier
     {
         // Defer to the base implementation to check the AuthentiCode signature.
         SignatureVerificationResult svr = base.VerifySignature(path, parent, virtualPath);
-        PEHeader = new PortableExecutableHeader(svr.FullPath);
+        var peHeader = new PortableExecutableHeader(svr.FullPath);
 
         if (VerifyStrongNameSignature)
         {
-            VerifyStrongName(svr);
+            VerifyStrongName(svr, peHeader);
 
             svr.IsIgnoreStrongName = Exclusions.IsIgnoreStrongName(Path.GetFileName(svr.VirtualPath), parent, svr.VirtualPath, null);
             if (svr.IsIgnoreStrongName)
@@ -56,9 +50,9 @@ public class PortableExecutableVerifier : AuthentiCodeVerifier
         return svr;
     }
 
-    private void VerifyStrongName(SignatureVerificationResult svr)
+    private void VerifyStrongName(SignatureVerificationResult svr, PortableExecutableHeader peHeader)
     {
-        if (PEHeader.IsManagedCode && PEHeader.IsILImage)
+        if (peHeader.IsManagedCode && peHeader.IsILImage)
         {
             VerifyManagedStrongName(svr);
         }

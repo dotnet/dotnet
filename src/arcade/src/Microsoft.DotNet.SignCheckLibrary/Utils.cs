@@ -19,6 +19,9 @@ public static class Utils
 
     public static readonly char[] WildCards = new char[] { '*', '?' };
 
+    private static readonly object s_publicKeysLock = new object();
+    private static bool s_publicKeysConfigured;
+
     public static string[] GetDirectories(string path, string searchPattern, SearchOption searchOption)
     {
         if (path.IndexOfAny(WildCards) > -1)
@@ -227,8 +230,21 @@ public static class Utils
 
     /// <summary>
     /// Download the Microsoft, Azure Linux, and .NET release public keys and import them into the keyring.
+    /// The keys are only imported once per process.
     /// </summary>
     public static void DownloadAndConfigurePublicKeys(string tempDir)
+    {
+        lock (s_publicKeysLock)
+        {
+            if (!s_publicKeysConfigured)
+            {
+                DownloadAndImportPublicKeys(tempDir);
+                s_publicKeysConfigured = true;
+            }
+        }
+    }
+
+    private static void DownloadAndImportPublicKeys(string tempDir)
     {
         string[] keyUrls = new string[]
         {

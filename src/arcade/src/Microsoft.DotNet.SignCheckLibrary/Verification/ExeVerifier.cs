@@ -5,6 +5,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using Microsoft.SignCheck.Interop.PortableExecutable;
 using Microsoft.SignCheck.Logging;
 using Microsoft.SignCheck.Verification.BurnBundle;
 
@@ -28,7 +29,9 @@ public class ExeVerifier : PortableExecutableVerifier
         // the containing executable's Authenticode signature is still verified above.
         if (VerifyRecursive && RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
-            if (PEHeader.ImageSectionHeaders.Select(s => s.SectionName).Contains(".wixburn"))
+            var peHeader = new PortableExecutableHeader(svr.FullPath);
+
+            if (peHeader.ImageSectionHeaders.Select(s => s.SectionName).Contains(".wixburn"))
             {
                 Log.WriteMessage(LogVerbosity.Diagnostic, SignCheckResources.DiagSectionHeader, ".wixburn");
                 Log.WriteMessage(LogVerbosity.Detailed, SignCheckResources.WixBundle, svr.FullPath);
@@ -37,7 +40,7 @@ public class ExeVerifier : PortableExecutableVerifier
                 {
                     Log.WriteMessage(LogVerbosity.Diagnostic, SignCheckResources.DiagExtractingFileContents, svr.TempPath);
 
-                    if (BurnReader.ExtractContainers(svr.FullPath, PEHeader, svr.TempPath))
+                    if (BurnReader.ExtractContainers(svr.FullPath, peHeader, svr.TempPath))
                     {
                         foreach (string file in Directory.EnumerateFiles(svr.TempPath, "*.*", SearchOption.AllDirectories))
                         {
