@@ -20,12 +20,12 @@ parameters:
   default: false
   
 # These are not expected to be passed it but rather just object variables reused below
-# Validation jobs share the (servicing XL) build pool, so run them at low priority
+# Validation jobs don't need XL agents, so run them on the regular build pool at low priority
 # to let build jobs get agents first.
 - name: pool_Linux
   type: object
   default:
-    name: $(defaultPoolName)
+    name: $(nonXLPoolName)
     image: $(poolImage_Linux)
     demands:
     - ImageOverride -equals $(poolImage_Linux)
@@ -44,7 +44,7 @@ parameters:
 - name: pool_Windows
   type: object
   default:
-    name: $(defaultPoolName)
+    name: $(nonXLPoolName)
     image: $(poolImage_Windows)
     demands:
     - ImageOverride -equals $(poolImage_Windows)
