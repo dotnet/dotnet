@@ -39,7 +39,7 @@ jobs:
     fetchTags: false
     retryCountOnTaskFailure: 5
     fetchFilter: blob:none
-    sparseCheckoutDirectories: eng .config test # Reduce checkout time by excluding unused directories
+    sparseCheckoutDirectories: eng .config test src/scenario-tests/src/Microsoft.DotNet.ScenarioTests.Common # Reduce checkout time by excluding unused directories
 
   - script: |
       # Pre-install the Azure DevOps extension using the dnceng PyPI feed under network isolation
