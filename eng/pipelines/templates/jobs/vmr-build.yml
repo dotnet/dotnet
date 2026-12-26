@@ -922,7 +922,9 @@ jobs:
             # Preserve HOME across the sudo boundary so the Azure Artifacts credential
             # provider provisioned by NuGetAuthenticate can locate the credentials it
             # cached for internal-feed restore.
-            customPreBuildArgs="$customPreBuildArgs sudo -E --preserve-env=HOME unshare -n"
+            # .NET stores the locks of a user in HOME too, but rejects the directory if it belongs
+            # to someone else. The compiler server can't be used then, so give root its own directory.
+            customPreBuildArgs="$customPreBuildArgs sudo -E --preserve-env=HOME XDG_RUNTIME_DIR=/run unshare -n"
           fi
 
           if [[ '${{ parameters.enablePoison }}' == 'True' ]]; then
@@ -1017,8 +1019,9 @@ jobs:
           if [[ '${{ parameters.runOnline }}' == 'False' ]]; then
             # Preserve HOME across the sudo boundary so the Azure Artifacts credential
             # provider provisioned by NuGetAuthenticate can locate the credentials it
-            # cached for internal-feed restore.
-            customPreBuildArgs="$customPreBuildArgs sudo -E --preserve-env=HOME"
+            # cached for internal-feed restore. XDG_RUNTIME_DIR is needed for the compiler server,
+            # see the build step.
+            customPreBuildArgs="$customPreBuildArgs sudo -E --preserve-env=HOME XDG_RUNTIME_DIR=/run"
           fi
 
           if [[ '${{ parameters.buildSourceOnly }}' == 'True' ]]; then
