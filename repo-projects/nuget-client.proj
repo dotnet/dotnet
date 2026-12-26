@@ -22,10 +22,6 @@
     <BuildArgs Condition="'$(NetPrevious)' != ''">$(BuildArgs) /p:NetPrevious=$(NetPrevious)</BuildArgs>
     <BuildArgs>$(BuildArgs) /p:NetMinimum=$(NetMinimum)</BuildArgs>
 
-    <!-- nuget-client references MicroBuild globally, which signs every package during pack. SignTool signs them again
-         afterwards. The repo's own pipeline passes this property as well. -->
-    <BuildArgs>$(BuildArgs) /p:MicroBuild_SigningEnabled=false</BuildArgs>
-
     <!-- This is a default in the arcade sdk which nuget-client doesn't use. -->
     <BuildArgs Condition="'$(OfficialBuild)' == 'true'">$(BuildArgs) /p:NuGetAudit=false</BuildArgs>
   </PropertyGroup>
