@@ -6,9 +6,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Threading;
 using FluentAssertions;
 using Microsoft.Arcade.Test.Common;
 using Microsoft.Build.Framework;
@@ -2048,6 +2051,49 @@ $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "test.rpm"
         }
 
         ValidateFileSignInfos(itemsToSign, strongNameSignInfo, fileSignInfo, s_fileExtensionSignInfo, expectedFilesToBeSigned.ToArray());
+    }
+#endif
+
+#if !NETFRAMEWORK
+    [Fact]
+    public async System.Threading.Tasks.Task PublicKeyDownloadIsRetried()
+    {
+        var server = new BusyServer(rejectedRequests: 2);
+        using var client = new HttpClient(server);
+        var log = new TaskLoggingHelper(new FakeBuildEngine(_output), "TestLog");
+
+        byte[] key = await VerifySignatures.DownloadWithRetryAsync(client, "https://example.com/key.asc", TimeSpan.Zero, log);
+
+        key.Should().Equal(BusyServer.Content);
+        server.Requests.Should().Be(3);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task PublicKeyDownloadFailsAfterLastAttempt()
+    {
+        var server = new BusyServer(rejectedRequests: int.MaxValue);
+        using var client = new HttpClient(server);
+        var log = new TaskLoggingHelper(new FakeBuildEngine(_output), "TestLog");
+
+        Func<System.Threading.Tasks.Task> download = () => VerifySignatures.DownloadWithRetryAsync(client, "https://example.com/key.asc", TimeSpan.Zero, log);
+
+        await download.Should().ThrowAsync<HttpRequestException>().WithMessage("*503*");
+        server.Requests.Should().Be(VerifySignatures.MaxDownloadAttempts);
+    }
+
+    private sealed class BusyServer(int rejectedRequests) : HttpMessageHandler
+    {
+        public static readonly byte[] Content = [1, 2, 3];
+
+        public int Requests { get; private set; }
+
+        protected override System.Threading.Tasks.Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            return System.Threading.Tasks.Task.FromResult(Requests <= rejectedRequests
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Content) });
+        }
     }
 #endif
 
