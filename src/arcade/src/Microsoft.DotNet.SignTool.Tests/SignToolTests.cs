@@ -2559,20 +2559,16 @@ $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "Container
             { "581d91ccdfc4ea9c", new List<SignInfo>{ new SignInfo(certificate: "ArcadeCertTest", strongName: "ArcadeStrongTest") } }
         };
 
-        // Block the round of the package until the round of the engine starts.
-        using var engineRoundStarted = new System.Threading.ManualResetEventSlim();
-        bool roundsOverlapped = false;
+        // The rounds of the package and the engine wait for each other, so this only works if they run in parallel.
+        using var bothRoundsStarted = new System.Threading.Barrier(participantCount: 2);
+        int overlappingRounds = 0;
         var buildEngine = new FakeBuildEngine
         {
             OnSigningRound = round =>
             {
-                if (round == 1)
+                if (round is 1 or 2 && bothRoundsStarted.SignalAndWait(TimeSpan.FromSeconds(30)))
                 {
-                    roundsOverlapped = engineRoundStarted.Wait(TimeSpan.FromSeconds(30));
-                }
-                else if (round == 2)
-                {
-                    engineRoundStarted.Set();
+                    System.Threading.Interlocked.Increment(ref overlappingRounds);
                 }
             }
         };
@@ -2599,7 +2595,7 @@ $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "MsiBootst
         wixToolsPath: GetWixToolPath(),
         buildEngine: buildEngine);
 
-        roundsOverlapped.Should().BeTrue();
+        overlappingRounds.Should().Be(2);
     }
 
     [WindowsOnlyFact]
