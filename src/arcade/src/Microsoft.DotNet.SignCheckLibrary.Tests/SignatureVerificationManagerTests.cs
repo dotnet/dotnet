@@ -23,10 +23,11 @@ public class SignatureVerificationManagerTests
         try
         {
             // The files are verified concurrently, largest first. Alternate between small and large files, and list each
-            // of them twice: tarballs are opened exclusively, so the same one must not be verified twice at a time.
+            // of them three times, once with a different path. Tarballs are opened exclusively, so the same one must not
+            // be verified twice at a time.
             string[] files = Enumerable.Range(0, 64)
                 .Select(i => CreateArchive(directory, $"archive{i}", contentSize: i % 2 == 0 ? 1_000 : 1_000_000))
-                .SelectMany(file => new[] { file, file })
+                .SelectMany(file => new[] { file, file, Path.Combine(directory, ".", Path.GetFileName(file)) })
                 .ToArray();
 
             Log log = new(logFile: null, errorFile: null, resultsFile: null, LogVerbosity.Normal, consoleOutput: false);
@@ -34,7 +35,7 @@ public class SignatureVerificationManagerTests
 
             List<SignatureVerificationResult> results = manager.VerifyFiles(files).ToList();
 
-            Assert.Equal(files, results.Select(result => result.FullPath));
+            Assert.Equal(files.Select(Path.GetFullPath), results.Select(result => result.FullPath));
             Assert.All(results, result => Assert.Equal(
                 $"{result.Filename}/{Path.GetFileNameWithoutExtension(result.Filename)}.txt",
                 Assert.Single(result.NestedResults).VirtualPath));

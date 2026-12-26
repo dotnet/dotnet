@@ -133,11 +133,12 @@ public class SignatureVerificationManager
         string[] filesToVerify = files.ToArray();
         var results = new ConcurrentDictionary<string, SignatureVerificationResult>();
 
-        // Verify a file that is listed more than once only once, as some checks open it exclusively.
+        // Some checks open a file exclusively, so verify paths that point to the same file one after the other.
         // Start with the largest files so that none of them is left running alone at the end.
-        string[] largestFirst = filesToVerify
+        IGrouping<string, string>[] largestFirst = filesToVerify
             .Distinct()
-            .OrderByDescending(path => new FileInfo(path) is { Exists: true } file ? file.Length : 0)
+            .GroupBy(Path.GetFullPath, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(paths => new FileInfo(paths.Key) is { Exists: true } file ? file.Length : 0)
             .ToArray();
 
         var parallelOptions = new ParallelOptions
@@ -149,7 +150,13 @@ public class SignatureVerificationManager
         Parallel.ForEach(
             Partitioner.Create(largestFirst, EnumerablePartitionerOptions.NoBuffering),
             parallelOptions,
-            file => results[file] = VerifyTopLevelFile(file));
+            paths =>
+            {
+                foreach (string file in paths)
+                {
+                    results[file] = VerifyTopLevelFile(file);
+                }
+            });
 
         Results.AddRange(filesToVerify.Select(file => results[file]));
         return Results;
