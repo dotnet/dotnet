@@ -347,9 +347,10 @@ public class SignToolTests : IDisposable
         string[] expectedXmlElementsPerSigningRound,
         Dictionary<string, List<AdditionalCertificateInformation>> additionalCertificateInfo = null,
         string wix3ToolsPath = null,
-        string wixToolsPath = null)
+        string wixToolsPath = null,
+        FakeBuildEngine buildEngine = null)
     {
-        var buildEngine = new FakeBuildEngine();
+        buildEngine ??= new FakeBuildEngine();
 
         var task = new SignToolTask { BuildEngine = buildEngine };
 
@@ -379,7 +380,7 @@ public class SignToolTests : IDisposable
 
         // The list of files that would be signed was captured inside the FakeBuildEngine,
         // here we check if that matches what we expected
-        var actualXmlElementsPerSigningRound = buildEngine.FilesToSign.Select(round => string.Join(Environment.NewLine, round));
+        var actualXmlElementsPerSigningRound = buildEngine.FilesToSign.OrderBy(entry => entry.Round).Select(entry => string.Join(Environment.NewLine, entry.Files));
         actualXmlElementsPerSigningRound.Count().Should().Be(expectedXmlElementsPerSigningRound.Length);
         int i = 0;
         foreach (var actual in actualXmlElementsPerSigningRound)
@@ -1251,6 +1252,41 @@ $@"
 
 $@"
 <FilesToSign Include=""{Uri.EscapeDataString(GetResourcePath("NestedContainer.1.0.0.nupkg"))}"">
+  <Authenticode>NuGet</Authenticode>
+</FilesToSign>"
+        });
+    }
+
+    [Fact]
+    public void NestedUnsignedContainerDoesNotDelaySigningOfItsParent()
+    {
+        var itemsToSign = new List<ItemToSign>()
+        {
+            new ItemToSign(GetResourcePath("Simple.nupkg")),
+            // The assemblies in this package are nested in 'test.zip', which gets repacked but not signed.
+            new ItemToSign(GetResourcePath("PackageWithZip.nupkg"))
+        };
+
+        var strongNameSignInfo = new Dictionary<string, List<SignInfo>>()
+        {
+            { "581d91ccdfc4ea9c", new List<SignInfo>{ new SignInfo(certificate: "ArcadeCertTest", strongName: "ArcadeStrongTest") } }
+        };
+
+        ValidateGeneratedProject(itemsToSign, strongNameSignInfo, new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>(), s_fileExtensionSignInfo, new[]
+        {
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "2", "Simple.dll"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>
+<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "7", "NativeLibrary.dll"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>
+<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "8", "SOS.NETCore.dll"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>",
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "Simple.nupkg"))}"">
+  <Authenticode>NuGet</Authenticode>
+</FilesToSign>
+<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "PackageWithZip.nupkg"))}"">
   <Authenticode>NuGet</Authenticode>
 </FilesToSign>"
         });
@@ -2549,6 +2585,61 @@ $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "Container
         wix3ToolsPath: GetWix3ToolPath(),
         wixToolsPath: GetWixToolPath());
 
+    }
+
+    [WindowsOnlyFact]
+    [Trait("Category", "SkipWhenLiveUnitTesting")]
+    public void BundleEngineIsSignedInParallelWithOtherFiles()
+    {
+        var itemsToSign = new List<ItemToSign>()
+        {
+            new ItemToSign(GetResourcePath("Simple.nupkg")),
+            new ItemToSign(GetResourcePath("MsiBootstrapper.exe")),
+            new ItemToSign(GetResourcePath("MsiBootstrapper.exe.wixpack.zip"))
+        };
+
+        var strongNameSignInfo = new Dictionary<string, List<SignInfo>>()
+        {
+            { "581d91ccdfc4ea9c", new List<SignInfo>{ new SignInfo(certificate: "ArcadeCertTest", strongName: "ArcadeStrongTest") } }
+        };
+
+        // The rounds of the package and the engine wait for each other, so this only works if they run in parallel.
+        using var bothRoundsStarted = new System.Threading.Barrier(participantCount: 2);
+        int overlappingRounds = 0;
+        var buildEngine = new FakeBuildEngine
+        {
+            OnSigningRound = round =>
+            {
+                if (round is 1 or 2 && bothRoundsStarted.SignalAndWait(TimeSpan.FromSeconds(30)))
+                {
+                    System.Threading.Interlocked.Increment(ref overlappingRounds);
+                }
+            }
+        };
+
+        ValidateGeneratedProject(itemsToSign, strongNameSignInfo, new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>(), s_fileExtensionSignInfo, new[]
+        {
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "2", "Simple.dll"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>
+<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "6", "ABCDEFG/MsiSetup.msi"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>",
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "Simple.nupkg"))}"">
+  <Authenticode>NuGet</Authenticode>
+</FilesToSign>",
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "engines", "0", "MsiBootstrapper.exe-engine.exe"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>",
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "MsiBootstrapper.exe"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>"
+        },
+        wix3ToolsPath: GetWix3ToolPath(),
+        wixToolsPath: GetWixToolPath(),
+        buildEngine: buildEngine);
+
+        overlappingRounds.Should().Be(2);
     }
 
     [WindowsOnlyFact]
