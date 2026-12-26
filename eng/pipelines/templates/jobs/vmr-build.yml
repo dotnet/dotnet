@@ -483,7 +483,7 @@ jobs:
       sbomEnabled: true
 
     # Using build artifacts to enable publishing the vertical manifests to a single artifact from different jobs
-    - ${{ if ne(parameters.buildSourceOnly, true) }}:
+    - ${{ if and(ne(parameters.buildSourceOnly, true), ne(parameters.skipBuild, true)) }}:
       - output: buildArtifacts
         PathtoPublish: $(Build.ArtifactStagingDirectory)/artifacts/manifests/${{ parameters.configuration }}/$(Agent.JobName).xml
         ArtifactName: VerticalManifests
@@ -676,14 +676,15 @@ jobs:
           microbuildUseESRP: false
 
   - ${{ if eq(parameters.targetOS, 'windows') }}:
-    # Node is a toolset dependency to build aspnetcore
-    # Keep in sync with aspnetcore: https://github.com/dotnet/aspnetcore/blob/7d5309210d8f7bae8fa074da495e9d009d67f1b4/.azure/pipelines/ci.yml#L719-L722
-    # Pinned to 24.14.1 to work around npm ci exit code 57005 bug in Node 24.15.
-    # Tracking issue to revert: https://github.com/dotnet/aspnetcore/issues/66501
-    - task: UseNode@1
-      displayName: Install Node 24.14.1
-      inputs:
-        version: 24.14.1
+    - ${{ if ne(parameters.skipBuild, 'true') }}:
+      # Node is a toolset dependency to build aspnetcore
+      # Keep in sync with aspnetcore: https://github.com/dotnet/aspnetcore/blob/7d5309210d8f7bae8fa074da495e9d009d67f1b4/.azure/pipelines/ci.yml#L719-L722
+      # Pinned to 24.14.1 to work around npm ci exit code 57005 bug in Node 24.15.
+      # Tracking issue to revert: https://github.com/dotnet/aspnetcore/issues/66501
+      - task: UseNode@1
+        displayName: Install Node 24.14.1
+        inputs:
+          version: 24.14.1
 
     - ${{ if eq(parameters.signDac, 'true') }}:
       - template: ../steps/setup-diagnostics-esrp.yml@self
@@ -711,27 +712,28 @@ jobs:
       displayName: Enable WER LocalDumps for crossgen2
       continueOnError: true
 
-    - script: build.cmd
-        $(baseArguments)
-        $(signArguments)
-        $(baseProperties)
-        /p:ArtifactsStagingDir=$(Build.ArtifactStagingDirectory)
-        $(targetProperties)
-        $(signProperties)
-        $(buildPassProperties)
-        $(runtimeSourceFeedKeyProperties)
-        $(_SignDiagnosticFilesArgs)
-        ${{ parameters.extraProperties }}
-      displayName: Build
-      workingDirectory: ${{ variables.sourcesPath }}
-      ${{ if or(and(eq(parameters.buildSourceOnly, true), eq(parameters.setSourceDateEpoch, true)), eq(parameters.sign, 'true')) }}:
-        env:
-          ${{ if and(eq(parameters.buildSourceOnly, true), eq(parameters.setSourceDateEpoch, true)) }}:
-            SOURCE_DATE_EPOCH: $(SOURCE_DATE_EPOCH)
-          ${{ if eq(parameters.sign, 'true') }}:
-            SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-            ${{ if eq(parameters.signDac, 'true') }}:
-              ESRP_TOKEN: $(System.AccessToken)
+    - ${{ if ne(parameters.skipBuild, 'true') }}:
+      - script: build.cmd
+          $(baseArguments)
+          $(signArguments)
+          $(baseProperties)
+          /p:ArtifactsStagingDir=$(Build.ArtifactStagingDirectory)
+          $(targetProperties)
+          $(signProperties)
+          $(buildPassProperties)
+          $(runtimeSourceFeedKeyProperties)
+          $(_SignDiagnosticFilesArgs)
+          ${{ parameters.extraProperties }}
+        displayName: Build
+        workingDirectory: ${{ variables.sourcesPath }}
+        ${{ if or(and(eq(parameters.buildSourceOnly, true), eq(parameters.setSourceDateEpoch, true)), eq(parameters.sign, 'true')) }}:
+          env:
+            ${{ if and(eq(parameters.buildSourceOnly, true), eq(parameters.setSourceDateEpoch, true)) }}:
+              SOURCE_DATE_EPOCH: $(SOURCE_DATE_EPOCH)
+            ${{ if eq(parameters.sign, 'true') }}:
+              SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+              ${{ if eq(parameters.signDac, 'true') }}:
+                ESRP_TOKEN: $(System.AccessToken)
 
     - ${{ if eq(parameters.tagPipelineBuildWithSdkVersion, true) }}:
       - pwsh: |
@@ -750,6 +752,8 @@ jobs:
         displayName: Tag build with SDK version
 
     - ${{ if and(eq(parameters.runTests, 'True'), not(parameters.isCodeqlActive)) }}:
+      - ${{ parameters.testInitSteps }}
+
       - script: build.cmd
           $(baseArguments)
           $(targetProperties)
@@ -1208,7 +1212,7 @@ jobs:
       continueOnError: true
 
     # Using build artifacts to enable publishing the vertical manifests to a single artifact from different jobs
-    - ${{ if ne(parameters.buildSourceOnly, true) }}:
+    - ${{ if and(ne(parameters.buildSourceOnly, true), ne(parameters.skipBuild, true)) }}:
       - task: PublishBuildArtifacts@1
         inputs:
           PathtoPublish: $(Build.ArtifactStagingDirectory)/artifacts/manifests/${{ parameters.configuration }}/$(Agent.JobName).xml

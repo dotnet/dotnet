@@ -33,7 +33,7 @@
       <RuntimeHostConfigurationOption Include="$(MSBuildProjectName).PortableRid">
         <Value>$(PortableTargetRid)</Value>
       </RuntimeHostConfigurationOption>
-      <RuntimeHostConfigurationOption Include="$(MSBuildProjectName).BinariesReportFile">
+      <RuntimeHostConfigurationOption Include="$(MSBuildProjectName).BinariesReportFile" Condition="'$(SkipDetectBinaries)' != 'true'">
         <Value>$(BinariesReportFile)</Value>
       </RuntimeHostConfigurationOption>
       <RuntimeHostConfigurationOption Include="$(MSBuildProjectName).RepoRoot">
