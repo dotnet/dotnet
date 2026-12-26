@@ -264,6 +264,9 @@ variables:
       ]
   - name: shortStackPoolName
     value: $(DncEngPublicBuildPool)
+  # Regular-size (non-XL) build pool for jobs that don't need XL agents, e.g. validation jobs.
+  - name: nonXLPoolName
+    value: $(DncEngPublicBuildPool)
   - name: poolImage_Linux
     value: build.azurelinux.3.amd64.open
   - name: poolImage_LinuxArm64
@@ -290,6 +293,9 @@ variables:
         )
       ]
   - name: shortStackPoolName
+    value: $(DncEngInternalBuildPool)
+  # Regular-size (non-XL) build pool for jobs that don't need XL agents, e.g. validation jobs.
+  - name: nonXLPoolName
     value: $(DncEngInternalBuildPool)
   - name: poolImage_Linux
     value: build.azurelinux.3.amd64
