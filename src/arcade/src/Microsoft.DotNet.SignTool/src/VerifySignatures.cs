@@ -17,17 +17,24 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using Microsoft.DotNet.Build.Tasks.Installers;
+using Task = System.Threading.Tasks.Task;
 
 namespace Microsoft.DotNet.SignTool;
 
 internal class VerifySignatures
 {
 #if !NET472
+    internal const int MaxDownloadAttempts = 7;
+
     private static readonly HttpClient client = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
+    private static readonly object publicKeysLock = new();
+    private static Task publicKeysImport;
 #endif
+
     internal static SigningStatus IsSignedDeb(TaskLoggingHelper log, string filePath)
     {
 # if NET472
@@ -47,15 +54,13 @@ internal class VerifySignatures
         // https://microsoft.sharepoint.com/teams/prss/esrp/info/SitePages/Linux%20GPG%20Signing.aspx
         try
         {
-            DownloadAndConfigurePublicKeys(tempDir);
-
             string debianBinary = ExtractDebContainerEntry(filePath, "debian-binary", tempDir);
             string controlTar = ExtractDebContainerEntry(filePath, "control.tar", tempDir);
             string dataTar = ExtractDebContainerEntry(filePath, "data.tar", tempDir);
             RunCommand($"cat {debianBinary} {controlTar} {dataTar} > {tempDir}/combined-contents");
 
             string gpgOrigin = ExtractDebContainerEntry(filePath, "_gpgorigin", tempDir);
-            return GPGVerifySignature(gpgOrigin, $"{tempDir}/combined-contents");
+            return GPGVerifySignature(log, filePath, gpgOrigin, $"{tempDir}/combined-contents");
         }
         catch(Exception e)
         {
@@ -87,8 +92,6 @@ internal class VerifySignatures
 
         try
         {
-            DownloadAndConfigurePublicKeys(tempDir);
-
             string signableContent = Path.Combine(tempDir, "signableContent");
             string pgpSignableContent = Path.Combine(tempDir, "pgpSignableContent");
 
@@ -111,7 +114,7 @@ internal class VerifySignatures
                 RpmPackage.GetSignableContent(rpmPackageStream).CopyTo(signableContentStream);
             }
 
-            return GPGVerifySignature(pgpSignableContent, signableContent);
+            return GPGVerifySignature(log, filePath, pgpSignableContent, signableContent);
         }
         catch (Exception e)
         {
@@ -258,7 +261,21 @@ internal class VerifySignatures
     }
 
 # if !NET472
-    private static void DownloadAndConfigurePublicKeys(string tempDir)
+    /// <summary>
+    /// Imports the public keys once per process. Builds verify many packages, so downloading the keys
+    /// for each of them makes it likely that a request fails.
+    /// </summary>
+    private static void ImportPublicKeys(TaskLoggingHelper log)
+    {
+        lock (publicKeysLock)
+        {
+            publicKeysImport ??= Task.Run(() => DownloadAndImportPublicKeysAsync(log));
+        }
+
+        publicKeysImport.GetAwaiter().GetResult();
+    }
+
+    private static async Task DownloadAndImportPublicKeysAsync(TaskLoggingHelper log)
     {
         string[] keyUrls = new string[]
         {
@@ -267,22 +284,55 @@ internal class VerifySignatures
             "https://packages.microsoft.com/keys/microsoft-rolling.asc", // Non-SHA1 Microsoft public keys for non-Azure Linux distributions
             "https://raw.githubusercontent.com/microsoft/azurelinux/3.0/SPECS/azurelinux-repos/MICROSOFT-RPM-GPG-KEY" // Azure linux public key
         };
-        foreach (string keyUrl in keyUrls)
+
+        string tempDir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(tempDir);
+        try
         {
-            string keyPath = Path.Combine(tempDir, Path.GetFileName(keyUrl));
-            using (Stream stream = client.GetStreamAsync(keyUrl).Result)
+            foreach (string keyUrl in keyUrls)
             {
-                using (FileStream fileStream = File.Create(keyPath))
-                {
-                    stream.CopyTo(fileStream);
-                }
+                string keyPath = Path.Combine(tempDir, Path.GetFileName(keyUrl));
+                File.WriteAllBytes(keyPath, await DownloadWithRetryAsync(client, keyUrl, TimeSpan.FromSeconds(1), log));
+                RunCommand($"gpg --import {keyPath}");
             }
-            RunCommand($"gpg --import {keyPath}");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
         }
     }
 
-    private static SigningStatus GPGVerifySignature(string signatureFile, string contentFile)
+    internal static async Task<byte[]> DownloadWithRetryAsync(HttpClient client, string url, TimeSpan initialDelay, TaskLoggingHelper log)
     {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await client.GetByteArrayAsync(url);
+            }
+            catch (Exception e) when (IsDownloadError(e) && attempt < MaxDownloadAttempts)
+            {
+                TimeSpan delay = initialDelay * Math.Pow(2, attempt - 1);
+                log.LogMessage(MessageImportance.High, $"Failed to download {url}, trying again in {delay.TotalSeconds} s: {e.Message}");
+                await Task.Delay(delay);
+            }
+        }
+    }
+
+    private static bool IsDownloadError(Exception e) => e is HttpRequestException or TaskCanceledException;
+
+    private static SigningStatus GPGVerifySignature(TaskLoggingHelper log, string filePath, string signatureFile, string contentFile)
+    {
+        try
+        {
+            ImportPublicKeys(log);
+        }
+        catch (Exception e) when (IsDownloadError(e))
+        {
+            log.LogError($"The signature of {filePath} can't be verified, because the public keys can't be downloaded: {e.Message}");
+            return SigningStatus.Unknown;
+        }
+
         // 'gpg --verify' will return a non-zero exit code if the signature is invalid
         // We don't want to throw an exception in that case, so we pass throwOnError: false
         string output = RunCommand($"gpg --verify {signatureFile} {contentFile}", throwOnError: false);
