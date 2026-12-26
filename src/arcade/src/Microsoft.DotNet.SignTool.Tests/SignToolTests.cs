@@ -3614,11 +3614,16 @@ $@"
     [Fact]
     public void SkipMachOFilesSignedByMicrosoft()
     {
+        const string Microsoft = "Developer ID Application: Microsoft Corporation (UBF8T346G9)";
+
         var itemsToSign = new List<ItemToSign>()
         {
-            new ItemToSign(CreateMachO("microsoft.dylib", "Developer ID Application: Microsoft Corporation (UBF8T346G9)"), "123"),
-            new ItemToSign(CreateMachO("thirdparty.dylib", "Developer ID Application: Contoso (ABCDE12345)"), "123"),
-            new ItemToSign(CreateMachO("adhoc.dylib", signer: null), "123"),
+            CreateMachO("microsoft.dylib", Microsoft),
+            CreateMachO("thirdparty.dylib", "Developer ID Application: Contoso (ABCDE12345)"),
+            CreateMachO("adhoc.dylib", signer: null),
+            CreateMachO("modified.dylib", Microsoft, file => file[24]++),
+            CreateMachO("modifieddirectory.dylib", Microsoft, file => file[88]++),
+            CreateMachO("invalidlength.dylib", Microsoft, file => file.AsSpan(156, 4).Clear()),
         };
 
         var strongNameSignInfo = new Dictionary<string, List<SignInfo>>();
@@ -3628,42 +3633,55 @@ $@"
         {
             "File 'thirdparty.dylib' Certificate='DylibCertificate'",
             "File 'adhoc.dylib' Certificate='DylibCertificate'",
+            "File 'modified.dylib' Certificate='DylibCertificate'",
+            "File 'modifieddirectory.dylib' Certificate='DylibCertificate'",
+            "File 'invalidlength.dylib' Certificate='DylibCertificate'",
         });
     }
 
     /// <summary>
     /// Creates a minimal Mach-O file with a code signature. Without a signer, the signature is ad-hoc.
     /// </summary>
-    private string CreateMachO(string name, string signer)
+    private ItemToSign CreateMachO(string name, string signer, Action<byte[]> modifyAfterSigning = null)
     {
+        const int CodeSize = 48;
+        const int SignatureSize = 4096;
+
+        // 64-bit header and a single load command, LC_CODE_SIGNATURE, that points to the data after it
+        byte[] code = GetBytes(bigEndian: false, 0xFEEDFACF, 0x0100000C, 0, 6, 1, 16, 0, 0, 0x1D, 16, CodeSize, SignatureSize);
+
+        // Code directory: hashes start at offset 44, no special slots, 1 page, hash size 32, SHA-256, page size 2^12
+        byte[] codeDirectory = [.. GetBytes(bigEndian: true, 0xFADE0C02, 76, 0x20100, 0, 44, 0, 0, 1, CodeSize, 0x2002000C, 0), .. SHA256.HashData(code)];
+
         byte[] cms = [];
         if (signer != null)
         {
             using var key = RSA.Create(2048);
             using var certificate = new CertificateRequest($"CN={signer}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
                 .CreateSelfSigned(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1));
-            var signedCms = new SignedCms(new ContentInfo([1]), detached: true);
+            var signedCms = new SignedCms(new ContentInfo(codeDirectory), detached: true);
             signedCms.ComputeSignature(new CmsSigner(certificate) { IncludeOption = X509IncludeOption.EndCertOnly });
             cms = signedCms.Encode();
         }
 
+        // The code signature starts with an index of its two blobs, the code directory and the CMS signature
+        byte[] file =
+        [
+            .. code,
+            .. GetBytes(bigEndian: true, 0xFADE0CC0, (uint)(112 + cms.Length), 2, 0, 28, 0x10000, 104),
+            .. codeDirectory,
+            .. GetBytes(bigEndian: true, 0xFADE0B01, (uint)(8 + cms.Length)),
+            .. cms,
+        ];
+        Array.Resize(ref file, CodeSize + SignatureSize);
+        modifyAfterSigning?.Invoke(file);
+
         string path = Path.Combine(_tmpDir, name);
-        using var writer = new BinaryWriter(File.Create(path));
+        File.WriteAllBytes(path, file);
+        return new ItemToSign(path, "123");
 
-        // 64-bit header and a single load command, LC_CODE_SIGNATURE, that points to the data after it
-        foreach (uint value in new uint[] { 0xFEEDFACF, 0x0100000C, 0, 6, 1, 16, 0, 0, 0x1D, 16, 48, (uint)(28 + cms.Length) })
-        {
-            writer.Write(value);
-        }
-
-        // Big-endian code signature that only contains the blob for the CMS signature
-        foreach (uint value in new uint[] { 0xFADE0CC0, (uint)(28 + cms.Length), 1, 0x10000, 20, 0xFADE0B01, (uint)(8 + cms.Length) })
-        {
-            writer.Write(BinaryPrimitives.ReverseEndianness(value));
-        }
-
-        writer.Write(cms);
-        return path;
+        static byte[] GetBytes(bool bigEndian, params uint[] values)
+            => values.SelectMany(value => BitConverter.GetBytes(bigEndian ? BinaryPrimitives.ReverseEndianness(value) : value)).ToArray();
     }
 
     [Fact]

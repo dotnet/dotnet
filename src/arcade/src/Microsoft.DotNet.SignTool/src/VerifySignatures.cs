@@ -174,83 +174,98 @@ internal class VerifySignatures
     }
 
     /// <summary>
-    /// Checks if a Mach-O file is already signed by Microsoft. Everything else still needs to be signed: SignCheck
-    /// doesn't accept other signers, and the ad-hoc signatures that linkers add have no signer at all.
+    /// Checks if a Mach-O file is already signed by Microsoft and wasn't modified afterwards. Everything else still needs
+    /// to be signed: SignCheck doesn't accept other signers, and the ad-hoc signatures that linkers add have no signer.
     /// </summary>
     internal static SigningStatus IsSignedMachO(string filePath)
     {
         try
         {
-            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            byte[] cms = ReadMachOCmsSignature(stream);
-            if (cms.Length == 0)
-            {
-                return SigningStatus.NotSigned;
-            }
-
-            var signedCms = new SignedCms();
-            signedCms.Decode(cms);
-            string signer = signedCms.SignerInfos[0].Certificate?.GetNameInfo(X509NameType.SimpleName, forIssuer: false);
-
-            return signer?.StartsWith("Developer ID Application: Microsoft Corporation", StringComparison.Ordinal) == true ?
-                SigningStatus.Signed : SigningStatus.NotSigned;
+            return IsSignedMachO(File.ReadAllBytes(filePath)) ? SigningStatus.Signed : SigningStatus.NotSigned;
         }
-        catch (Exception e) when (e is EndOfStreamException or CryptographicException)
+        catch (Exception e) when (e is ArgumentException or CryptographicException)
         {
+            // The file has invalid offsets or lengths, or an invalid signature.
             return SigningStatus.Unknown;
         }
     }
 
-    /// <summary>
-    /// Reads the CMS signature of a Mach-O file. It's empty if the file has no signature or only an ad-hoc one.
-    /// </summary>
-    private static byte[] ReadMachOCmsSignature(Stream stream)
+    private static bool IsSignedMachO(ReadOnlySpan<byte> file)
     {
         const uint MachO64Magic = 0xFEEDFACF;
         const uint LC_CODE_SIGNATURE = 0x1D;
+        const uint CSSLOT_CODEDIRECTORY = 0;
         const uint CSSLOT_SIGNATURESLOT = 0x10000;
         const int BlobHeaderSize = 8;
 
-        using var reader = new BinaryReader(stream);
-
         // The load commands follow the header. One of them points to the code signature.
-        long command = ReadUInt32At(0) == MachO64Magic ? 32 : 28;
-        uint remainingCommands = ReadUInt32At(16);
-        while (remainingCommands > 0 && ReadUInt32At(command) != LC_CODE_SIGNATURE)
+        ReadOnlySpan<byte> command = file.Slice(BinaryPrimitives.ReadUInt32LittleEndian(file) == MachO64Magic ? 32 : 28);
+        uint remainingCommands = BinaryPrimitives.ReadUInt32LittleEndian(file.Slice(16));
+        while (remainingCommands > 0 && BinaryPrimitives.ReadUInt32LittleEndian(command) != LC_CODE_SIGNATURE)
         {
-            command += ReadUInt32At(command + 4);
+            command = command.Slice(BinaryPrimitives.ReadInt32LittleEndian(command.Slice(4)));
             remainingCommands--;
         }
 
         if (remainingCommands == 0)
         {
-            return [];
+            return false;
         }
 
         // The code signature is big-endian and starts with an index of its blobs: a type and an offset for each.
-        long signature = ReadUInt32At(command + 8);
-        uint blobCount = ReadBigEndianUInt32At(signature + 8);
-        for (uint i = 0; i < blobCount; i++)
+        ReadOnlySpan<byte> signature = file.Slice(BinaryPrimitives.ReadInt32LittleEndian(command.Slice(8)));
+        ReadOnlySpan<byte> codeDirectory = default;
+        ReadOnlySpan<byte> cms = default;
+        int blobCount = BinaryPrimitives.ReadInt32BigEndian(signature.Slice(8));
+        for (int i = 0; i < blobCount; i++)
         {
-            long entry = signature + 12 + i * 8;
-            if (ReadBigEndianUInt32At(entry) == CSSLOT_SIGNATURESLOT)
+            ReadOnlySpan<byte> entry = signature.Slice(12 + i * 8);
+            ReadOnlySpan<byte> blob = signature.Slice(BinaryPrimitives.ReadInt32BigEndian(entry.Slice(4)));
+            blob = blob.Slice(0, BinaryPrimitives.ReadInt32BigEndian(blob.Slice(4)));
+
+            switch (BinaryPrimitives.ReadUInt32BigEndian(entry))
             {
-                long blob = signature + ReadBigEndianUInt32At(entry + 4);
-                int length = (int)ReadBigEndianUInt32At(blob + 4) - BlobHeaderSize;
-                stream.Position = blob + BlobHeaderSize;
-                return reader.ReadBytes(length);
+                case CSSLOT_CODEDIRECTORY:
+                    codeDirectory = blob;
+                    break;
+                case CSSLOT_SIGNATURESLOT:
+                    cms = blob.Slice(BlobHeaderSize);
+                    break;
             }
         }
 
-        return [];
-
-        uint ReadUInt32At(long position)
+        if (cms.IsEmpty)
         {
-            stream.Position = position;
-            return reader.ReadUInt32();
+            return false;
         }
 
-        uint ReadBigEndianUInt32At(long position) => BinaryPrimitives.ReverseEndianness(ReadUInt32At(position));
+        // The CMS signature covers the code directory. Throws if they don't match.
+        var signedCms = new SignedCms(new ContentInfo(codeDirectory.ToArray()), detached: true);
+        signedCms.Decode(cms.ToArray());
+        signedCms.CheckSignature(verifySignatureOnly: true);
+
+        string signer = signedCms.SignerInfos[0].Certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false);
+        if (!signer.StartsWith("Developer ID Application: Microsoft Corporation", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // The code directory contains the hashes of all pages in front of the code signature.
+        int hashOffset = BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(16));
+        int pageCount = BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(28));
+        ReadOnlySpan<byte> code = file.Slice(0, BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(32)));
+        int pageSize = 1 << codeDirectory[39];
+        for (int i = 0; i < pageCount; i++)
+        {
+            ReadOnlySpan<byte> page = code.Slice(i * pageSize, Math.Min(pageSize, code.Length - i * pageSize));
+            ReadOnlySpan<byte> expectedHash = codeDirectory.Slice(hashOffset + i * SHA256.HashSizeInBytes, SHA256.HashSizeInBytes);
+            if (!expectedHash.SequenceEqual(SHA256.HashData(page)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     internal static SigningStatus IsWixSigned(string fullPath)
