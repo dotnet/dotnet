@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -14,6 +15,8 @@ using System.Net.Http;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using AwesomeAssertions;
 using Microsoft.Arcade.Test.Common;
@@ -3606,6 +3609,61 @@ $@"
             "File 'linux-elf' Certificate='LinuxCertificate'",
             "File 'macos-macho' Certificate='MacDeveloperHarden'",
         });
+    }
+
+    [Fact]
+    public void SkipMachOFilesSignedByMicrosoft()
+    {
+        var itemsToSign = new List<ItemToSign>()
+        {
+            new ItemToSign(CreateMachO("microsoft.dylib", "Developer ID Application: Microsoft Corporation (UBF8T346G9)"), "123"),
+            new ItemToSign(CreateMachO("thirdparty.dylib", "Developer ID Application: Contoso (ABCDE12345)"), "123"),
+            new ItemToSign(CreateMachO("adhoc.dylib", signer: null), "123"),
+        };
+
+        var strongNameSignInfo = new Dictionary<string, List<SignInfo>>();
+        var fileSignInfo = new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>();
+
+        ValidateFileSignInfos(itemsToSign, strongNameSignInfo, fileSignInfo, s_fileExtensionSignInfoWithCollisionId, new[]
+        {
+            "File 'thirdparty.dylib' Certificate='DylibCertificate'",
+            "File 'adhoc.dylib' Certificate='DylibCertificate'",
+        });
+    }
+
+    /// <summary>
+    /// Creates a minimal Mach-O file with a code signature. Without a signer, the signature is ad-hoc.
+    /// </summary>
+    private string CreateMachO(string name, string signer)
+    {
+        byte[] cms = [];
+        if (signer != null)
+        {
+            using var key = RSA.Create(2048);
+            using var certificate = new CertificateRequest($"CN={signer}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+                .CreateSelfSigned(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1));
+            var signedCms = new SignedCms(new ContentInfo([1]), detached: true);
+            signedCms.ComputeSignature(new CmsSigner(certificate) { IncludeOption = X509IncludeOption.EndCertOnly });
+            cms = signedCms.Encode();
+        }
+
+        string path = Path.Combine(_tmpDir, name);
+        using var writer = new BinaryWriter(File.Create(path));
+
+        // 64-bit header and a single load command, LC_CODE_SIGNATURE, that points to the data after it
+        foreach (uint value in new uint[] { 0xFEEDFACF, 0x0100000C, 0, 6, 1, 16, 0, 0, 0x1D, 16, 48, (uint)(28 + cms.Length) })
+        {
+            writer.Write(value);
+        }
+
+        // Big-endian code signature that only contains the blob for the CMS signature
+        foreach (uint value in new uint[] { 0xFADE0CC0, (uint)(28 + cms.Length), 1, 0x10000, 20, 0xFADE0B01, (uint)(8 + cms.Length) })
+        {
+            writer.Write(BinaryPrimitives.ReverseEndianness(value));
+        }
+
+        writer.Write(cms);
+        return path;
     }
 
     [Fact]

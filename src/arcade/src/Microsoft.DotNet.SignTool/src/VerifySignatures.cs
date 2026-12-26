@@ -8,6 +8,7 @@ using NuGet.Common;
 using NuGet.Packaging;
 using NuGet.Packaging.Signing;
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
 using System.Diagnostics;
@@ -15,6 +16,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
@@ -169,6 +171,86 @@ internal class VerifySignatures
 
             return entry.Size > 0 ? SigningStatus.Signed : SigningStatus.NotSigned;
         }
+    }
+
+    /// <summary>
+    /// Checks if a Mach-O file is already signed by Microsoft. Everything else still needs to be signed: SignCheck
+    /// doesn't accept other signers, and the ad-hoc signatures that linkers add have no signer at all.
+    /// </summary>
+    internal static SigningStatus IsSignedMachO(string filePath)
+    {
+        try
+        {
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            byte[] cms = ReadMachOCmsSignature(stream);
+            if (cms.Length == 0)
+            {
+                return SigningStatus.NotSigned;
+            }
+
+            var signedCms = new SignedCms();
+            signedCms.Decode(cms);
+            string signer = signedCms.SignerInfos[0].Certificate?.GetNameInfo(X509NameType.SimpleName, forIssuer: false);
+
+            return signer?.StartsWith("Developer ID Application: Microsoft Corporation", StringComparison.Ordinal) == true ?
+                SigningStatus.Signed : SigningStatus.NotSigned;
+        }
+        catch (Exception e) when (e is EndOfStreamException or CryptographicException)
+        {
+            return SigningStatus.Unknown;
+        }
+    }
+
+    /// <summary>
+    /// Reads the CMS signature of a Mach-O file. It's empty if the file has no signature or only an ad-hoc one.
+    /// </summary>
+    private static byte[] ReadMachOCmsSignature(Stream stream)
+    {
+        const uint MachO64Magic = 0xFEEDFACF;
+        const uint LC_CODE_SIGNATURE = 0x1D;
+        const uint CSSLOT_SIGNATURESLOT = 0x10000;
+        const int BlobHeaderSize = 8;
+
+        using var reader = new BinaryReader(stream);
+
+        // The load commands follow the header. One of them points to the code signature.
+        long command = ReadUInt32At(0) == MachO64Magic ? 32 : 28;
+        uint remainingCommands = ReadUInt32At(16);
+        while (remainingCommands > 0 && ReadUInt32At(command) != LC_CODE_SIGNATURE)
+        {
+            command += ReadUInt32At(command + 4);
+            remainingCommands--;
+        }
+
+        if (remainingCommands == 0)
+        {
+            return [];
+        }
+
+        // The code signature is big-endian and starts with an index of its blobs: a type and an offset for each.
+        long signature = ReadUInt32At(command + 8);
+        uint blobCount = ReadBigEndianUInt32At(signature + 8);
+        for (uint i = 0; i < blobCount; i++)
+        {
+            long entry = signature + 12 + i * 8;
+            if (ReadBigEndianUInt32At(entry) == CSSLOT_SIGNATURESLOT)
+            {
+                long blob = signature + ReadBigEndianUInt32At(entry + 4);
+                int length = (int)ReadBigEndianUInt32At(blob + 4) - BlobHeaderSize;
+                stream.Position = blob + BlobHeaderSize;
+                return reader.ReadBytes(length);
+            }
+        }
+
+        return [];
+
+        uint ReadUInt32At(long position)
+        {
+            stream.Position = position;
+            return reader.ReadUInt32();
+        }
+
+        uint ReadBigEndianUInt32At(long position) => BinaryPrimitives.ReverseEndianness(ReadUInt32At(position));
     }
 
     internal static SigningStatus IsWixSigned(string fullPath)
