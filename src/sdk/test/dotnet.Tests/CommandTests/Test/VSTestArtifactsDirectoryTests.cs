@@ -37,7 +37,7 @@ namespace Microsoft.DotNet.Cli.Test.Tests
                 {
                     VSTestArtifactsDirectory.GetBaseDirectory();
                 }
-                catch (Exception ex) when (ex is IOException or Microsoft.DotNet.Cli.Utils.GracefulException)
+                catch (IOException)
                 {
                     s_classLevelBaseDirectoryOverride = Path.Combine(Path.GetTempPath(), "vstest-artifacts-tests-" + Guid.NewGuid());
                     Directory.CreateDirectory(s_classLevelBaseDirectoryOverride);
@@ -142,7 +142,7 @@ namespace Microsoft.DotNet.Cli.Test.Tests
                 {
                     return (VSTestArtifactsDirectory.GetBaseDirectory(), null, null);
                 }
-                catch (Exception ex) when (ex is IOException or Microsoft.DotNet.Cli.Utils.GracefulException)
+                catch (IOException ex)
                 {
                     return (null, ex.GetType(), ex.Message);
                 }
@@ -200,14 +200,69 @@ namespace Microsoft.DotNet.Cli.Test.Tests
         }
 
         [TestMethod]
-        public void ItFailsTheRunWithAnOverrideHintWhenLocalApplicationDataCannotBeResolved()
+        public void ItThrowsIOExceptionWithAnOverrideHintWhenLocalApplicationDataCannotBeResolved()
         {
             foreach (string? localApplicationData in new string?[] { null, string.Empty })
             {
                 Action resolve = () => VSTestArtifactsDirectory.ResolveWindowsBaseDirectory(localApplicationData);
 
-                resolve.Should().Throw<Microsoft.DotNet.Cli.Utils.GracefulException>()
+                resolve.Should().Throw<IOException>()
                     .WithMessage($"*{VSTestArtifactsDirectory.BaseDirectoryEnvironmentVariableName}*");
+            }
+        }
+
+        [TestMethod]
+        [DataRow(null)]
+        [DataRow("")]
+        public void ItContinuesWithoutArtifactsAndDoesNotRetryWhenLocalApplicationDataCannotBeResolved(string? localApplicationData)
+        {
+            VSTestArtifactsDirectory.Delete();
+
+            try
+            {
+                int attempts = 0;
+                Func<string> candidatePathFactory = () =>
+                {
+                    attempts++;
+                    return VSTestArtifactsDirectory.ResolveWindowsBaseDirectory(localApplicationData);
+                };
+
+                VSTestArtifactsDirectory.GetOrCreate(candidatePathFactory).Should().BeNull();
+                VSTestArtifactsDirectory.GetOrCreate(candidatePathFactory).Should().BeNull();
+                VSTestArtifactsDirectory.Current.Should().BeNull();
+                attempts.Should().Be(1);
+
+                var directEnvironment = new VSTestForwardingApp([]).GetProcessStartInfo().Environment;
+                var msbuildEnvironment = CreateMSBuildTestCommand().GetProcessStartInfo().Environment;
+
+                directEnvironment.Should().NotContainKey(VSTestArtifactsDirectory.EnvironmentVariableName);
+                msbuildEnvironment.Should().NotContainKey(VSTestArtifactsDirectory.EnvironmentVariableName);
+            }
+            finally
+            {
+                VSTestArtifactsDirectory.Delete();
+            }
+        }
+
+        [TestMethod]
+        [DataRow(typeof(NotSupportedException))]
+        [DataRow(typeof(InvalidOperationException))]
+        [DataRow(typeof(ArgumentException))]
+        [DataRow(typeof(System.Security.SecurityException))]
+        public void ItContinuesWithoutArtifactsWhenCreationFailsWithANonIOException(Type exceptionType)
+        {
+            VSTestArtifactsDirectory.Delete();
+
+            try
+            {
+                Func<string> candidatePathFactory = () => throw (Exception)Activator.CreateInstance(exceptionType)!;
+
+                VSTestArtifactsDirectory.GetOrCreate(candidatePathFactory).Should().BeNull();
+                VSTestArtifactsDirectory.Current.Should().BeNull();
+            }
+            finally
+            {
+                VSTestArtifactsDirectory.Delete();
             }
         }
 
@@ -222,9 +277,9 @@ namespace Microsoft.DotNet.Cli.Test.Tests
         public void ItDoesNotSwallowAFailureToProduceABaseDirectory()
         {
             Action create = () => VSTestArtifactsDirectory.Create(
-                () => throw new Microsoft.DotNet.Cli.Utils.GracefulException("no base directory"));
+                () => throw new IOException("no base directory"));
 
-            create.Should().Throw<Microsoft.DotNet.Cli.Utils.GracefulException>().WithMessage("no base directory");
+            create.Should().Throw<IOException>().WithMessage("no base directory");
         }
 
         [TestMethod]
