@@ -1,0 +1,48 @@
+<!--
+  Builds the SWIX projects of workloads.csproj inside a single .NET Framework MSBuild process instead of
+  launching one MSBuild process per SWIX project.
+
+  SwixProjectListFile contains one "<ManifestOutputPath>|<swixproj path>" line per project. Projects that
+  share an output folder build sequentially because the SWIX compiler writes a shared file to it. Different
+  output folders build in parallel.
+
+  Required global properties: SwixProjectListFile, SwixBuildTargets.
+-->
+<Project DefaultTargets="Build">
+
+  <Target Name="_ReadSwixProjectList">
+    <ReadLinesFromFile File="$(SwixProjectListFile)">
+      <Output TaskParameter="Lines" ItemName="_SwixProjectLine" />
+    </ReadLinesFromFile>
+
+    <Error Condition="'@(_SwixProjectLine)' == ''" Text="No SWIX projects found in '$(SwixProjectListFile)'." />
+
+    <ItemGroup>
+      <_SwixProjectLine>
+        <SwixOutputPath>$([System.String]::Copy('%(Identity)').Split('|')[0])</SwixOutputPath>
+        <SwixProject>$([System.String]::Copy('%(Identity)').Split('|')[1])</SwixProject>
+      </_SwixProjectLine>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="Build" DependsOnTargets="_ReadSwixProjectList">
+    <ItemGroup>
+      <_SwixOutputPath Include="@(_SwixProjectLine->'%(SwixOutputPath)'->Distinct())" />
+      <_SwixPartition Include="$(MSBuildProjectFullPath)" AdditionalProperties="ManifestOutputPath=%(_SwixOutputPath.Identity)" />
+    </ItemGroup>
+
+    <MSBuild Projects="@(_SwixPartition)" Targets="BuildPartition" BuildInParallel="true" />
+  </Target>
+
+  <Target Name="BuildPartition" DependsOnTargets="_ReadSwixProjectList">
+    <ItemGroup>
+      <_SwixProjectToBuild Include="@(_SwixProjectLine->'%(SwixProject)')" Condition="'%(SwixOutputPath)' == '$(ManifestOutputPath)'" />
+    </ItemGroup>
+
+    <MSBuild Projects="@(_SwixProjectToBuild)"
+             BuildInParallel="false"
+             Properties="SwixBuildTargets=$(SwixBuildTargets);ManifestOutputPath=$(ManifestOutputPath)"
+             RemoveProperties="SwixProjectListFile" />
+  </Target>
+
+</Project>
