@@ -3640,28 +3640,26 @@ $@"
     }
 
     [Fact]
-    public void MachOSpecialSlotsMustMatch()
+    public void ModifiedMachOSignatureIsNotSigned()
     {
         const string Microsoft = "Developer ID Application: Microsoft Corporation (UBF8T346G9)";
 
-        Assert.Equal(SigningStatus.Signed, VerifySignatures.IsSignedMachO(CreateMachO("special.dylib", Microsoft, specialSlots: true).FullPath));
-        foreach (int index in new[] { 2, 3 })
+        // The signature starts at offset 48 with its magic number, length and blob count. The index of the blobs follows.
+        var modifications = new Dictionary<string, Action<byte[]>>()
         {
-            var file = CreateMachO($"modifiedslot{index}.dylib", Microsoft, bytes =>
-            {
-                int blobOffset = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(48 + 12 + index * 8 + 4));
-                bytes[48 + blobOffset + 8]++;
-            }, specialSlots: true);
-            Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(file.FullPath));
+            { "magic", file => file[48]++ },
+            { "length", file => file.AsSpan(52, 4).Clear() },
+            { "requirements", file => file[48 + BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(80)) + 8]++ },
+            { "entitlements", file => file[48 + BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(88)) + 8]++ },
+            { "removedblob", file => file[59]-- },
+            { "renamedblob", file => BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(84), 0x1000) },
+        };
+
+        VerifySignatures.IsSignedMachO(CreateMachO("unmodified", Microsoft, specialSlots: true).FullPath).Should().Be(SigningStatus.Signed);
+        foreach (var (name, modify) in modifications)
+        {
+            VerifySignatures.IsSignedMachO(CreateMachO(name, Microsoft, modify, specialSlots: true).FullPath).Should().NotBe(SigningStatus.Signed, name);
         }
-
-        var duplicate = CreateMachO("duplicateslot.dylib", Microsoft, bytes =>
-            BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(48 + 12 + 3 * 8), 2), specialSlots: true);
-        Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(duplicate.FullPath));
-
-        var extra = CreateMachO("extraslot.dylib", Microsoft, bytes =>
-            BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(48 + 12 + 3 * 8), 6), specialSlots: true);
-        Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(extra.FullPath));
     }
 
     [Theory]

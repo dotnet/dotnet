@@ -194,8 +194,9 @@ internal class VerifySignatures
     {
         const uint MachO64Magic = 0xFEEDFACF;
         const uint LC_CODE_SIGNATURE = 0x1D;
+        const uint CSMAGIC_EMBEDDED_SIGNATURE = 0xFADE0CC0;
         const uint CSSLOT_CODEDIRECTORY = 0;
-        const uint CSSLOT_ALTERNATE_CODEDIRECTORIES = 0x1000;
+        const uint CSSLOT_INFOSLOT = 1;
         const uint CSSLOT_SIGNATURESLOT = 0x10000;
         const int BlobHeaderSize = 8;
 
@@ -213,33 +214,26 @@ internal class VerifySignatures
             return false;
         }
 
-        // The code signature is big-endian and starts with an index of its blobs.
-        ReadOnlySpan<byte> signature = file.Slice(BinaryPrimitives.ReadInt32LittleEndian(command.Slice(8)));
-        ReadOnlySpan<byte> codeDirectory = default;
-        ReadOnlySpan<byte> cms = default;
-        int blobCount = BinaryPrimitives.ReadInt32BigEndian(signature.Slice(8));
-        for (int i = 0; i < blobCount; i++)
+        // The code signature is big-endian and contains several blobs.
+        ReadOnlySpan<byte> signature = file.Slice(
+            BinaryPrimitives.ReadInt32LittleEndian(command.Slice(8)),
+            BinaryPrimitives.ReadInt32LittleEndian(command.Slice(12)));
+        if (BinaryPrimitives.ReadUInt32BigEndian(signature) != CSMAGIC_EMBEDDED_SIGNATURE)
         {
-            ReadOnlySpan<byte> blob = GetMachOSignatureBlob(signature, i, out uint slot);
-            switch (slot)
-            {
-                case CSSLOT_CODEDIRECTORY:
-                    codeDirectory = blob;
-                    break;
-                case CSSLOT_SIGNATURESLOT:
-                    cms = blob.Slice(BlobHeaderSize);
-                    break;
-            }
+            return false;
         }
 
-        if (cms.IsEmpty)
+        signature = signature.Slice(0, BinaryPrimitives.ReadInt32BigEndian(signature.Slice(4)));
+        ReadOnlySpan<byte> codeDirectory = FindMachOSignatureBlob(signature, CSSLOT_CODEDIRECTORY);
+        ReadOnlySpan<byte> cms = FindMachOSignatureBlob(signature, CSSLOT_SIGNATURESLOT);
+        if (cms.Length == 0 || cms.Length == BlobHeaderSize)
         {
             return false;
         }
 
         // The CMS signature covers the code directory. Throws if they don't match.
         var signedCms = new SignedCms(new ContentInfo(codeDirectory.ToArray()), detached: true);
-        signedCms.Decode(cms.ToArray());
+        signedCms.Decode(cms.Slice(BlobHeaderSize).ToArray());
         signedCms.CheckSignature(verifySignatureOnly: true);
 
         string signer = signedCms.SignerInfos[0].Certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false);
@@ -263,11 +257,17 @@ internal class VerifySignatures
         }
 
         // The hashes of the other blobs, for example the entitlements, are in front of the page hashes in reverse order.
-        for (int i = 0; i < blobCount; i++)
+        uint otherBlobCount = BinaryPrimitives.ReadUInt32BigEndian(codeDirectory.Slice(24));
+        for (uint slot = 1; slot <= otherBlobCount; slot++)
         {
-            ReadOnlySpan<byte> blob = GetMachOSignatureBlob(signature, i, out uint slot);
-            if (slot is > CSSLOT_CODEDIRECTORY and < CSSLOT_ALTERNATE_CODEDIRECTORIES &&
-                !GetHash(codeDirectory, hashOffset, -(int)slot).SequenceEqual(SHA256.HashData(blob)))
+            ReadOnlySpan<byte> expectedHash = GetHash(codeDirectory, hashOffset, -(int)slot);
+            ReadOnlySpan<byte> blob = FindMachOSignatureBlob(signature, slot);
+
+            // An embedded Info.plist has a hash but no blob, because it's part of the code.
+            bool isValid = blob.IsEmpty
+                ? slot == CSSLOT_INFOSLOT || expectedHash.IndexOfAnyExcept((byte)0) < 0
+                : expectedHash.SequenceEqual(SHA256.HashData(blob));
+            if (!isValid)
             {
                 return false;
             }
@@ -279,12 +279,23 @@ internal class VerifySignatures
             => codeDirectory.Slice(hashOffset + index * SHA256.HashSizeInBytes, SHA256.HashSizeInBytes);
     }
 
-    private static ReadOnlySpan<byte> GetMachOSignatureBlob(ReadOnlySpan<byte> signature, int index, out uint slot)
+    /// <summary>
+    /// Finds a blob in the index of a Mach-O code signature, which contains a slot and an offset for each blob.
+    /// </summary>
+    private static ReadOnlySpan<byte> FindMachOSignatureBlob(ReadOnlySpan<byte> signature, uint slot)
     {
-        ReadOnlySpan<byte> entry = signature.Slice(12 + index * 8);
-        slot = BinaryPrimitives.ReadUInt32BigEndian(entry);
-        ReadOnlySpan<byte> blob = signature.Slice(BinaryPrimitives.ReadInt32BigEndian(entry.Slice(4)));
-        return blob.Slice(0, BinaryPrimitives.ReadInt32BigEndian(blob.Slice(4)));
+        int blobCount = BinaryPrimitives.ReadInt32BigEndian(signature.Slice(8));
+        for (int i = 0; i < blobCount; i++)
+        {
+            ReadOnlySpan<byte> entry = signature.Slice(12 + i * 8);
+            if (BinaryPrimitives.ReadUInt32BigEndian(entry) == slot)
+            {
+                ReadOnlySpan<byte> blob = signature.Slice(BinaryPrimitives.ReadInt32BigEndian(entry.Slice(4)));
+                return blob.Slice(0, BinaryPrimitives.ReadInt32BigEndian(blob.Slice(4)));
+            }
+        }
+
+        return default;
     }
 
     internal static SigningStatus IsWixSigned(string fullPath)
