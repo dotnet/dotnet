@@ -849,6 +849,17 @@ jobs:
           enableMicrobuild: true
           enableMicrobuildForMacAndLinux: true
 
+  # Workaround until the script of the SDL step is fixed: it updates the Defender signatures and fails if Defender
+  # restarts because of that. Update them here and wait for Defender, so that the SDL step has nothing to install.
+  - ${{ if and(eq(parameters.targetOS, 'windows'), eq(variables['System.TeamProject'], 'internal')) }}:
+    - powershell: |
+        Update-MpSignature
+        while (-not (Get-MpComputerStatus).AntivirusSignatureVersion) { Start-Sleep -Seconds 5 }
+      displayName: Update Defender signatures
+      errorActionPreference: continue
+      continueOnError: true
+      timeoutInMinutes: 5
+
   - task: CopyFiles@2
     displayName: Prepare BuildLogs staging directory
     inputs:
