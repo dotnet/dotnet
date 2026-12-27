@@ -2,21 +2,28 @@
 
   <PropertyGroup>
     <ProjectRoot>$(MSBuildThisFileDirectory)../../</ProjectRoot>
+
+    <!-- Only Arcade's orchestrator builds this project. It signs the packages after the build,
+         so MicroBuild must not sign them during pack as well. -->
+    <BuildProperties>MicroBuild_SigningEnabled=false</BuildProperties>
   </PropertyGroup>
 
   <Target Name="Restore">
     <MSBuild Projects="$(ProjectRoot)build/build.proj"
-             Targets="RestoreXPlat" />
+             Targets="RestoreXPlat"
+             Properties="$(BuildProperties)" />
   </Target>
 
   <Target Name="Pack">
     <MSBuild Projects="$(ProjectRoot)build/build.proj"
-             Targets="PackXPlat" />
+             Targets="PackXPlat"
+             Properties="$(BuildProperties)" />
   </Target>
 
   <Target Name="Build">
     <MSBuild Projects="$(ProjectRoot)build/build.proj"
-             Targets="BuildXPlat" />
+             Targets="BuildXPlat"
+             Properties="$(BuildProperties)" />
   </Target>
 
 </Project>
