@@ -1040,6 +1040,17 @@ jobs:
         excludeRepos: ${{ parameters.sourceIndexExcludeRepos }}
         includeRepos: ${{ parameters.sourceIndexIncludeRepos }}
 
+  # Workaround until the script of the SDL step is fixed: it updates the Defender signatures and fails if Defender
+  # restarts because of that. Update them here and wait for Defender, so that the SDL step has nothing to install.
+  - ${{ if and(eq(parameters.targetOS, 'windows'), eq(variables['System.TeamProject'], 'internal')) }}:
+    - powershell: |
+        Update-MpSignature
+        while (-not (Get-MpComputerStatus).AntivirusSignatureVersion) { Start-Sleep -Seconds 5 }
+      displayName: Update Defender signatures
+      errorActionPreference: continue
+      continueOnError: true
+      timeoutInMinutes: 5
+
   # Keep the following two CopyFiles tasks separate to avoid scanning the entire artifacts folder
   - task: CopyFiles@2
     displayName: Copy logs to BuildLogs staging
