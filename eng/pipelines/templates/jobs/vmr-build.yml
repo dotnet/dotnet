@@ -882,10 +882,9 @@ jobs:
           if [[ '${{ parameters.runOnline }}' == 'True' ]]; then
             customBuildArgs="$customBuildArgs --online"
           else
-            # Preserve HOME across the sudo boundary so the Azure Artifacts credential
-            # provider provisioned by NuGetAuthenticate can locate the credentials it
-            # cached for internal-feed restore.
-            customPreBuildArgs="$customPreBuildArgs sudo -E --preserve-env=HOME unshare -n"
+            # Build without network access. Only unshare needs root, so switch back to the current user
+            # for the build. Otherwise the outputs and HOME belong to different users.
+            customPreBuildArgs="$customPreBuildArgs sudo -E unshare -n sudo -E -u $(whoami) HOME=$HOME"
           fi
 
           if [[ '${{ parameters.enablePoison }}' == 'True' ]]; then
@@ -956,13 +955,6 @@ jobs:
             ${{ if eq(parameters.sign, 'true') }}:
               SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
-    - ${{ if ne(parameters.runOnline, 'True' )}}:
-      - script: |
-          set -ex
-          # Update the owner of the staging directory to the current user
-          sudo chown -R $(whoami) $(Build.ArtifactStagingDirectory)
-        displayName: Update owner of artifacts staging directory
-
     # Only run tests if enabled
     - ${{ if eq(parameters.runTests, 'True') }}:
       - ${{ parameters.testInitSteps }}
@@ -977,16 +969,8 @@ jobs:
       - script: |
           set -e
 
-          customPreBuildArgs=''
           customBuildArgs="--test --excludeCIBinarylog /bl:artifacts/log/Release/Test.binlog $(baseArguments)"
           extraBuildProperties="$(baseProperties) /p:ArtifactsStagingDir=$(Build.ArtifactStagingDirectory) $(targetProperties) ${{ parameters.extraProperties }}"
-
-          if [[ '${{ parameters.runOnline }}' == 'False' ]]; then
-            # Preserve HOME across the sudo boundary so the Azure Artifacts credential
-            # provider provisioned by NuGetAuthenticate can locate the credentials it
-            # cached for internal-feed restore.
-            customPreBuildArgs="$customPreBuildArgs sudo -E --preserve-env=HOME"
-          fi
 
           if [[ '${{ parameters.buildSourceOnly }}' == 'True' ]]; then
             if [[ '${{ parameters.enablePoison }}' == 'True' ]]; then
@@ -1014,8 +998,8 @@ jobs:
 
           echo ""
           echo "=== Run Tests ==="
-          echo "Running $customPreBuildArgs ./build.sh $buildArgs"
-          $customPreBuildArgs ./build.sh $buildArgs
+          echo "Running ./build.sh $buildArgs"
+          ./build.sh $buildArgs
 
         displayName: Run Tests
         timeoutInMinutes: ${{ variables.runTestsTimeout }}
@@ -1025,16 +1009,7 @@ jobs:
       - script: |
           sign_properties="$(signProperties) $(_SignDiagnosticFilesArgs)"
 
-          customPreBuildArgs=""
-          if [[ '${{ parameters.runOnline }}' == 'False' ]]; then
-            # Preserve HOME across the sudo boundary so the Azure Artifacts credential
-            # provider provisioned by NuGetAuthenticate can locate the credentials it
-            # cached for internal-feed restore. See https://github.com/dotnet/source-build/issues/5612
-            customPreBuildArgs="sudo -E --preserve-env=HOME"
-            export MICROBUILDOUTPUTFOLDEROVERRIDE
-          fi
-
-          $customPreBuildArgs bash -c '
+          bash -c '
             set -euo pipefail
             . eng/common/tools.sh
             MSBuild eng/sign-source-built-artifacts.proj -restore \
