@@ -3655,10 +3655,6 @@ $@"
             Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(file.FullPath));
         }
 
-        var missing = CreateMachO("missingslot.dylib", Microsoft, bytes =>
-            BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(48 + 12 + 2 * 8), 0x10002), specialSlots: true);
-        Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(missing.FullPath));
-
         var duplicate = CreateMachO("duplicateslot.dylib", Microsoft, bytes =>
             BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(48 + 12 + 3 * 8), 2), specialSlots: true);
         Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(duplicate.FullPath));
@@ -3691,10 +3687,11 @@ $@"
         // 64-bit header and a single load command, LC_CODE_SIGNATURE, that points to the data after it
         byte[] code = GetBytes(bigEndian: false, 0xFEEDFACF, 0x0100000C, 0, 6, 1, 16, 0, 0, 0x1D, 16, CodeSize, SignatureSize);
 
+        // The first slot has the hash of an embedded Info.plist. It has no blob, because it's part of the code.
         byte[] requirements = GetBytes(bigEndian: true, 0xFADE0C01, 12, 1);
         byte[] entitlements = GetBytes(bigEndian: true, 0xFADE7171, 12, 1);
         byte[] specialHashes = specialSlots
-            ? [.. SHA256.HashData(entitlements), .. new byte[64], .. SHA256.HashData(requirements), .. new byte[32]]
+            ? [.. SHA256.HashData(entitlements), .. new byte[64], .. SHA256.HashData(requirements), .. SHA256.HashData([1])]
             : [];
         int hashOffset = 44 + specialHashes.Length;
         byte[] codeDirectory = [.. GetBytes(bigEndian: true, 0xFADE0C02, (uint)(hashOffset + 32), 0x20100, 0, (uint)hashOffset, 0, specialSlots ? 5u : 0u, 1, CodeSize, 0x2002000C, 0), .. specialHashes, .. SHA256.HashData(code)];

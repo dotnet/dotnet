@@ -213,18 +213,15 @@ internal class VerifySignatures
             return false;
         }
 
-        // The code signature is big-endian and starts with an index of its blobs: a type and an offset for each.
+        // The code signature is big-endian and starts with an index of its blobs.
         ReadOnlySpan<byte> signature = file.Slice(BinaryPrimitives.ReadInt32LittleEndian(command.Slice(8)));
         ReadOnlySpan<byte> codeDirectory = default;
         ReadOnlySpan<byte> cms = default;
         int blobCount = BinaryPrimitives.ReadInt32BigEndian(signature.Slice(8));
         for (int i = 0; i < blobCount; i++)
         {
-            ReadOnlySpan<byte> entry = signature.Slice(12 + i * 8);
-            ReadOnlySpan<byte> blob = signature.Slice(BinaryPrimitives.ReadInt32BigEndian(entry.Slice(4)));
-            blob = blob.Slice(0, BinaryPrimitives.ReadInt32BigEndian(blob.Slice(4)));
-
-            switch (BinaryPrimitives.ReadUInt32BigEndian(entry))
+            ReadOnlySpan<byte> blob = GetMachOSignatureBlob(signature, i, out uint slot);
+            switch (slot)
             {
                 case CSSLOT_CODEDIRECTORY:
                     codeDirectory = blob;
@@ -253,73 +250,41 @@ internal class VerifySignatures
 
         // The code directory contains the hashes of all pages in front of the code signature.
         int hashOffset = BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(16));
-        int specialSlotCount = BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(24));
         int pageCount = BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(28));
         ReadOnlySpan<byte> code = file.Slice(0, BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(32)));
-        ReadOnlySpan<byte> hashInfo = codeDirectory.Slice(36, 4);
-        if (hashInfo[0] != SHA256.HashSizeInBytes || hashInfo[1] != 2 ||
-            hashOffset < 40 || specialSlotCount < 0 || (uint)specialSlotCount >= CSSLOT_ALTERNATE_CODEDIRECTORIES ||
-            specialSlotCount > (hashOffset - 40) / SHA256.HashSizeInBytes)
-        {
-            return false;
-        }
-
-        // Special slots precede the code hashes in reverse order. A nonzero hash without an
-        // embedded blob cannot be verified here (for example, bundle resources).
-        for (int slot = 1; slot <= specialSlotCount; slot++)
-        {
-            ReadOnlySpan<byte> expectedHash = codeDirectory.Slice(hashOffset - slot * SHA256.HashSizeInBytes, SHA256.HashSizeInBytes);
-            bool found = false;
-            for (int i = 0; i < blobCount; i++)
-            {
-                ReadOnlySpan<byte> entry = signature.Slice(12 + i * 8);
-                if (BinaryPrimitives.ReadUInt32BigEndian(entry) != (uint)slot)
-                {
-                    continue;
-                }
-
-                if (found)
-                {
-                    return false;
-                }
-
-                ReadOnlySpan<byte> blob = signature.Slice(BinaryPrimitives.ReadInt32BigEndian(entry.Slice(4)));
-                int blobLength = BinaryPrimitives.ReadInt32BigEndian(blob.Slice(4));
-                if (blobLength < BlobHeaderSize || !expectedHash.SequenceEqual(SHA256.HashData(blob.Slice(0, blobLength))))
-                {
-                    return false;
-                }
-
-                found = true;
-            }
-
-            if (!found && expectedHash.IndexOfAnyExcept((byte)0) >= 0)
-            {
-                return false;
-            }
-        }
-
-        for (int i = 0; i < blobCount; i++)
-        {
-            uint slot = BinaryPrimitives.ReadUInt32BigEndian(signature.Slice(12 + i * 8));
-            if (slot > 0 && slot < CSSLOT_ALTERNATE_CODEDIRECTORIES && slot > (uint)specialSlotCount)
-            {
-                return false;
-            }
-        }
-
-        int pageSize = 1 << hashInfo[3];
+        int pageSize = 1 << codeDirectory.Slice(39, 1)[0];
         for (int i = 0; i < pageCount; i++)
         {
             ReadOnlySpan<byte> page = code.Slice(i * pageSize, Math.Min(pageSize, code.Length - i * pageSize));
-            ReadOnlySpan<byte> expectedHash = codeDirectory.Slice(hashOffset + i * SHA256.HashSizeInBytes, SHA256.HashSizeInBytes);
-            if (!expectedHash.SequenceEqual(SHA256.HashData(page)))
+            if (!GetHash(codeDirectory, hashOffset, i).SequenceEqual(SHA256.HashData(page)))
+            {
+                return false;
+            }
+        }
+
+        // The hashes of the other blobs, for example the entitlements, are in front of the page hashes in reverse order.
+        for (int i = 0; i < blobCount; i++)
+        {
+            ReadOnlySpan<byte> blob = GetMachOSignatureBlob(signature, i, out uint slot);
+            if (slot is > CSSLOT_CODEDIRECTORY and < CSSLOT_ALTERNATE_CODEDIRECTORIES &&
+                !GetHash(codeDirectory, hashOffset, -(int)slot).SequenceEqual(SHA256.HashData(blob)))
             {
                 return false;
             }
         }
 
         return true;
+
+        static ReadOnlySpan<byte> GetHash(ReadOnlySpan<byte> codeDirectory, int hashOffset, int index)
+            => codeDirectory.Slice(hashOffset + index * SHA256.HashSizeInBytes, SHA256.HashSizeInBytes);
+    }
+
+    private static ReadOnlySpan<byte> GetMachOSignatureBlob(ReadOnlySpan<byte> signature, int index, out uint slot)
+    {
+        ReadOnlySpan<byte> entry = signature.Slice(12 + index * 8);
+        slot = BinaryPrimitives.ReadUInt32BigEndian(entry);
+        ReadOnlySpan<byte> blob = signature.Slice(BinaryPrimitives.ReadInt32BigEndian(entry.Slice(4)));
+        return blob.Slice(0, BinaryPrimitives.ReadInt32BigEndian(blob.Slice(4)));
     }
 
     internal static SigningStatus IsWixSigned(string fullPath)
