@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -11,6 +12,8 @@ using System.Net.Http;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using AwesomeAssertions;
 using Microsoft.Arcade.Test.Common;
@@ -3263,6 +3266,134 @@ $@"
             "File 'linux-elf' Certificate='LinuxCertificate'",
             "File 'macos-macho' Certificate='MacDeveloperHarden'",
         });
+    }
+
+    [Fact]
+    public void SkipMachOFilesSignedByMicrosoft()
+    {
+        const string Microsoft = "Developer ID Application: Microsoft Corporation (UBF8T346G9)";
+
+        var itemsToSign = new List<ItemToSign>()
+        {
+            CreateMachO("microsoft.dylib", Microsoft),
+            CreateMachO("thirdparty.dylib", "Developer ID Application: Contoso (ABCDE12345)"),
+            CreateMachO("adhoc.dylib", signer: null),
+            CreateMachO("modified.dylib", Microsoft, file => file[24]++),
+            CreateMachO("modifieddirectory.dylib", Microsoft, file => file[88]++),
+            CreateMachO("invalidlength.dylib", Microsoft, file => file.AsSpan(156, 4).Clear()),
+        };
+
+        var strongNameSignInfo = new Dictionary<string, List<SignInfo>>();
+        var fileSignInfo = new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>();
+
+        ValidateFileSignInfos(itemsToSign, strongNameSignInfo, fileSignInfo, s_fileExtensionSignInfoWithCollisionId, new[]
+        {
+            "File 'thirdparty.dylib' Certificate='DylibCertificate'",
+            "File 'adhoc.dylib' Certificate='DylibCertificate'",
+            "File 'modified.dylib' Certificate='DylibCertificate'",
+            "File 'modifieddirectory.dylib' Certificate='DylibCertificate'",
+            "File 'invalidlength.dylib' Certificate='DylibCertificate'",
+        });
+    }
+
+    [Fact]
+    public void ModifiedMachOSignatureIsNotSigned()
+    {
+        const string Microsoft = "Developer ID Application: Microsoft Corporation (UBF8T346G9)";
+
+        // The signature starts at offset 48 with its magic number, length and blob count. The index of the blobs follows.
+        var modifications = new Dictionary<string, Action<byte[]>>()
+        {
+            { "magic", file => file[48]++ },
+            { "length", file => file.AsSpan(52, 4).Clear() },
+            { "requirements", file => file[48 + BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(80)) + 8]++ },
+            { "entitlements", file => file[48 + BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(88)) + 8]++ },
+            { "removedblob", file => file[59]-- },
+            { "renamedblob", file => BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(84), 0x1000) },
+        };
+
+        VerifySignatures.IsSignedMachO(CreateMachO("unmodified", Microsoft, specialSlots: true).FullPath).Should().Be(SigningStatus.Signed);
+        foreach (var (name, modify) in modifications)
+        {
+            VerifySignatures.IsSignedMachO(CreateMachO(name, Microsoft, modify, specialSlots: true).FullPath).Should().NotBe(SigningStatus.Signed, name);
+        }
+    }
+
+    [Theory]
+    [InlineData(36)]
+    [InlineData(37)]
+    [InlineData(38)]
+    [InlineData(39)]
+    public void TruncatedMachOCodeDirectoryIsNotSigned(int length)
+    {
+        const string Microsoft = "Developer ID Application: Microsoft Corporation (UBF8T346G9)";
+        var file = CreateMachO($"truncated{length}.dylib", Microsoft, codeDirectoryLength: length);
+        Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(file.FullPath));
+    }
+
+    /// <summary>
+    /// Creates a minimal Mach-O file with a code signature. Without a signer, the signature is ad-hoc.
+    /// </summary>
+    private ItemToSign CreateMachO(string name, string signer, Action<byte[]> modifyAfterSigning = null, bool specialSlots = false, int codeDirectoryLength = 0)
+    {
+        const int CodeSize = 48;
+        const int SignatureSize = 4096;
+
+        // 64-bit header and a single load command, LC_CODE_SIGNATURE, that points to the data after it
+        byte[] code = GetBytes(bigEndian: false, 0xFEEDFACF, 0x0100000C, 0, 6, 1, 16, 0, 0, 0x1D, 16, CodeSize, SignatureSize);
+
+        // The first slot has the hash of an embedded Info.plist. It has no blob, because it's part of the code.
+        byte[] requirements = GetBytes(bigEndian: true, 0xFADE0C01, 12, 1);
+        byte[] entitlements = GetBytes(bigEndian: true, 0xFADE7171, 12, 1);
+        byte[] specialHashes = specialSlots
+            ? [.. SHA256.HashData(entitlements), .. new byte[64], .. SHA256.HashData(requirements), .. SHA256.HashData([1])]
+            : [];
+        int hashOffset = 44 + specialHashes.Length;
+        byte[] codeDirectory = [.. GetBytes(bigEndian: true, 0xFADE0C02, (uint)(hashOffset + 32), 0x20100, 0, (uint)hashOffset, 0, specialSlots ? 5u : 0u, 1, CodeSize, 0x2002000C, 0), .. specialHashes, .. SHA256.HashData(code)];
+        if (codeDirectoryLength != 0)
+        {
+            Array.Resize(ref codeDirectory, codeDirectoryLength);
+            BinaryPrimitives.WriteInt32BigEndian(codeDirectory.AsSpan(4), codeDirectoryLength);
+        }
+
+        byte[] cms = [];
+        if (signer != null)
+        {
+            using var key = RSA.Create(2048);
+            using var certificate = new CertificateRequest($"CN={signer}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+                .CreateSelfSigned(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1));
+            var signedCms = new SignedCms(new ContentInfo(codeDirectory), detached: true);
+            signedCms.ComputeSignature(new CmsSigner(certificate) { IncludeOption = X509IncludeOption.EndCertOnly });
+            cms = signedCms.Encode();
+        }
+
+        // The code signature starts with an index of its blobs.
+        int blobCount = specialSlots ? 4 : 2;
+        int directoryOffset = 12 + blobCount * 8;
+        int cmsOffset = directoryOffset + codeDirectory.Length;
+        int requirementsOffset = cmsOffset + 8 + cms.Length;
+        int entitlementsOffset = requirementsOffset + requirements.Length;
+        int signatureLength = specialSlots ? entitlementsOffset + entitlements.Length : requirementsOffset;
+        byte[] file =
+        [
+            .. code,
+            .. GetBytes(bigEndian: true, 0xFADE0CC0, (uint)signatureLength, (uint)blobCount, 0, (uint)directoryOffset, 0x10000, (uint)cmsOffset),
+            .. (specialSlots ? GetBytes(bigEndian: true, 2, (uint)requirementsOffset, 5, (uint)entitlementsOffset) : []),
+            .. codeDirectory,
+            .. GetBytes(bigEndian: true, 0xFADE0B01, (uint)(8 + cms.Length)),
+            .. cms,
+            .. (specialSlots ? requirements : []),
+            .. (specialSlots ? entitlements : []),
+        ];
+        Array.Resize(ref file, CodeSize + SignatureSize);
+        modifyAfterSigning?.Invoke(file);
+
+        string path = Path.Combine(_tmpDir, name);
+        File.WriteAllBytes(path, file);
+        return new ItemToSign(path, "123");
+
+        static byte[] GetBytes(bool bigEndian, params uint[] values)
+            => values.SelectMany(value => BitConverter.GetBytes(bigEndian ? BinaryPrimitives.ReverseEndianness(value) : value)).ToArray();
     }
 
     [Fact]
