@@ -3639,10 +3639,51 @@ $@"
         });
     }
 
+    [Fact]
+    public void MachOSpecialSlotsMustMatch()
+    {
+        const string Microsoft = "Developer ID Application: Microsoft Corporation (UBF8T346G9)";
+
+        Assert.Equal(SigningStatus.Signed, VerifySignatures.IsSignedMachO(CreateMachO("special.dylib", Microsoft, specialSlots: true).FullPath));
+        foreach (int index in new[] { 2, 3 })
+        {
+            var file = CreateMachO($"modifiedslot{index}.dylib", Microsoft, bytes =>
+            {
+                int blobOffset = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(48 + 12 + index * 8 + 4));
+                bytes[48 + blobOffset + 8]++;
+            }, specialSlots: true);
+            Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(file.FullPath));
+        }
+
+        var missing = CreateMachO("missingslot.dylib", Microsoft, bytes =>
+            BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(48 + 12 + 2 * 8), 0x10002), specialSlots: true);
+        Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(missing.FullPath));
+
+        var duplicate = CreateMachO("duplicateslot.dylib", Microsoft, bytes =>
+            BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(48 + 12 + 3 * 8), 2), specialSlots: true);
+        Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(duplicate.FullPath));
+
+        var extra = CreateMachO("extraslot.dylib", Microsoft, bytes =>
+            BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(48 + 12 + 3 * 8), 6), specialSlots: true);
+        Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(extra.FullPath));
+    }
+
+    [Theory]
+    [InlineData(36)]
+    [InlineData(37)]
+    [InlineData(38)]
+    [InlineData(39)]
+    public void TruncatedMachOCodeDirectoryIsNotSigned(int length)
+    {
+        const string Microsoft = "Developer ID Application: Microsoft Corporation (UBF8T346G9)";
+        var file = CreateMachO($"truncated{length}.dylib", Microsoft, codeDirectoryLength: length);
+        Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(file.FullPath));
+    }
+
     /// <summary>
     /// Creates a minimal Mach-O file with a code signature. Without a signer, the signature is ad-hoc.
     /// </summary>
-    private ItemToSign CreateMachO(string name, string signer, Action<byte[]> modifyAfterSigning = null)
+    private ItemToSign CreateMachO(string name, string signer, Action<byte[]> modifyAfterSigning = null, bool specialSlots = false, int codeDirectoryLength = 0)
     {
         const int CodeSize = 48;
         const int SignatureSize = 4096;
@@ -3650,8 +3691,18 @@ $@"
         // 64-bit header and a single load command, LC_CODE_SIGNATURE, that points to the data after it
         byte[] code = GetBytes(bigEndian: false, 0xFEEDFACF, 0x0100000C, 0, 6, 1, 16, 0, 0, 0x1D, 16, CodeSize, SignatureSize);
 
-        // Code directory: hashes start at offset 44, no special slots, 1 page, hash size 32, SHA-256, page size 2^12
-        byte[] codeDirectory = [.. GetBytes(bigEndian: true, 0xFADE0C02, 76, 0x20100, 0, 44, 0, 0, 1, CodeSize, 0x2002000C, 0), .. SHA256.HashData(code)];
+        byte[] requirements = GetBytes(bigEndian: true, 0xFADE0C01, 12, 1);
+        byte[] entitlements = GetBytes(bigEndian: true, 0xFADE7171, 12, 1);
+        byte[] specialHashes = specialSlots
+            ? [.. SHA256.HashData(entitlements), .. new byte[64], .. SHA256.HashData(requirements), .. new byte[32]]
+            : [];
+        int hashOffset = 44 + specialHashes.Length;
+        byte[] codeDirectory = [.. GetBytes(bigEndian: true, 0xFADE0C02, (uint)(hashOffset + 32), 0x20100, 0, (uint)hashOffset, 0, specialSlots ? 5u : 0u, 1, CodeSize, 0x2002000C, 0), .. specialHashes, .. SHA256.HashData(code)];
+        if (codeDirectoryLength != 0)
+        {
+            Array.Resize(ref codeDirectory, codeDirectoryLength);
+            BinaryPrimitives.WriteInt32BigEndian(codeDirectory.AsSpan(4), codeDirectoryLength);
+        }
 
         byte[] cms = [];
         if (signer != null)
@@ -3664,14 +3715,23 @@ $@"
             cms = signedCms.Encode();
         }
 
-        // The code signature starts with an index of its two blobs, the code directory and the CMS signature
+        // The code signature starts with an index of its blobs.
+        int blobCount = specialSlots ? 4 : 2;
+        int directoryOffset = 12 + blobCount * 8;
+        int cmsOffset = directoryOffset + codeDirectory.Length;
+        int requirementsOffset = cmsOffset + 8 + cms.Length;
+        int entitlementsOffset = requirementsOffset + requirements.Length;
+        int signatureLength = specialSlots ? entitlementsOffset + entitlements.Length : requirementsOffset;
         byte[] file =
         [
             .. code,
-            .. GetBytes(bigEndian: true, 0xFADE0CC0, (uint)(112 + cms.Length), 2, 0, 28, 0x10000, 104),
+            .. GetBytes(bigEndian: true, 0xFADE0CC0, (uint)signatureLength, (uint)blobCount, 0, (uint)directoryOffset, 0x10000, (uint)cmsOffset),
+            .. (specialSlots ? GetBytes(bigEndian: true, 2, (uint)requirementsOffset, 5, (uint)entitlementsOffset) : []),
             .. codeDirectory,
             .. GetBytes(bigEndian: true, 0xFADE0B01, (uint)(8 + cms.Length)),
             .. cms,
+            .. (specialSlots ? requirements : []),
+            .. (specialSlots ? entitlements : []),
         ];
         Array.Resize(ref file, CodeSize + SignatureSize);
         modifyAfterSigning?.Invoke(file);
