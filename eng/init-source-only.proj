@@ -87,7 +87,7 @@
   </Target>
 
   <Target Name="UnpackSharedComponentsPrereqsArchive"
-          Condition="'$(SharedComponentsPrereqsArchiveFile)' != '' and '$(CustomSharedComponentsArtifactsPath)' == '' and '$(DotNetSourceOnlyTestOnly)' != 'true'"
+          Condition="'$(SharedComponentsPrereqsArchiveFile)' != '' and '$(CustomSharedComponentsArtifactsPath)' == '' and '$(DotNetTestOnly)' != 'true'"
           Inputs="$(SharedComponentsPrereqsArchiveFile)"
           Outputs="$(BaseIntermediateOutputPath)UnpackSharedComponentsPrereqsArchive.complete">
 

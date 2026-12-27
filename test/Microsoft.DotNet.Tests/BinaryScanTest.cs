@@ -13,14 +13,14 @@ namespace Microsoft.DotNet.Tests
     public class BinaryScanTest
     {
         private ITestOutputHelper OutputHelper { get; }
-        public static bool ExcludeBinaryScanTest => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+        public static bool ExcludeBinaryScanTest => RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || string.IsNullOrEmpty(Config.BinariesReportFile);
 
         public BinaryScanTest(ITestOutputHelper outputHelper)
         {
             OutputHelper = outputHelper;
         }
 
-        [Fact(Skip = "Not supported on Windows", SkipWhen = nameof(ExcludeBinaryScanTest))]
+        [Fact(Skip = "Not supported on Windows or when binary detection is skipped", SkipWhen = nameof(ExcludeBinaryScanTest))]
         public void ScanForBinaries()
         {
             Assert.True(

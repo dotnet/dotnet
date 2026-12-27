@@ -127,6 +127,10 @@ stages:
     verifications: ${{ parameters.verifications }}
     excludeRuntimeDependentJobs: ${{ parameters.excludeRuntimeDependentJobs }}
     pool_Mac: ${{ parameters.pool_Mac }}
+    pool_Linux_Validation: ${{ parameters.pool_Linux_Validation }}
+    # Official and scheduled builds test the SDK in a separate stage that runs in parallel with publishing.
+    # PR/lite builds test it right after the build step.
+    runTestsInSeparateStage: ${{ and(parameters.isBuiltFromVmr, ne(variables['Build.Reason'], 'PullRequest'), eq(parameters.scope, 'full'), not(parameters.isCodeqlActive)) }}
 
 - ${{ if and(parameters.isBuiltFromVmr, eq(parameters.isOfficialBuild, true), not(parameters.isCodeqlActive)) }}:
   - stage: Publish_Build_Assets

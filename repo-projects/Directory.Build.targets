@@ -204,7 +204,7 @@
       <ExtraTestDependenciesNuGetSourceName>extra-test-dependencies</ExtraTestDependenciesNuGetSourceName>
       
       <AddPrebuiltFeeds>true</AddPrebuiltFeeds>
-      <AddPrebuiltFeeds Condition="'$(DotNetSourceOnlyTestOnly)' == 'true' or '$(DotNetBuildSourceOnly)' != 'true'">false</AddPrebuiltFeeds>
+      <AddPrebuiltFeeds Condition="'$(DotNetTestOnly)' == 'true' or '$(DotNetBuildSourceOnly)' != 'true'">false</AddPrebuiltFeeds>
 
       <!-- Only clear disabledPackageSources in internal builds where feed credentials are available.
            This prevents darc-int feeds (kept via KeepFeedPrefixes) from causing 401 errors in public CI. -->
@@ -293,7 +293,7 @@
       PrebuiltSourceName="$(PrebuiltNuGetSourceName)"
       SourceBuiltSourceNamePrefix="$(SourceBuiltSourceNamePrefix)"
       PreviousBuildPassSourceNamePrefix="$(PreviousBuildPassSourceNamePrefix)"
-      Condition="'$(DotNetSourceOnlyTestOnly)' != 'true'" />
+      Condition="'$(DotNetTestOnly)' != 'true'" />
 
     <ItemGroup>
       <!-- This is defined in this target to ensure the NuGet.config file is updated before it gets embedded. If this item
@@ -400,7 +400,7 @@
 
     <PropertyGroup>
       <_UsePackageVersionPropsAggregation>true</_UsePackageVersionPropsAggregation>
-      <_UsePackageVersionPropsAggregation Condition="'$(DotNetSourceOnlyTestOnly)' == 'true'">false</_UsePackageVersionPropsAggregation>
+      <_UsePackageVersionPropsAggregation Condition="'$(DotNetTestOnly)' == 'true'">false</_UsePackageVersionPropsAggregation>
       <_PreviouslyBuiltSourceBuiltSharedComponentPackagesString>;@(_PreviouslyBuiltSourceBuiltSharedComponentPackages, ';');</_PreviouslyBuiltSourceBuiltSharedComponentPackagesString>
     </PropertyGroup>
 
