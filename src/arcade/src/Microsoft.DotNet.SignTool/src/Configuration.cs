@@ -464,6 +464,10 @@ internal class Configuration
         {
             isAlreadyAuthenticodeSigned = IsSigned(file, VerifySignatures.IsSignedPowershellFile(file.FullPath));
         }
+        else if (executableType == ExecutableType.MachO)
+        {
+            isAlreadyAuthenticodeSigned = IsSigned(file, VerifySignatures.IsSignedMachO(file.FullPath));
+        }
 
         // We didn't find any specific information for PE files using PKT + TargetFramework
         if (explicitFileSignInfoEntry == null)
