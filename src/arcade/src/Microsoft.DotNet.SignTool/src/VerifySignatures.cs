@@ -22,6 +22,10 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using Microsoft.DotNet.Build.Tasks.Installers;
 using Task = System.Threading.Tasks.Task;
+#if !NET472
+using System.Buffers.Binary;
+using System.Security.Cryptography.Pkcs;
+#endif
 
 namespace Microsoft.DotNet.SignTool;
 
@@ -206,6 +210,138 @@ internal class VerifySignatures
             return entry.Size > 0 ? SigningStatus.Signed : SigningStatus.NotSigned;
         }
     }
+
+    /// <summary>
+    /// Checks if a Mach-O file is already signed by Microsoft and wasn't modified afterwards. Everything else still needs
+    /// to be signed: SignCheck doesn't accept other signers, and the ad-hoc signatures that linkers add have no signer.
+    /// </summary>
+    internal static SigningStatus IsSignedMachO(string filePath)
+    {
+# if NET472
+        // The needed APIs don't exist on .NET Framework, so these files are always signed.
+        return SigningStatus.Unknown;
+# else
+        try
+        {
+            return IsSignedMachO(File.ReadAllBytes(filePath)) ? SigningStatus.Signed : SigningStatus.NotSigned;
+        }
+        catch (Exception e) when (e is ArgumentException or CryptographicException)
+        {
+            // The file has invalid offsets or lengths, or an invalid signature.
+            return SigningStatus.Unknown;
+        }
+# endif
+    }
+
+#if !NET472
+    private static bool IsSignedMachO(ReadOnlySpan<byte> file)
+    {
+        const uint MachO64Magic = 0xFEEDFACF;
+        const uint LC_CODE_SIGNATURE = 0x1D;
+        const uint CSMAGIC_EMBEDDED_SIGNATURE = 0xFADE0CC0;
+        const uint CSSLOT_CODEDIRECTORY = 0;
+        const uint CSSLOT_INFOSLOT = 1;
+        const uint CSSLOT_SIGNATURESLOT = 0x10000;
+        const int BlobHeaderSize = 8;
+
+        // The load commands follow the header. One of them points to the code signature.
+        ReadOnlySpan<byte> command = file.Slice(BinaryPrimitives.ReadUInt32LittleEndian(file) == MachO64Magic ? 32 : 28);
+        uint remainingCommands = BinaryPrimitives.ReadUInt32LittleEndian(file.Slice(16));
+        while (remainingCommands > 0 && BinaryPrimitives.ReadUInt32LittleEndian(command) != LC_CODE_SIGNATURE)
+        {
+            command = command.Slice(BinaryPrimitives.ReadInt32LittleEndian(command.Slice(4)));
+            remainingCommands--;
+        }
+
+        if (remainingCommands == 0)
+        {
+            return false;
+        }
+
+        // The code signature is big-endian and contains several blobs.
+        ReadOnlySpan<byte> signature = file.Slice(
+            BinaryPrimitives.ReadInt32LittleEndian(command.Slice(8)),
+            BinaryPrimitives.ReadInt32LittleEndian(command.Slice(12)));
+        if (BinaryPrimitives.ReadUInt32BigEndian(signature) != CSMAGIC_EMBEDDED_SIGNATURE)
+        {
+            return false;
+        }
+
+        signature = signature.Slice(0, BinaryPrimitives.ReadInt32BigEndian(signature.Slice(4)));
+        ReadOnlySpan<byte> codeDirectory = FindMachOSignatureBlob(signature, CSSLOT_CODEDIRECTORY);
+        ReadOnlySpan<byte> cms = FindMachOSignatureBlob(signature, CSSLOT_SIGNATURESLOT);
+        if (cms.Length == 0 || cms.Length == BlobHeaderSize)
+        {
+            return false;
+        }
+
+        // The CMS signature covers the code directory. Throws if they don't match.
+        var signedCms = new SignedCms(new ContentInfo(codeDirectory.ToArray()), detached: true);
+        signedCms.Decode(cms.Slice(BlobHeaderSize).ToArray());
+        signedCms.CheckSignature(verifySignatureOnly: true);
+
+        string signer = signedCms.SignerInfos[0].Certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false);
+        if (!signer.StartsWith("Developer ID Application: Microsoft Corporation", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // The code directory contains the hashes of all pages in front of the code signature.
+        int hashOffset = BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(16));
+        int pageCount = BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(28));
+        ReadOnlySpan<byte> code = file.Slice(0, BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(32)));
+        int pageSize = 1 << codeDirectory.Slice(39, 1)[0];
+        for (int i = 0; i < pageCount; i++)
+        {
+            ReadOnlySpan<byte> page = code.Slice(i * pageSize, Math.Min(pageSize, code.Length - i * pageSize));
+            if (!GetHash(codeDirectory, hashOffset, i).SequenceEqual(SHA256.HashData(page)))
+            {
+                return false;
+            }
+        }
+
+        // The hashes of the other blobs, for example the entitlements, are in front of the page hashes in reverse order.
+        uint otherBlobCount = BinaryPrimitives.ReadUInt32BigEndian(codeDirectory.Slice(24));
+        for (uint slot = 1; slot <= otherBlobCount; slot++)
+        {
+            ReadOnlySpan<byte> expectedHash = GetHash(codeDirectory, hashOffset, -(int)slot);
+            ReadOnlySpan<byte> blob = FindMachOSignatureBlob(signature, slot);
+
+            // An embedded Info.plist has a hash but no blob, because it's part of the code.
+            bool isValid = blob.IsEmpty
+                ? slot == CSSLOT_INFOSLOT || expectedHash.IndexOfAnyExcept((byte)0) < 0
+                : expectedHash.SequenceEqual(SHA256.HashData(blob));
+            if (!isValid)
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        static ReadOnlySpan<byte> GetHash(ReadOnlySpan<byte> codeDirectory, int hashOffset, int index)
+            => codeDirectory.Slice(hashOffset + index * SHA256.HashSizeInBytes, SHA256.HashSizeInBytes);
+    }
+
+    /// <summary>
+    /// Finds a blob in the index of a Mach-O code signature, which contains a slot and an offset for each blob.
+    /// </summary>
+    private static ReadOnlySpan<byte> FindMachOSignatureBlob(ReadOnlySpan<byte> signature, uint slot)
+    {
+        int blobCount = BinaryPrimitives.ReadInt32BigEndian(signature.Slice(8));
+        for (int i = 0; i < blobCount; i++)
+        {
+            ReadOnlySpan<byte> entry = signature.Slice(12 + i * 8);
+            if (BinaryPrimitives.ReadUInt32BigEndian(entry) == slot)
+            {
+                ReadOnlySpan<byte> blob = signature.Slice(BinaryPrimitives.ReadInt32BigEndian(entry.Slice(4)));
+                return blob.Slice(0, BinaryPrimitives.ReadInt32BigEndian(blob.Slice(4)));
+            }
+        }
+
+        return default;
+    }
+#endif
 
     internal static SigningStatus IsWixSigned(string fullPath)
     {
