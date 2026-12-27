@@ -48,6 +48,11 @@ internal sealed class MonitorState
         = new(WorkItemOutcomeKeyComparer.Instance);
     private readonly HashSet<(string ChainKey, string WorkItemName)> _failedTestWorkItems
         = new(WorkItemOutcomeKeyComparer.Instance);
+
+    // Failed work items whose latest outcome is an infrastructure failure (did not finish
+    // normally, or abandoned) rather than an ordinary test failure.
+    private readonly HashSet<(string ChainKey, string WorkItemName)> _infrastructureFailedWorkItems
+        = new(WorkItemOutcomeKeyComparer.Instance);
     private readonly Dictionary<(string JobName, string WorkItemName), string> _workItemConsoleOutputUris
         = new(WorkItemOutcomeKeyComparer.Instance);
 
@@ -129,6 +134,30 @@ internal sealed class MonitorState
                 foreach (bool passed in _workItemOutcomes.Values)
                 {
                     if (!passed)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// True when any failed work item failed for an infrastructure reason (see
+    /// <see cref="WorkItemExtensions"/>) or was abandoned, as opposed to an ordinary test
+    /// failure.
+    /// </summary>
+    public bool HasInfrastructureFailedWorkItem
+    {
+        get
+        {
+            lock (_sync)
+            {
+                foreach ((string ChainKey, string WorkItemName) key in _infrastructureFailedWorkItems)
+                {
+                    if (_workItemOutcomes.TryGetValue(key, out bool passed) && !passed)
                     {
                         return true;
                     }
@@ -305,6 +334,14 @@ internal sealed class MonitorState
                 // the same logical stream must be able to replace the failure with a pass.
                 _failedTestWorkItems.Remove(key);
                 _workItemOutcomes[key] = passed;
+                if (wi.IsInfrastructureFailure)
+                {
+                    _infrastructureFailedWorkItems.Add(key);
+                }
+                else
+                {
+                    _infrastructureFailedWorkItems.Remove(key);
+                }
                 _workItemConsoleOutputUris[(helixJob.JobName, wi.Name)] = wi.ConsoleOutputUri;
                 if (!passed)
                 {
@@ -561,6 +598,7 @@ internal sealed class MonitorState
             {
                 var key = (chainKey, wi.Name);
                 _workItemOutcomes[key] = false;
+                _infrastructureFailedWorkItems.Add(key);
                 _failedWorkItemConsoleInfo[key] = new FailedWorkItemConsoleInfo(
                     job.DisplayName,
                     wi.Name,

@@ -79,6 +79,16 @@ public sealed class JobMonitorOptions
     public bool FailWorkItemsWithFailedTests { get; set; } = true;
 
     /// <summary>
+    /// When true, ordinary test failures do not fail the monitor: Helix work items that
+    /// reached the "Finished" state with a non-zero exit code, and work items with failed
+    /// AzDO test results, are reported as warnings and the monitor completes as
+    /// SucceededWithIssues. Infrastructure failures (work items that did not finish
+    /// normally, abandoned work, timeouts, failed pipeline jobs) still fail the monitor.
+    /// Defaults to false.
+    /// </summary>
+    public bool TestFailuresAsWarnings { get; set; }
+
+    /// <summary>
     /// When true, the monitor may succeed when the stage completes without producing any
     /// Helix jobs in any attempt. Defaults to false so missing submissions fail the monitor.
     /// </summary>
@@ -207,6 +217,11 @@ public sealed class JobMonitorOptions
             Description = "Allow the monitor to succeed when the stage completes without producing any Helix jobs in any attempt."
         };
 
+        Option<bool> testFailuresAsWarningsOption = new("--test-failures-as-warnings")
+        {
+            Description = "Report ordinary test failures (work items that finished with a non-zero exit code, or with failed test results) as warnings and complete as SucceededWithIssues instead of failing. Infrastructure failures, such as work items that did not finish normally, abandoned work, and timeouts, still fail the monitor."
+        };
+
         Option<bool> verboseOption = new("--verbose")
         {
             Description = "Enable verbose job monitor logging."
@@ -243,6 +258,7 @@ public sealed class JobMonitorOptions
         rootCommand.Options.Add(testResultAttachmentModeOption);
         rootCommand.Options.Add(failWorkItemsWithFailedTestsOption);
         rootCommand.Options.Add(allowNoHelixJobsOption);
+        rootCommand.Options.Add(testFailuresAsWarningsOption);
         rootCommand.Options.Add(verboseOption);
         rootCommand.Options.Add(useFullyQualifiedTestNameOption);
 
@@ -270,6 +286,7 @@ public sealed class JobMonitorOptions
                 TestResultAttachmentMode = parseResult.GetValue(testResultAttachmentModeOption),
                 FailWorkItemsWithFailedTests = parseResult.GetValue(failWorkItemsWithFailedTestsOption),
                 AllowNoHelixJobs = parseResult.GetValue(allowNoHelixJobsOption),
+                TestFailuresAsWarnings = parseResult.GetValue(testFailuresAsWarningsOption),
                 Verbose = parseResult.GetValue(verboseOption),
                 UseFullyQualifiedTestName = parseResult.GetValue(useFullyQualifiedTestNameOption),
             };
