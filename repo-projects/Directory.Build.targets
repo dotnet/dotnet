@@ -75,6 +75,14 @@
     <MinimalConsoleLogOutput Condition="'$(MinimalConsoleLogOutput)' == ''">$(BuildInParallel)</MinimalConsoleLogOutput>
   </PropertyGroup>
 
+  <!-- The credential provider inherits the build's low priority. NuGet starts the idle timer
+       before the handshake, so both timeouts must allow for slow startup on busy agents. -->
+  <ItemGroup Condition="'$(RepoBuildLowPriority)' == 'true'">
+    <BuildEnvironmentVariable Include="NUGET_PLUGIN_HANDSHAKE_TIMEOUT_IN_SECONDS=240" Condition="'$(NUGET_PLUGIN_HANDSHAKE_TIMEOUT_IN_SECONDS)' == ''" />
+    <BuildEnvironmentVariable Include="NUGET_PLUGIN_IDLE_TIMEOUT_IN_SECONDS=240" Condition="'$(NUGET_PLUGIN_IDLE_TIMEOUT_IN_SECONDS)' == ''" />
+    <BuildEnvironmentVariable Include="NUGET_PLUGIN_REQUEST_TIMEOUT_IN_SECONDS=120" Condition="'$(NUGET_PLUGIN_REQUEST_TIMEOUT_IN_SECONDS)' == ''" />
+  </ItemGroup>
+
   <!-- Exclude shared repositories from the build, unless shared component building is explicitly enabled. -->
   <ItemGroup Condition="'$(DotNetBuildSharedComponents)' != 'true'">
     <RepositoryReference Remove="@(SharedRepositoryReference)" />
