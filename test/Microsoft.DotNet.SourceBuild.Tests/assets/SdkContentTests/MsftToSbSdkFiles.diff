@@ -89,6 +89,7 @@ index ------------
  ./sdk/x.y.z/FSharp/pl/FSharp.Build.resources.dll
  ./sdk/x.y.z/FSharp/pl/FSharp.Compiler.Interactive.Settings.resources.dll
  ./sdk/x.y.z/FSharp/pl/FSharp.Compiler.Service.resources.dll
+ ./sdk/x.y.z/FSharp/pl/FSharp.Core.resources.dll
  ./sdk/x.y.z/FSharp/pl/FSharp.DependencyManager.Nuget.resources.dll
 -./sdk/x.y.z/FSharp/PolyType.dll
  ./sdk/x.y.z/FSharp/pt-BR/
