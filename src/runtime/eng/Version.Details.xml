@@ -45,9 +45,9 @@
       <Uri>https://github.com/dotnet/dotnet</Uri>
       <Sha>5ad88f00d1f1c114c526d96f83753a5df22d5dc9</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.NET.Runtime.Emscripten.Internal" Version="12.0.0-alpha.1.26611.1">
+    <Dependency Name="Microsoft.NET.Runtime.Emscripten.Internal" Version="12.0.0-alpha.1.26623.1">
       <Uri>https://github.com/dotnet/emsdk</Uri>
-      <Sha>878a008e02dbc202bc585db28d25927314cc7c23</Sha>
+      <Sha>c359c43343bd8207c866c6109afeefe5ca7673aa</Sha>
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
