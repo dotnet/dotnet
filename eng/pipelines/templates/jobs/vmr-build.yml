@@ -709,7 +709,8 @@ jobs:
       displayName: Enable WER LocalDumps for crossgen2
       continueOnError: true
 
-    # Temporary workaround until the internal Windows images cover the F: build folders.
+    # TODO: Remove both temporary Defender exclusion steps after the Windows agent image rollout.
+    # https://github.com/dotnet/dotnet/issues/12170
     - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive), not(parameters.isCodeqlActive)) }}:
       - pwsh: |
           $workspace = $env:PIPELINE_WORKSPACE
