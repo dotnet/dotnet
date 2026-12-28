@@ -175,7 +175,8 @@ internal class VerifySignatures
 
     /// <summary>
     /// Checks if a Mach-O file is already signed by Microsoft and wasn't modified afterwards. Everything else still needs
-    /// to be signed: SignCheck doesn't accept other signers, and the ad-hoc signatures that linkers add have no signer.
+    /// to be signed: SignCheck doesn't accept other signers or a wrong timestamp, and the ad-hoc signatures that linkers
+    /// add have no signer.
     /// </summary>
     internal static SigningStatus IsSignedMachO(string filePath)
     {
@@ -242,6 +243,11 @@ internal class VerifySignatures
             return false;
         }
 
+        if (!HasMatchingTimestamp(signedCms.SignerInfos[0]))
+        {
+            return false;
+        }
+
         // The code directory contains the hashes of all pages in front of the code signature.
         int hashOffset = BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(16));
         int pageCount = BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(28));
@@ -277,6 +283,36 @@ internal class VerifySignatures
 
         static ReadOnlySpan<byte> GetHash(ReadOnlySpan<byte> codeDirectory, int hashOffset, int index)
             => codeDirectory.Slice(hashOffset + index * SHA256.HashSizeInBytes, SHA256.HashSizeInBytes);
+    }
+
+    /// <summary>
+    /// Checks if the timestamp of a Mach-O signature is at most three minutes apart from the signing time. codesign reports
+    /// a larger difference as an error, also when it replaces the signature on a user's machine.
+    /// </summary>
+    private static bool HasMatchingTimestamp(SignerInfo signer)
+    {
+        const string TimestampTokenOid = "1.2.840.113549.1.9.16.2.14";
+
+        DateTimeOffset? signingTime = null;
+        foreach (CryptographicAttributeObject attribute in signer.SignedAttributes)
+        {
+            if (attribute.Values[0] is Pkcs9SigningTime value)
+            {
+                signingTime = value.SigningTime;
+            }
+        }
+
+        DateTimeOffset? timestamp = null;
+        foreach (CryptographicAttributeObject attribute in signer.UnsignedAttributes)
+        {
+            if (attribute.Oid.Value == TimestampTokenOid &&
+                Rfc3161TimestampToken.TryDecode(attribute.Values[0].RawData, out Rfc3161TimestampToken token, out _))
+            {
+                timestamp = token.TokenInfo.Timestamp;
+            }
+        }
+
+        return (signingTime - timestamp)?.Duration() <= TimeSpan.FromMinutes(3);
     }
 
     /// <summary>
