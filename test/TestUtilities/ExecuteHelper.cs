@@ -4,7 +4,9 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Text;
+using System.Threading;
 using Microsoft.DotNet.ScenarioTests.Common;
 using Xunit;
 
@@ -15,6 +17,9 @@ public static class ExecuteHelper
     public const int DefaultTimeoutMilliseconds = 60_000;
     public const int LongRunningTimeoutMilliseconds = 600_000;
     private const int KillGraceMilliseconds = 30_000;
+
+    // How long to wait for the rest of the output once the process has exited.
+    private const int OutputGraceMilliseconds = 60_000;
 
     public static (Process Process, string StdOut, string StdErr) ExecuteProcess(
         string fileName,
@@ -55,32 +60,44 @@ public static class ExecuteHelper
 
         StringBuilder stdOutput = new();
         StringBuilder stdError = new();
-        bool timedOut = false;
-        try
-        {
-            foreach (ProcessOutputLine line in process.ReadAllLines(TimeSpan.FromMilliseconds(millisecondTimeout)))
-            {
-                (line.StandardError ? stdError : stdOutput).AppendLine(line.Content);
-                outputLineCallback?.Invoke(process, line);
-            }
-        }
-        catch (TimeoutException)
-        {
-            timedOut = true;
-        }
+        Exception? readException = null;
 
-        if (timedOut || !process.WaitForExit(millisecondTimeout))
+        // A process that the command leaves behind, such as NuGet's credential plugin, can keep the command's output
+        // open. So a separate thread reads the output, and this one only waits for it for a limited time.
+        Thread reader = new(() =>
+        {
+            try
+            {
+                foreach (ProcessOutputLine line in process.ReadAllLines())
+                {
+                    lock (stdOutput)
+                    {
+                        (line.StandardError ? stdError : stdOutput).AppendLine(line.Content);
+                    }
+
+                    outputLineCallback?.Invoke(process, line);
+                }
+            }
+            catch (Exception e)
+            {
+                readException = e;
+            }
+        });
+        reader.IsBackground = true;
+        reader.Start();
+
+        if (!process.WaitForExit(millisecondTimeout))
         {
             if (!isTimeoutExpected)
             {
                 ProcessHangDiagnostics.CollectOnTimeout(
                     process,
                     millisecondTimeout,
-                    () => stdOutput + "--- stderr ---" + Environment.NewLine + stdError,
+                    GetOutput,
                     outputHelper.WriteLine);
             }
 
-            // An exited process whose stdout/stderr is still held open by a descendant would otherwise report its own exit code.
+            // The process can still exit on its own while the diagnostics are collected.
             bool exitedBeforeKill = process.HasExited;
             outputHelper.WriteLine($"Process did not complete. Killing {fileName} {args} after waiting {millisecondTimeout} milliseconds.");
             process.Kill(true);
@@ -93,12 +110,27 @@ public static class ExecuteHelper
             if (exitedBeforeKill)
             {
                 throw new TimeoutException(
-                    $"'{fileName} {args}' exited with code {process.ExitCode}, but a descendant process kept its output open for {millisecondTimeout} milliseconds.");
+                    $"'{fileName} {args}' only exited after more than {millisecondTimeout} milliseconds, with code {process.ExitCode}.");
             }
         }
 
-        string output = stdOutput.ToString().Trim();
-        string error = stdError.ToString().Trim();
+        if (!reader.Join(OutputGraceMilliseconds))
+        {
+            outputHelper.WriteLine($"{fileName} {args} has exited, but another process keeps its output open. Not waiting for it any longer.");
+        }
+
+        if (readException is not null)
+        {
+            ExceptionDispatchInfo.Throw(readException);
+        }
+
+        string output;
+        string error;
+        lock (stdOutput)
+        {
+            output = stdOutput.ToString().Trim();
+            error = stdError.ToString().Trim();
+        }
 
         if (logOutput)
         {
@@ -114,6 +146,14 @@ public static class ExecuteHelper
         }
 
         return (process, output, error);
+
+        string GetOutput()
+        {
+            lock (stdOutput)
+            {
+                return stdOutput + "--- stderr ---" + Environment.NewLine + stdError;
+            }
+        }
     }
 
     public static string ExecuteProcessValidateExitCode(string fileName, string args, ITestOutputHelper outputHelper, string additionalOutput = "",
