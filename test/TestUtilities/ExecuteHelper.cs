@@ -5,6 +5,7 @@ using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using Xunit;
 
 namespace TestUtilities;
@@ -12,6 +13,9 @@ namespace TestUtilities;
 public static class ExecuteHelper
 {
     private const int KillGraceMilliseconds = 30_000;
+
+    // How long to wait for the rest of the output once the process has exited.
+    private const int OutputGraceMilliseconds = 60_000;
 
     public static (Process Process, string StdOut, string StdErr) ExecuteProcess(
         string fileName,
@@ -72,7 +76,8 @@ public static class ExecuteHelper
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        process.WaitForExit(millisecondTimeout);
+        // Without a limit, this would also wait for the end of the output.
+        process.WaitForExit(millisecondTimeout < 0 ? int.MaxValue : millisecondTimeout);
 
         if (!process.HasExited)
         {
@@ -83,6 +88,18 @@ public static class ExecuteHelper
                 throw new InvalidOperationException(
                     $"Process tree did not exit within {KillGraceMilliseconds} milliseconds after it was killed.");
             }
+        }
+
+        // A process that the command leaves behind, such as NuGet's credential plugin, can keep the command's output
+        // open. So only wait for the rest of the output for a limited time.
+        using CancellationTokenSource cancellation = new(OutputGraceMilliseconds);
+        try
+        {
+            process.WaitForExitAsync(cancellation.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+            outputHelper.WriteLine($"{fileName} {args} has exited, but another process keeps its output open. Not waiting for it any longer.");
         }
 
         string output;
