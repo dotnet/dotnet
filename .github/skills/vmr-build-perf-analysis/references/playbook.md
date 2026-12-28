@@ -15,7 +15,7 @@ Look at the failure rate first. A failed build costs a whole extra run, which is
 
 ## Investigating "job X got slower"
 
-1. Open the dashboard: `?job=X&tab=selected&days=30`. Check whether the run is outside the band, whether the shift persists, and whether it comes from the `Build` step (`?metric=buildMinutes`) or from pipeline steps or queueing.
+1. Open the dashboard: `?pipeline=public&job=X&tab=selected&days=30`. Check whether the run is outside the band, whether the shift persists, and whether it comes from the `Build` step (`?metric=buildMinutes`) or from pipeline steps or queueing.
 2. Open `?tab=compare&compare=<slow>&base=<last good>`. Note which repo segments moved and whether other jobs moved too. If all jobs moved, suspect a machine-wide cause (agent image, CPU model, compiler server) rather than a single repo.
 3. Check `cpuModel`/`cpu_model` and the agent image for both builds. A Zen 2 vs Zen 3 agent alone explains 1.35–1.6×.
 4. For the moved repo, compare its window in both runs:
@@ -38,9 +38,9 @@ Look at the failure rate first. A failed build costs a whole extra run, which is
    - SB-only code → `SB_*`
    - installers, PKG, pass 2/3, workloads → full scope only
 2. **Lite PR CI covers** Windows_x64, Ubuntu BuildTests, the SB CentOS Stream Online/Offline legs and the Shortstack legs. **Only the full run (303, `/azp run dotnet-unified-build-full`) covers** macOS PKG/tarballs, Alpine/arm64, PreviousSourceBuiltSdk and other distros, pass 2/3, workloads and Linux installers.
-3. **Baseline:** the same job in recent scheduled runs (the noise band), or the same job of a PR run on the base commit. Prefer the same `cpu_model`. Never use queue time. The dashboard has no band for PR builds and release branches, but [`scripts/job-baseline.cs`](../scripts/job-baseline.cs) can compute one.
+3. **Baseline:** the same job in recent scheduled runs (the noise band), or the same job of a PR run on the base commit. Prefer the same `cpu_model`. Never use queue time. For PR builds and release branches, [`scripts/job-baseline.cs`](../scripts/job-baseline.cs) computes the band.
 4. **Metric:** the in-job duration of the affected unit (the repo's `RepoBuild` window, a step, a task), plus its effect on the job's critical path. Report both: "runtime −89 s (M, n=1, same CPU model); Windows_x64 Build step −1.5 min, within noise band".
-5. **Automate the comparison** (definition 278 runs only; for 303 runs analyze the downloaded artifacts with `scripts/binlog-timeline.cs`) with `./collect.ps1 -BuildId <prBuild> [-BaselineBuildId <id>]` in the vmr-telemetry repo, which produces a paste-ready markdown table, or with `node comparison.js --data data.js --selected <id> --baseline <id> --markdown out.md`.
+5. **Automate the comparison** with `scripts/job-baseline.cs --compare <prBuild>`, which also covers definition 303. See [Comparing builds](data-sources.md#comparing-builds) for critical paths and resources.
 6. **Verify the outputs are unchanged** when the gain comes from skipping or parallelizing work. Compare package or archive listings, file sizes and R2R status against the baseline.
 7. After merge, confirm in the next scheduled runs (dashboard trend). The band needs several runs before it reflects the change.
 

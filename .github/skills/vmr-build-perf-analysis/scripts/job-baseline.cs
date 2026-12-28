@@ -1,5 +1,5 @@
 // Prints the noise band (p10, median, p90) of the jobs in recent builds of a branch, and compares builds with it.
-// The dashboard only covers scheduled main builds. Use this for PR builds and for release branches.
+// Works without access to the dashboard, and also for PR builds and release branches.
 //
 // Usage (run from a directory outside the VMR, whose global.json pins an SDK you may not have):
 //   dotnet run job-baseline.cs -- --branch <name> [options]

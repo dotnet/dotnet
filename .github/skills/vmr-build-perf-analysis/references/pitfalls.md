@@ -79,8 +79,7 @@ Mistakes that were actually made, or nearly made, while analyzing VMR build time
 
 ## Dashboard data
 
-- It contains only scheduled `main` builds of definition 278 (full scope). PR and manual runs of definition 278 can be compared with `collect.ps1 -BuildId` (or `comparison.js` on its output). The collector rejects definition 303 (`dotnet-unified-build-full`) runs, and they aren't in `data.js`: download their `BuildLogs` artifacts directly and analyze them with `scripts/binlog-timeline.cs` and the monitor JSONL.
-- `builds[]` is ordered oldest first. Select by `buildId` or `finishTime`, not by index.
+- The public series contains only scheduled `main` builds of definition 278 (full scope). For PR and manual builds and for definition 303, see [Comparing builds](data-sources.md#comparing-builds).
 - Underused-window activities and expensive tasks exist only for the ~3 newest builds (inner binlogs are large).
 - Triage verdicts (`contention`, `waiting`, ...) are correlations. Only an inner-binlog comparison proves what a repo did differently.
 

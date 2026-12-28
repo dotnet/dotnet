@@ -2,83 +2,33 @@
 
 ## Dashboard
 
-Live: https://viktorhofer.github.io/vmr-telemetry/ (source repo `viktorhofer/vmr-telemetry`). It covers **only completed scheduled `main` builds of definition 278** (`dotnet-unified-build`). Scheduled runs use the *full* scope (`buildScope: auto` → full on schedule), so the dashboard has jobs that PR (lite) runs don't, e.g. pass 2/3 and PGO legs. It does not include PR builds, manual runs or definition 303; see [below](#noise-band-for-pr-builds-and-release-branches) for a noise band of those. The data is refreshed by running the collector; check `Generated ...` in the page header for staleness.
+https://reimagined-adventure-1g79kop.pages.github.io/?pipeline=public
+
+The dashboard needs a Microsoft sign-in, and there is no public copy of its data. Agents usually can't sign in. Without access, use:
+- [`job-baseline.cs`](#noise-band-for-pr-builds-and-release-branches) for the noise bands and comparisons of jobs and repos
+- the job's [build logs](#files-in-jobname_buildlogs_attemptn) for the critical path, the resource use and the work inside a repo
+
+With `?pipeline=public`, it covers **only completed scheduled `main` builds of definition 278** (`dotnet-unified-build`). Scheduled runs use the *full* scope (`buildScope: auto` → full on schedule), so the dashboard has jobs that PR (lite) runs don't, e.g. pass 2/3 and PGO legs. It does not include PR builds, manual runs or definition 303.
 
 ### Tabs and URL parameters
 
 | Tab (`?tab=`) | Answers |
 |---|---|
-| `selected` (default, "Job insights") | For one job (`?job=`, default `Windows_x64`): the duration trend against its noise band, the repo timeline lanes, the critical path, underused windows (hatched red), resource cards (CPU, memory, disk, monitor facts, lowered priority) and compiler server checks |
+| `pipeline` ("Pipeline insights", the default) | Where to invest: the duration of whole builds, the longest jobs stacked by step category, the repos most often on the critical path, and the costliest tasks and underused windows of one build (`?pipelineBuild=<buildId>`) |
+| `selected` ("Job insights", the default for links with `?job=`) | For one job: the duration trend against its noise band, the job's steps, the repo timeline with the critical path, underused windows (hatched red), resource cards (CPU, memory, disk, monitor facts, lowered priority) and compiler server checks |
 | `resources` | Pressure across all jobs of a build: KPIs, bubble chart and heatmap. Pick the build with `?resourceBuild=<buildId>` |
-| `optimization` | Where to invest: the longest jobs stacked by step category, the repos most often on the critical path, a per-job critical-path chart, and tasks summed over the underused windows |
 | `variance` | Signals (runs outside the band), noise bands per job and metric, triage verdicts, and investigation cards |
 | `compare` | `?compare=<buildId>&base=<buildId>`: per job and per repo segment, slower / within noise / faster, plus a "Copy markdown" button |
 
 Other parameters:
 - `?build=<buildId>` selects a build in Job insights.
 - `?metric=durationMinutes|buildMinutes` chooses between job wall time and the `Build` step only.
-- `?days=7|14|30|60|90|all` sets the range (default 14), anchored to the newest build.
+- `?days=7|14|30|60|90|all` sets the range (default 7), anchored to the newest build.
 
-Example: `https://viktorhofer.github.io/vmr-telemetry/?job=SB_CentOSStream10_Online_MsftSdk_x64&metric=buildMinutes&days=30`.
-
-### Fetching `data.js` directly (preferred for agents)
-
-`https://viktorhofer.github.io/vmr-telemetry/data.js` is about 40 MB and contains `globalThis.vmrBuildTimeData = {...};`. Don't paste it into context. Load it with Node and print only what you need:
-
-```powershell
-curl.exe -sSL -o data.js https://viktorhofer.github.io/vmr-telemetry/data.js
-@'
-require('./data.js'); const d = globalThis.vmrBuildTimeData;
-const b = d.builds.reduce((a, x) => x.buildId > a.buildId ? x : a);  // builds[] is NOT sorted newest-first
-const j = b.jobs.find(j => j.jobName === 'Windows_x64');
-console.log(b.buildId, j.durationMinutes, j.repoTimeline?.criticalPath.join(' > '));
-console.log(JSON.stringify(j.resourceUsage?.repos.find(r => r.repository === 'runtime')));
-'@ | node -
-```
-
-Without Node, take the text from the first `{` to the last `}` and parse it as JSON.
-
-### `data.js` schema (main fields)
-
-- Top level:
-  - `generatedAt`
-  - `pipeline{organization, project, definitionId, definitionName, branch, reason}`
-  - `builds[]`
-  - `signals[]`
-  - `investigations[]`
-- `builds[]`: `buildId`, `buildNumber`, `result`, `sourceVersion`, `queueTime`, `startTime`, `finishTime`, `passedJobs`, `totalJobs`, `jobPassRate`, `jobs[]`.
-- `jobs[]`:
-  - `jobName`, `agentName`, `result`, `startTime`, `finishTime`
-  - `durationMinutes` (job), `buildMinutes` (the `Build` step)
-  - `tasks[]{name, result, startTime, finishTime, durationMinutes}`: pipeline steps
-  - `repoTimeline{wallMinutes, repos[]{repository, startMinute, durationMinutes}, criticalPath[]}`: from `RepoBuild` targets in the root binlog
-  - `resourceUsage`: summary of `resource-usage.jsonl`. It is `null` when the jsonl was missing (old builds, expired artifacts, a job that failed before upload). Missing ≠ zero. Fields:
-    - Machine: `schemaVersion`, `monitorVersion`, `os`, `arch`, `processArch`, `cpuCount`, `cpuModel`, `filesystem`, `samples`, `intervalSeconds`, `peakIntervalSeconds`, `priorityScale`, `complete`
-    - CPU: `cpuBusyAvgPct`, `cpuSaturatedPct`, `cpuOversubscribedPct`, `runnablePeak`
-    - Memory: `memUsedPeakGB`, `memAvailableMinGB`, `commitPeakGB`, `majorFaults` + `majorFaultsKind`
-    - Disk and network: `disk*`, `net*`
-    - CPU attribution: `unattributedCpuMinutes`, `compilerServerCpuMinutes`, `otherProcessesCpuMinutes`, `samplerCpuMinutes`, `loweredPriorityPct`, `buildCpuMinutes`, `buildUnattributedCpuMinutes`
-    - Some fields only exist on some OSes (e.g. Linux `cpuIowaitAvgPct`, `psi*PeakPct`, `cgroup*`).
-    - `groups[]{name, cpuMinutes, jobCpuMinutes, peakMemoryGB, loweredPriorityPct, activeMinutes, processStarts, readGB, writeGB}`
-    - `repos[]`: one entry per repo window. Fields:
-      - `cpuMinutes`, `jobCpuMinutes`
-      - `compilerServerCpuMinutes` (proportional share)
-      - `soloPct`: % of the window where the repo was the only one building
-      - `machineBusyPct`, `otherCores`
-      - `contenders{group: avg cores}`
-      - `peakMemoryGB`, `loweredPriorityPct`, I/O
-    - `compilerServers[]{toolset, cpuMinutes, peakMemoryGB, firstMinute, lastMinute, repos{}}`
-    - `externalProcesses[]{name, cpuMinutes, peakCores}`: what `_other` was, e.g. `MsMpEng` (Defender) on Windows
-  - `criticalPathInsights{schemaVersion, cpuThresholdPct, underusedMinutes, underusedWindows[], expensiveTasks[], innerBinlogs}`
-    - `underusedWindows[]{repository, startMinute, durationMinutes, cpuBusyAvgPct, cpuBusyPeakPct, activities[]{task, target, project, minutes}}`
-    - `expensiveTasks[]{repository, task, target, project, command, minutes, instances, startMinute, endMinute, cpuBusyAvgPct, ...}`
-    - Activities and expensive tasks need inner binlogs, which are collected only for the newest ~3 builds (~250 MB per job). Older builds have windows without activities.
-- `signals[]`: `{buildId, jobName, selectedMinutes, baselineMinutes, impactMinutes, thresholdMinutes, robustSigmaMinutes, baselineRunCount, persistence (transient/persisting), followUpImpactMinutes[], repoComparison{pattern}, analysisRecommendation}`.
-- `investigations[]`: `{buildId, jobName, baselineBuildId, summary, causeSummary, taskAttribution, criticalPath[]{repository, selectedMinutes, baselineMinutes, impactMinutes}, ...}`.
-
+Example: `https://reimagined-adventure-1g79kop.pages.github.io/?pipeline=public&job=SB_CentOSStream10_Online_MsftSdk_x64&metric=buildMinutes&days=30`.
 ### How the dashboard computes things
 
-- **Noise band:** the last 14 passing scheduled runs of the same job (at least 5), p10–p90. A run is flagged only if it is outside the band **and** ≥1 min from the median (≥0.5 min for a repo segment). A regression that persists for two weeks becomes part of the band.
+- **Noise band:** the last 14 passing runs of the same job (at least 5), p10–p90. A run is flagged only if it is outside the band **and** ≥1 min from the median (≥0.5 min for a repo segment). A regression that persists for two weeks becomes part of the band.
 - **Critical path:** start at the last repo to finish, then repeatedly follow the `RepositoryReference` that finished last.
 - **Underused window:**
   - The window lasts ≥1 min.
@@ -91,19 +41,10 @@ Without Node, take the text from the first `{` to the last `}` and parse it as J
   - Only an inner-binlog comparison establishes repo-internal causality. The other verdicts are correlations.
 - **Compiler server split:** `_compiler-server` CPU is split across the repos active at that time, in proportion to their CPU. It is exact only while a repo builds alone (`soloPct`).
 
-### Collector and compare tooling (vmr-telemetry repo)
+### Comparing builds
 
-- `./collect.ps1` refreshes `data.js` incrementally. Switches:
-  - `-RefreshAll`
-  - `-SkipRepoTimelines`, `-BackfillRepoTimelines`
-  - `-SkipInnerBinlogs`, `-BackfillInnerBinlogs`
-  - Jobs whose extracted `schemaVersion` is below the current one are re-extracted.
-- **Compare any def-278 build** (PR, manual or failed) against a baseline. Defaults to the newest suitable scheduled build:
-  - `./collect.ps1 -BuildId <id> [-BaselineBuildId <id>]` writes `comparisons/comparison-<id>-vs-<base>.md` and `.json`, sized to paste into a PR comment.
-  - Or offline: `node comparison.js --data data.js --selected <id|build.json> --baseline <id|build.json> [--markdown out.md] [--json out.json]`. Build IDs must be in `data.js`; otherwise pass a `comparisons/build-<id>.json` written by comparison mode.
-- **Definition 303 runs aren't supported**: `collect.ps1 -BuildId` throws for any build that isn't definition 278, and `data.js` never contains them. Download the job's `BuildLogs` artifact (see below) and use `scripts/binlog-timeline.cs` plus `resource-usage.jsonl` directly.
-- The extractor `tools/RepoTimeline.cs` is a file-based app using `MSBuild.StructuredLogger`. It reads `RepoBuild` targets from the root binlog and aligns them to monitor samples (see [pitfalls](pitfalls.md#clocks-and-timestamps)).
-
+- **Two builds from the dashboard:** use its `compare` tab.
+- **Any other build, e.g. a PR build:** use [`job-baseline.cs`](#noise-band-for-pr-builds-and-release-branches) with `--compare`. It compares jobs and repos. For critical paths and resources, analyze the build logs with `scripts/binlog-timeline.cs` and `resource-usage.jsonl`. If you have access to the dashboard's private repo, which the page links to, its README describes a command that does this for definition 278.
 ## Noise band for PR builds and release branches
 
 [`scripts/job-baseline.cs`](../scripts/job-baseline.cs) computes the band from the builds in Azure DevOps and compares single builds with it:
@@ -144,7 +85,7 @@ Use `curl.exe -sSL -o <file> "<url>"`. `Invoke-WebRequest` has silently truncate
 | `artifacts/log/Release/resource-usage.jsonl`, `resource-usage-summary.txt` | Resource monitor output for the build step. `-test` variants cover the test step |
 | `artifacts/log/Release/<repo>/<repo>.log` | Console output of the repo's build, including [signing rounds](signed-builds.md#what-a-public-build-shows) |
 
-Artifacts expire after about 4 weeks. Older builds only exist in `data.js`.
+Artifacts expire after about 4 weeks. Older builds only exist in the dashboard.
 
 ## Pipelines and legs
 

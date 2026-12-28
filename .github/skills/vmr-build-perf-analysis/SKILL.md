@@ -1,6 +1,6 @@
 ---
 name: vmr-build-perf-analysis
-description: Analyze and improve build time of the dotnet/dotnet VMR. USE FOR finding why a VMR CI job (Windows_x64, SB_*, Linux, macOS, Shortstack) got slower or where its time goes, repo critical paths and RepoBuild timelines, reading the resource monitor's resource-usage.jsonl (CPU/memory/disk contention, per-repo groups, compiler server, priority), using the vmr-telemetry dashboard and its data.js, task-concurrency analysis of per-repo binlogs, finding new build-time savings, measuring or reviewing a build-perf PR against the noise band (also PR builds and release branches), backporting build-perf changes, and signing time (SignTool rounds) in official builds. DO NOT USE FOR build or test failures (use ci-analysis), source-build prebuilts (use source-build-investigation), codeflow health (use flow-analysis), or generic single-repo MSBuild performance outside the VMR (use build-perf-diagnostics).
+description: Analyze and improve build time of the dotnet/dotnet VMR. USE FOR finding why a VMR CI job (Windows_x64, SB_*, Linux, macOS, Shortstack) got slower or where its time goes, repo critical paths and RepoBuild timelines, reading the resource monitor's resource-usage.jsonl (CPU/memory/disk contention, per-repo groups, compiler server, priority), using the VMR build-time dashboard, task-concurrency analysis of per-repo binlogs, finding new build-time savings, measuring or reviewing a build-perf PR against the noise band (also PR builds and release branches), backporting build-perf changes, and signing time (SignTool rounds) in official builds. DO NOT USE FOR build or test failures (use ci-analysis), source-build prebuilts (use source-build-investigation), codeflow health (use flow-analysis), or generic single-repo MSBuild performance outside the VMR (use build-perf-diagnostics).
 ---
 
 # VMR Build Performance Analysis
@@ -11,7 +11,7 @@ Workflow and gotchas for finding and proving build-time wins in the VMR. The VMR
 
 | Question | Source | Details |
 |---|---|---|
-| Trend, noise band, critical path, contention per job across scheduled builds | Dashboard https://viktorhofer.github.io/vmr-telemetry/ and its raw `data.js` | [data-sources.md](references/data-sources.md#dashboard) |
+| Trend, noise band, critical path, contention per job across scheduled builds | [Dashboard](https://reimagined-adventure-1g79kop.pages.github.io/?pipeline=public) (needs a Microsoft sign-in) | [data-sources.md](references/data-sources.md#dashboard) |
 | When each repo built in one job | Root `artifacts/log/Release/Build.binlog` (`RepoBuild` targets) | [binlog-analysis.md](references/binlog-analysis.md#root-binlog) |
 | CPU, memory, disk, per-repo cores, compiler server, priority over time | `artifacts/log/Release/resource-usage.jsonl` (+ `resource-usage-summary.txt`) | [resource-monitor.md](references/resource-monitor.md) |
 | What a repo did inside its window | `artifacts/log/Release/<repo>/Build.binlog` (runtime also `bootstrap.binlog`) | [binlog-analysis.md](references/binlog-analysis.md#inner-binlogs) |
@@ -23,7 +23,7 @@ All CI files come from the job's `<jobName>_BuildLogs_Attempt<N>` artifact in `d
 
 ## Workflow
 
-1. **Frame the question on the dashboard.** Open `?job=<jobName>&tab=selected` (Job insights). Check the trend against the noise band, the critical path, underused windows, and the resource cards. For a regression, use `?tab=compare&compare=<id>&base=<id>`. To look for new savings, start with the [patterns in the playbook](references/playbook.md#finding-opportunities).
+1. **Frame the question on the dashboard.** Open `?pipeline=public&job=<jobName>&tab=selected` (Job insights). Check the trend against the noise band, the critical path, underused windows, and the resource cards. For a regression, use `?tab=compare&compare=<id>&base=<id>`. Without access to the dashboard, start with `scripts/job-baseline.cs`. To look for new savings, start with the [patterns in the playbook](references/playbook.md#finding-opportunities).
 2. **Decide what is critical.** Only time on the job's critical chain shortens a PR. Find the repo critical path (dashboard, or `RepoBuild` targets in the root binlog) and the pipeline steps around `Build`. Which leg is critical changes as fixes land and differs between [release branches](references/playbook.md#release-branches), so recheck it.
 3. **Classify every slow critical-path window** with the resource monitor:
    - **CPU-bound:** machine CPU ≥90% busy. Look at the other groups: is it the repo itself, low-priority repos, `_compiler-server`, or `_other`?
@@ -46,7 +46,7 @@ All CI files come from the job's `<jobName>_BuildLogs_Attempt<N>` artifact in `d
 
 ## References
 
-- [data-sources.md](references/data-sources.md): the dashboard (tabs, URL parameters, `data.js` schema), the collector and compare tooling, AzDO API patterns, artifact paths, and lite vs full pipelines.
+- [data-sources.md](references/data-sources.md): the dashboard (tabs, URL parameters) and what to use without it, noise bands, comparing builds, AzDO API patterns, artifact paths, and lite vs full pipelines.
 - [resource-monitor.md](references/resource-monitor.md): how to enable the monitor locally and in CI, the JSONL `start`/`sample`/`summary` schema, groups, Windows Job Objects, priority, peaks, and how to read contention.
 - [binlog-analysis.md](references/binlog-analysis.md): critical path from the root binlog, inner binlogs, task concurrency, MSBuild scheduling semantics, and replay tooling.
 - [pitfalls.md](references/pitfalls.md): every gotcha hit so far, grouped by area.
