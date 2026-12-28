@@ -2,10 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.Build.Framework;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Xunit.Abstractions;
 
@@ -25,7 +28,13 @@ class FakeBuildEngine : IBuildEngine
     public List<BuildWarningEventArgs> LogWarningEvents =
         new List<BuildWarningEventArgs>();
 
-    public readonly List<ImmutableArray<XElement>> FilesToSign = new List<ImmutableArray<XElement>>();
+    public readonly List<(int Round, ImmutableArray<XElement> Files)> FilesToSign = new List<(int, ImmutableArray<XElement>)>();
+
+    // Called at the start of each signing round.
+    public Action<int> OnSigningRound;
+
+    // SignTool logs and signs on multiple threads.
+    private readonly object _lock = new object();
     private readonly ITestOutputHelper _output;
 
     public FakeBuildEngine()
@@ -55,8 +64,14 @@ class FakeBuildEngine : IBuildEngine
         }
         else
         {
+            int round = int.Parse(Regex.Match(Path.GetFileName(projectFileName), @"^Round(\d+)-").Groups[1].Value);
+            OnSigningRound?.Invoke(round);
+
             var filesToSign = itemGroupNode.Descendants("FilesToSign").ToImmutableArray();
-            FilesToSign.Add(filesToSign);
+            lock (_lock)
+            {
+                FilesToSign.Add((round, filesToSign));
+            }
 
             foreach (var file in filesToSign)
             {
@@ -89,7 +104,10 @@ class FakeBuildEngine : IBuildEngine
             _output.WriteLine(e.Message ?? string.Empty);
         }
 
-        LogCustomEvents.Add(e);
+        lock (_lock)
+        {
+            LogCustomEvents.Add(e);
+        }
     }
 
     public void LogErrorEvent(BuildErrorEventArgs e)
@@ -99,7 +117,10 @@ class FakeBuildEngine : IBuildEngine
             _output.WriteLine($"error {e.Code}: {e.Message}");
         }
 
-        LogErrorEvents.Add(e);
+        lock (_lock)
+        {
+            LogErrorEvents.Add(e);
+        }
     }
 
     public void LogMessageEvent(BuildMessageEventArgs e)
@@ -109,7 +130,10 @@ class FakeBuildEngine : IBuildEngine
             _output.WriteLine(e.Message ?? string.Empty);
         }
 
-        LogMessageEvents.Add(e);
+        lock (_lock)
+        {
+            LogMessageEvents.Add(e);
+        }
     }
 
     public void LogWarningEvent(BuildWarningEventArgs e)
@@ -119,7 +143,10 @@ class FakeBuildEngine : IBuildEngine
             _output.WriteLine($"warning {e.Code}: {e.Message}");
         }
 
-        LogWarningEvents.Add(e);
+        lock (_lock)
+        {
+            LogWarningEvents.Add(e);
+        }
     }
 
     public string ProjectFileOfTaskNode
