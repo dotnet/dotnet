@@ -714,10 +714,12 @@ namespace Microsoft.Build.Execution
                 // are visible in the terminal logger.
                 if (Traits.Instance.EnableCoordinator)
                 {
-                    _coordinatorClient = CoordinatorClient.TryConnect(
+                    CoordinatorClient? coordinatorClient = CoordinatorClient.TryConnect(
                         requestedNodes: _buildParameters.MaxNodeCount,
                         settings: CoordinatorSettings.FromEnvironment(),
                         loggingService);
+                    _coordinatorClient = coordinatorClient;
+                    coordinatorClient = null;
 
                     if (_coordinatorClient != null)
                     {
