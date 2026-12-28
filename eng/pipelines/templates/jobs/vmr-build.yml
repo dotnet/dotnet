@@ -231,10 +231,6 @@ jobs:
     - name: Codeql.ADO.Agent.TempDirectory
       value: 'C:\codeql_temp'
 
-  - ${{ if eq(parameters.targetOS, 'windows') }}:
-    - name: VmrDefenderPipelineStartDate
-      value: $[format('{0:yyyy-MM-dd}', pipeline.startTime)]
-
   - name: BotAccount-dotnet-bot-repo-PAT
     value: N/A
   - name: additionalBuildArgs
@@ -681,16 +677,8 @@ jobs:
 
     # TODO: Remove both temporary Defender exclusion steps after the Windows agent image rollout.
     # https://github.com/dotnet/dotnet/issues/12170
-    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive), ne(variables['Build.CronSchedule.DisplayName'], 'Unsigned CodeQL main build on Sundays')) }}:
+    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive)) }}:
       - pwsh: |
-          # CodeQL can run on Sundays regardless of the build trigger. Skip an unknown day too.
-          $startDate = [DateTime]::MinValue
-          if (-not [DateTime]::TryParseExact($env:VMRDEFENDERPIPELINESTARTDATE, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$startDate) -or
-              $startDate.DayOfWeek -eq [DayOfWeek]::Sunday) {
-            Write-Host 'Skipping Defender exclusions: CodeQL may be active.'
-            return
-          }
-
           $workspace = $env:PIPELINE_WORKSPACE
           if ($workspace -notmatch '^F:\\\d+$' -or
               $env:BUILD_SOURCESDIRECTORY -ne "$workspace\s" -or
@@ -737,7 +725,7 @@ jobs:
             ${{ if eq(parameters.signDac, 'true') }}:
               ESRP_TOKEN: $(System.AccessToken)
 
-    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive), ne(variables['Build.CronSchedule.DisplayName'], 'Unsigned CodeQL main build on Sundays')) }}:
+    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive)) }}:
       - pwsh: |
           # Restore the original exclusions before later steps, including SDL scans.
           $existing = (Get-MpPreference).ExclusionPath
