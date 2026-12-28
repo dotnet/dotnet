@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.Build.NoTargets">
 
+  <PropertyGroup>
+    <!-- Off the critical path unless runtime needs it (browser builds), so yield the CPU to runtime. -->
+    <RepoBuildLowPriority Condition="'$(DotNetBuildSourceOnly)' != 'true' and '$(TargetOS)' != 'browser'">true</RepoBuildLowPriority>
+  </PropertyGroup>
+
   <!--
     emsdk provides the Emscripten toolchain, which is a build-time tool that runs on the build host.
     Override the target OS/architecture/RID passed to emsdk's build with the host values. These args
