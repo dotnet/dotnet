@@ -714,20 +714,12 @@ namespace Microsoft.Build.Execution
                 // are visible in the terminal logger.
                 if (Traits.Instance.EnableCoordinator)
                 {
-                    CoordinatorClient? coordinatorClient = null;
-                    try
-                    {
-                        coordinatorClient = CoordinatorClient.TryConnect(
-                            requestedNodes: _buildParameters.MaxNodeCount,
-                            settings: CoordinatorSettings.FromEnvironment(),
-                            loggingService);
-                        _coordinatorClient = coordinatorClient;
-                        coordinatorClient = null;
-                    }
-                    finally
-                    {
-                        coordinatorClient?.Dispose();
-                    }
+#pragma warning disable CA2000 // The client is owned by BuildManager and disposed in EndBuild.
+                    _coordinatorClient = CoordinatorClient.TryConnect(
+                        requestedNodes: _buildParameters.MaxNodeCount,
+                        settings: CoordinatorSettings.FromEnvironment(),
+                        loggingService);
+#pragma warning restore CA2000
 
                     if (_coordinatorClient != null)
                     {

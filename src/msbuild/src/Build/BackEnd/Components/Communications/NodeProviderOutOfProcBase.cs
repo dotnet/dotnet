@@ -206,6 +206,7 @@ namespace Microsoft.Build.BackEnd
                 try
                 {
                     // Attempt to connect to the process with the handshake without low priority.
+#pragma warning disable CA2000 // The stream is transferred to NodeContext or disposed in the finally block.
                     nodeStream = TryConnectToProcess(nodeProcess.Id, timeout, NodeProviderOutOfProc.GetHandshake(nodeReuse, false), out HandshakeResult result);
 
                     if (nodeStream == null)
@@ -213,6 +214,7 @@ namespace Microsoft.Build.BackEnd
                         // If we couldn't connect attempt to connect to the process with the handshake including low priority.
                         nodeStream = TryConnectToProcess(nodeProcess.Id, timeout, NodeProviderOutOfProc.GetHandshake(nodeReuse, true), out result);
                     }
+#pragma warning restore CA2000
 
                     if (nodeStream != null)
                     {
