@@ -4,7 +4,7 @@
     <DisallowDotNetFinalVersionKindOverride>true</DisallowDotNetFinalVersionKindOverride>
 
     <!-- Off the critical path (it finishes long before its first dependent starts), so yield the CPU to runtime. -->
-    <RepoBuildLowPriority Condition="'$(DotNetBuildSourceOnly)' != 'true'">true</RepoBuildLowPriority>
+    <RepoBuildLowPriority>true</RepoBuildLowPriority>
 
     <!-- Use the repo root build script -->
     <BuildScript>$(ProjectDirectory)build$(ShellExtension)</BuildScript>
