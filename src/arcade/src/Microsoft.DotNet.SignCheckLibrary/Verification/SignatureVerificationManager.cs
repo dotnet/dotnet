@@ -2,10 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.SignCheck.Interop.PortableExecutable;
 using Microsoft.SignCheck.Logging;
 
@@ -122,54 +124,83 @@ public class SignatureVerificationManager
     }
 
     /// <summary>
-    /// Verify the signatures of a set of files.
+    /// Verify the signatures of a set of files. The files are verified concurrently, except on macOS.
     /// </summary>
     /// <param name="files">A set of files to verify.</param>
-    /// <returns>An IEnumerable containing the verification results of each file.</returns>
+    /// <returns>An IEnumerable containing the verification results of each file, in the order of <paramref name="files"/>.</returns>
     public IEnumerable<SignatureVerificationResult> VerifyFiles(IEnumerable<string> files)
     {
-        foreach (string file in files)
+        string[] filesToVerify = files.ToArray();
+        var results = new ConcurrentDictionary<string, SignatureVerificationResult>();
+
+        // Some checks open a file exclusively, so verify paths that point to the same file one after the other.
+        // Start with the largest files so that none of them is left running alone at the end.
+        IGrouping<string, string>[] largestFirst = filesToVerify
+            .Distinct()
+            .GroupBy(Path.GetFullPath, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(paths => new FileInfo(paths.Key) is { Exists: true } file ? file.Length : 0)
+            .ToArray();
+
+        var parallelOptions = new ParallelOptions
         {
-            FileVerifier fileVerifier = GetFileVerifier(file);
-            SignatureVerificationResult result;
+            // Verifying a .pkg redirects the process-wide console to read the output of pkgutil.
+            MaxDegreeOfParallelism = OperatingSystem.IsMacOS() ? 1 : Environment.ProcessorCount
+        };
 
-            try
+        Parallel.ForEach(
+            Partitioner.Create(largestFirst, EnumerablePartitionerOptions.NoBuffering),
+            parallelOptions,
+            paths =>
             {
-                result = fileVerifier.VerifySignature(file, parent: null, virtualPath: Path.GetFileName(file));
-            }
-            catch (Exception e)
-            {
-                result = SignatureVerificationResult.ErrorResult(file, parent: null, virtualPath: Path.GetFileName(file), e);
-            }
-
-            if ((Options & SignatureVerificationOptions.GenerateExclusion) == SignatureVerificationOptions.GenerateExclusion)
-            {
-                result.ExclusionEntry = String.Join(";", String.Join("|", file, String.Empty), String.Empty, String.Empty);
-                Log.WriteMessage(LogVerbosity.Diagnostic, SignCheckResources.DiagGenerateExclusion, result.Filename, result.ExclusionEntry);
-            }
-
-            result.IsDoNotSign = Exclusions.IsDoNotSign(file, parent: null, virtualPath: null, containerPath: null);
-
-            if ((result.IsDoNotSign) && (result.IsSigned))
-            {
-                // Report errors if a DO-NOT-SIGN file is signed.
-                result.AddDetail(DetailKeys.Error, SignCheckResources.DetailDoNotSignFileSigned, result.Filename);
-            }
-
-            if ((!result.IsDoNotSign) && (!result.IsSigned))
-            {
-                result.IsExcluded = Exclusions.IsExcluded(file, parent: null, virtualPath: null, containerPath: null);
-
-                if ((result.IsExcluded))
+                foreach (string file in paths)
                 {
-                    result.AddDetail(DetailKeys.File, SignCheckResources.DetailExcluded);
+                    results[file] = VerifyTopLevelFile(file);
                 }
-            }
+            });
 
-            Results.Add(result);
+        Results.AddRange(filesToVerify.Select(file => results[file]));
+        return Results;
+    }
+
+    private SignatureVerificationResult VerifyTopLevelFile(string file)
+    {
+        FileVerifier fileVerifier = GetFileVerifier(file);
+        SignatureVerificationResult result;
+
+        try
+        {
+            result = fileVerifier.VerifySignature(file, parent: null, virtualPath: Path.GetFileName(file));
+        }
+        catch (Exception e)
+        {
+            result = SignatureVerificationResult.ErrorResult(file, parent: null, virtualPath: Path.GetFileName(file), e);
         }
 
-        return Results;
+        if ((Options & SignatureVerificationOptions.GenerateExclusion) == SignatureVerificationOptions.GenerateExclusion)
+        {
+            result.ExclusionEntry = String.Join(";", String.Join("|", file, String.Empty), String.Empty, String.Empty);
+            Log.WriteMessage(LogVerbosity.Diagnostic, SignCheckResources.DiagGenerateExclusion, result.Filename, result.ExclusionEntry);
+        }
+
+        result.IsDoNotSign = Exclusions.IsDoNotSign(file, parent: null, virtualPath: null, containerPath: null);
+
+        if ((result.IsDoNotSign) && (result.IsSigned))
+        {
+            // Report errors if a DO-NOT-SIGN file is signed.
+            result.AddDetail(DetailKeys.Error, SignCheckResources.DetailDoNotSignFileSigned, result.Filename);
+        }
+
+        if ((!result.IsDoNotSign) && (!result.IsSigned))
+        {
+            result.IsExcluded = Exclusions.IsExcluded(file, parent: null, virtualPath: null, containerPath: null);
+
+            if ((result.IsExcluded))
+            {
+                result.AddDetail(DetailKeys.File, SignCheckResources.DetailExcluded);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>

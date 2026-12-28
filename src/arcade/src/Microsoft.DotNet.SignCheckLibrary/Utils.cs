@@ -19,6 +19,9 @@ public static class Utils
 
     public static readonly char[] WildCards = new char[] { '*', '?' };
 
+    private static readonly object s_publicKeysLock = new object();
+    private static bool s_publicKeysConfigured;
+
     public static string[] GetDirectories(string path, string searchPattern, SearchOption searchOption)
     {
         if (path.IndexOfAny(WildCards) > -1)
@@ -227,15 +230,28 @@ public static class Utils
 
     /// <summary>
     /// Download the Microsoft, Azure Linux, and .NET release public keys and import them into the keyring.
+    /// The keys are only imported once per process.
     /// </summary>
     public static void DownloadAndConfigurePublicKeys(string tempDir)
+    {
+        lock (s_publicKeysLock)
+        {
+            if (!s_publicKeysConfigured)
+            {
+                DownloadAndImportPublicKeys(tempDir);
+                s_publicKeysConfigured = true;
+            }
+        }
+    }
+
+    private static void DownloadAndImportPublicKeys(string tempDir)
     {
         string[] keyUrls = new string[]
         {
             "https://packages.microsoft.com/keys/microsoft.asc", // Microsoft public key
             "https://packages.microsoft.com/keys/microsoft-2025.asc", // Microsoft public key for distributions that do not allow SHA1
             "https://packages.microsoft.com/keys/microsoft-rolling.asc", // Non-SHA1 Microsoft public keys for non-Azure Linux distributions
-            "https://raw.githubusercontent.com/microsoft/azurelinux/3.0/SPECS/azurelinux-repos/MICROSOFT-RPM-GPG-KEY", // Azure linux public key
+            "https://packages.microsoft.com/azurelinux/3.0/prod/base/x86_64/repodata/repomd.xml.key", // Azure linux public key
             "https://dot.net/release-key-2023", // .NET release public key
         };
         foreach (string keyUrl in keyUrls)
