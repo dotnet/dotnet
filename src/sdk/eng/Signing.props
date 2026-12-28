@@ -7,6 +7,8 @@
   <PropertyGroup>
     <ExternalCertificateId Condition="'$(ExternalCertificateId)' == ''">3PartySHA2</ExternalCertificateId>
     <UseDotNetCertificate>true</UseDotNetCertificate>
+    <!-- With the default of 128 MB, the MSI, zip and tar.gz of the SDK are repacked one after the other. -->
+    <SignToolRepackMaximumParallelFileSize>1024</SignToolRepackMaximumParallelFileSize>
   </PropertyGroup>
 
   <ItemGroup>
