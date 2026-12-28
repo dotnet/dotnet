@@ -222,10 +222,6 @@ jobs:
   - ${{ if eq(variables['System.TeamProject'], 'internal') }}:
     - group: AzureDevOps-Artifact-Feeds-Pats
 
-  - ${{ if eq(parameters.targetOS, 'windows') }}:
-    - name: VmrDefenderPipelineStartDate
-      value: $[format('{0:yyyy-MM-dd}', pipeline.startTime)]
-
   # CodeQL database finalization is disk-intensive. On the Windows build legs the agent work + temp
   # directories live on the D: resource disk (~200 GB on the pool's Standard_D8a_v4 VMs), which fills
   # to ~95% during CodeQL finalize and risks out-of-disk failures. Redirect the CodeQL CLI download +
@@ -688,18 +684,8 @@ jobs:
 
     # TODO: Remove both temporary Defender exclusion steps after the Windows agent image rollout.
     # https://github.com/dotnet/dotnet/issues/12170
-    # This branch's official pipeline prohibits CodeQL starts Monday through Saturday.
-    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive), eq(variables['Codeql.DoNotStartTimes'], 'Mon;Tue;Wed;Thu;Fri;Sat'), ne(variables['Codeql.Enabled'], 'true')) }}:
+    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive)) }}:
       - pwsh: |
-          # Skip Sunday pipeline starts and leave Monday as a buffer for Sunday-started jobs.
-          $startDate = [DateTime]::MinValue
-          if (-not [DateTime]::TryParseExact($env:VMRDEFENDERPIPELINESTARTDATE, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$startDate) -or
-              $startDate.DayOfWeek -eq [DayOfWeek]::Sunday -or
-              [DateTime]::UtcNow.DayOfWeek -notin @('Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday')) {
-            Write-Host 'Skipping Defender exclusions: CodeQL may be active.'
-            return
-          }
-
           $workspace = $env:PIPELINE_WORKSPACE
           if ($workspace -notmatch '^F:\\\d+$' -or
               $env:BUILD_SOURCESDIRECTORY -ne "$workspace\s" -or
@@ -746,7 +732,7 @@ jobs:
             ${{ if eq(parameters.signDac, 'true') }}:
               ESRP_TOKEN: $(System.AccessToken)
 
-    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive), eq(variables['Codeql.DoNotStartTimes'], 'Mon;Tue;Wed;Thu;Fri;Sat'), ne(variables['Codeql.Enabled'], 'true')) }}:
+    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive)) }}:
       - pwsh: |
           # Restore the original exclusions before later steps, including SDL scans.
           $existing = (Get-MpPreference).ExclusionPath
