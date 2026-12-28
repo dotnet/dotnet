@@ -17,6 +17,9 @@ public static class ExecuteHelper
     // pipeline task timeout. Bounding the wait lets the run fail fast instead.
     public const int KillGraceMilliseconds = 30_000;
 
+    // How long to wait for the rest of the output once the process has exited.
+    private const int OutputGraceMilliseconds = 60_000;
+
     public static (Process Process, string StdOut, string StdErr) ExecuteProcess(
         string fileName,
         string args,
@@ -64,7 +67,8 @@ public static class ExecuteHelper
         process.Start();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        process.WaitForExit(millisecondTimeout);
+        // Without a limit, this would also wait for the end of the output.
+        process.WaitForExit(millisecondTimeout < 0 ? int.MaxValue : millisecondTimeout);
 
         if (!process.HasExited)
         {
@@ -80,6 +84,18 @@ public static class ExecuteHelper
                 $"{millisecondTimeout} milliseconds" +
                 $"{Environment.NewLine}Exit code: {process.ExitCode}";
             throw new InvalidOperationException(msg);
+        }
+
+        // A process that the command leaves behind, such as NuGet's credential plugin, can keep the command's output
+        // open. So only wait for the rest of the output for a limited time.
+        using CancellationTokenSource cancellation = new(OutputGraceMilliseconds);
+        try
+        {
+            process.WaitForExitAsync(cancellation.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+            outputHelper.WriteLine($"{fileName} {args} has exited, but another process keeps its output open. Not waiting for it any longer.");
         }
 
         string output;
