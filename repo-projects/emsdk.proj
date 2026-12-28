@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <!-- Off the critical path unless runtime needs it (browser builds), so yield the CPU to runtime. -->
-    <RepoBuildLowPriority Condition="'$(DotNetBuildSourceOnly)' != 'true' and '$(TargetOS)' != 'browser'">true</RepoBuildLowPriority>
+    <RepoBuildLowPriority Condition="'$(TargetOS)' != 'browser'">true</RepoBuildLowPriority>
   </PropertyGroup>
 
   <!--
