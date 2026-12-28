@@ -711,7 +711,7 @@ jobs:
 
     # TODO: Remove both temporary Defender exclusion steps after the Windows agent image rollout.
     # https://github.com/dotnet/dotnet/issues/12170
-    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive), not(parameters.isCodeqlActive)) }}:
+    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive)) }}:
       - pwsh: |
           $workspace = $env:PIPELINE_WORKSPACE
           if ($workspace -notmatch '^F:\\\d+$' -or
@@ -759,7 +759,7 @@ jobs:
             ${{ if eq(parameters.signDac, 'true') }}:
               ESRP_TOKEN: $(System.AccessToken)
 
-    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive), not(parameters.isCodeqlActive)) }}:
+    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive)) }}:
       - pwsh: |
           # Restore the original exclusions before later steps, including SDL scans.
           $existing = (Get-MpPreference).ExclusionPath
