@@ -231,6 +231,10 @@ jobs:
     - name: Codeql.ADO.Agent.TempDirectory
       value: 'C:\codeql_temp'
 
+  - ${{ if eq(parameters.targetOS, 'windows') }}:
+    - name: vmrDefenderBuildStartDay
+      value: $[format('{0:ddd}', pipeline.startTime)]
+
   - name: BotAccount-dotnet-bot-repo-PAT
     value: N/A
   - name: additionalBuildArgs
@@ -701,6 +705,8 @@ jobs:
             Write-Host 'The build folders are already excluded from Defender.'
           }
         displayName: Add temporary Defender build exclusions
+        # CodeQL can run on Sundays regardless of the build trigger. Skip an unknown day too.
+        condition: and(succeeded(), in(variables['vmrDefenderBuildStartDay'], 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'))
         continueOnError: true
 
     - script: build.cmd
