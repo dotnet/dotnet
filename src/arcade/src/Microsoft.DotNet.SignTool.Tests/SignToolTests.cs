@@ -3331,10 +3331,25 @@ $@"
         Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(file.FullPath));
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(180, true)]
+    [InlineData(-180, true)]
+    [InlineData(181, false)]
+    [InlineData(-181, false)]
+    [InlineData(null, false)]
+    public void MachOWithWrongTimestampIsNotSigned(int? timestampOffset, bool isSigned)
+    {
+        const string Microsoft = "Developer ID Application: Microsoft Corporation (UBF8T346G9)";
+        var file = CreateMachO("timestamp.dylib", Microsoft, timestampOffset: timestampOffset);
+        Assert.Equal(isSigned ? SigningStatus.Signed : SigningStatus.NotSigned, VerifySignatures.IsSignedMachO(file.FullPath));
+    }
+
     /// <summary>
-    /// Creates a minimal Mach-O file with a code signature. Without a signer, the signature is ad-hoc.
+    /// Creates a minimal Mach-O file with a code signature. Without a signer, the signature is ad-hoc. The offset is the
+    /// number of seconds between the signing time and the timestamp. If it's null, there is no timestamp.
     /// </summary>
-    private ItemToSign CreateMachO(string name, string signer, Action<byte[]> modifyAfterSigning = null, bool specialSlots = false, int codeDirectoryLength = 0)
+    private ItemToSign CreateMachO(string name, string signer, Action<byte[]> modifyAfterSigning = null, bool specialSlots = false, int codeDirectoryLength = 0, int? timestampOffset = 0)
     {
         const int CodeSize = 48;
         const int SignatureSize = 4096;
@@ -3362,8 +3377,17 @@ $@"
             using var key = RSA.Create(2048);
             using var certificate = new CertificateRequest($"CN={signer}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
                 .CreateSelfSigned(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1));
+            var signingTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var cmsSigner = new CmsSigner(certificate) { IncludeOption = X509IncludeOption.EndCertOnly };
+            cmsSigner.SignedAttributes.Add(new Pkcs9SigningTime(signingTime));
+            if (timestampOffset != null)
+            {
+                byte[] token = CreateTimestampToken(certificate, signingTime.AddSeconds(timestampOffset.Value));
+                cmsSigner.UnsignedAttributes.Add(new AsnEncodedData("1.2.840.113549.1.9.16.2.14", token));
+            }
+
             var signedCms = new SignedCms(new ContentInfo(codeDirectory), detached: true);
-            signedCms.ComputeSignature(new CmsSigner(certificate) { IncludeOption = X509IncludeOption.EndCertOnly });
+            signedCms.ComputeSignature(cmsSigner);
             cms = signedCms.Encode();
         }
 
@@ -3394,6 +3418,20 @@ $@"
 
         static byte[] GetBytes(bool bigEndian, params uint[] values)
             => values.SelectMany(value => BitConverter.GetBytes(bigEndian ? BinaryPrimitives.ReverseEndianness(value) : value)).ToArray();
+
+        static byte[] CreateTimestampToken(X509Certificate2 certificate, DateTimeOffset time)
+        {
+            var info = new Rfc3161TimestampTokenInfo(new Oid("1.2.3"), new Oid("2.16.840.1.101.3.4.2.1"), new byte[32], new byte[] { 1 }, time);
+
+            // The token needs an attribute with the hash of its certificate, which is nested in three DER sequences.
+            byte[] certificateId = [0x30, 38, 0x30, 36, 0x30, 34, 0x04, 32, .. SHA256.HashData(certificate.RawData)];
+            var signer = new CmsSigner(certificate) { IncludeOption = X509IncludeOption.None };
+            signer.SignedAttributes.Add(new AsnEncodedData("1.2.840.113549.1.9.16.2.47", certificateId));
+
+            var token = new SignedCms(new ContentInfo(new Oid("1.2.840.113549.1.9.16.1.4"), info.Encode()));
+            token.ComputeSignature(signer);
+            return token.Encode();
+        }
     }
 
     [Fact]
