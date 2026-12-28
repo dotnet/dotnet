@@ -139,7 +139,7 @@ Linux and macOS have no job objects. There, sampled CPU includes reaped children
 
 ### Priority
 
-Low-priority repos (`RepoBuildLowPriority=true` in `repo-projects/<repo>.proj`) are roslyn, fsharp, msbuild, nuget-client and vstest. They run through Exec's `ProcessPriority` parameter: `Idle` (nice 19) on Unix and `BelowNormal` on Windows. It is off for source-only builds, so SB jobs show 0% lowered.
+Low-priority repos (`RepoBuildLowPriority=true` in `repo-projects/<repo>.proj`) are roslyn, fsharp, msbuild, nuget-client and vstest on `main`. Release branches can have a different list, or none. They run through Exec's `ProcessPriority` parameter: `Idle` (nice 19) on Unix and `BelowNormal` on Windows. It is off for source-only builds, so SB jobs show 0% lowered.
 
 - `cpu_s_by_priority` buckets a process's **own** CPU by its priority: Windows base priority, or Unix nice. Lowered means Windows `<8` or nice `>0`.
 - On Linux/macOS, reaped-children CPU has no priority. Bucket coverage is therefore only ~40–65% of `cpu_s` there, versus 100% on Windows. Compute "% lowered" over the **bucket sum**, not over `cpu_s`. The text summary does this ("N% of sampled CPU at lowered priority"), and the dashboard's `loweredPriorityPct` does too.
@@ -183,5 +183,7 @@ for line in open('resource-usage.jsonl'):
         cores[g] += v.get('job_cpu_cores', v.get('cpu_cores', 0)) * r['interval_s'] / 60
 for g, m in cores.most_common(12): print(f'{g:20} {m:7.1f} CPU-min')
 ```
+
+To see how the shares change over time, add the time to the key, e.g. `cores[int(r['t_s'] // 600) * 10, g]` for windows of 10 minutes.
 
 To overlay samples on a binlog window, use [`scripts/binlog-timeline.cs`](../scripts/binlog-timeline.cs) `--monitor <jsonl> --group <repo>`. Machine and group averages use only intervals where each measurement is available; `-` means no data, while an absent group in a successfully sampled group map counts as zero.

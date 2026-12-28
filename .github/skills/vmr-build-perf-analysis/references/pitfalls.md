@@ -46,6 +46,7 @@ Mistakes that were actually made, or nearly made, while analyzing VMR build time
   - A shared generated file, such as runtime's native `_version.h`, is written by whichever step runs first. Move its generation into its own project that consumers reference, so there is one instance and no race.
   - For a task assembly built in the same build, ensure the producer runs before the first task invocation. `UsingTask AssemblyFile=...` registers a task during evaluation but loads its assembly lazily. Check evaluation-time conditions and path expansion separately, and express the producer/consumer ordering as a project dependency.
   - Prefer `ProjectReference`s to manual ordering. MSBuild then builds a shared dependency (CoreLib, ILLink, a task project) exactly once, whenever the first consumer needs it.
+- **Shared state when parallelizing a tool.** Look for static fields, single instances that keep data about the current file, and process-wide settings such as a redirected console. Then compare the complete output of the old and new version on real input, several times. An early parallel version of SignCheck reported a wrong result for a single file, which only that comparison showed (#12088).
 
 ## Toolchains (ILLink, crossgen2, ILCompiler, R2R)
 
@@ -64,6 +65,7 @@ Mistakes that were actually made, or nearly made, while analyzing VMR build time
 - Windows Defender (`MsMpEng`) is a significant `_other` consumer. Windows has no cwd-based attribution, but it does have Job Objects.
 - `major_faults` counts different events per OS. Compare it only within one OS and job.
 - Low priority is `nice -n 19` on Unix; `nice 10` still let deferred work take ~1.4 cores from runtime. On Windows it's `start /belownormal`.
+- Child processes inherit the low priority. On a busy machine they can run into timeouts of their own or of the tools that they talk to, so check those when you lower a repo's priority (#11812).
 
 ## Measuring and noise
 
@@ -71,6 +73,7 @@ Mistakes that were actually made, or nearly made, while analyzing VMR build time
 - **Compare the same job, scope and hardware**: lite PR vs lite PR, or full vs scheduled (full). A PR's merge commit also contains everything that landed on main since the baseline.
 - The noise band is p10–p90 of the last 14 passing scheduled runs. A result inside the band is "no measurable change", even when the median moved. A persisting regression becomes part of the band within about two weeks, so compare against the runs from before it started.
 - Only the critical leg's chain shortens a PR's wall clock. Saving minutes on a non-critical repo or leg may change nothing. Which leg is critical shifts as fixes merge: SB was critical until it dropped to ~95 min, close to Windows_x64.
+- **A shorter step can lose part of its gain again.** The next step starts earlier and then overlaps more with other repos. When runtime's bootstrap got 8 min shorter in PR builds of 11.0.1xx, runtime's main build got 4 min longer (#12143). So check who uses the CPU afterwards before you estimate the effect.
 - Label numbers **E** (estimated) or **M** (measured), with n. Don't add up estimates across legs as if they were PR wall-clock savings.
 - A merged change shows up in the **next** scheduled run (05:00 UTC, only if main changed). Check the build's `sourceVersion` before attributing a change in the trend.
 

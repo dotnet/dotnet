@@ -2,7 +2,7 @@
 
 ## Dashboard
 
-Live: https://viktorhofer.github.io/vmr-telemetry/ (source repo `viktorhofer/vmr-telemetry`). It covers **only completed scheduled `main` builds of definition 278** (`dotnet-unified-build`). Scheduled runs use the *full* scope (`buildScope: auto` → full on schedule), so the dashboard has jobs that PR (lite) runs don't, e.g. pass 2/3 and PGO legs. It does not include PR builds, manual runs or definition 303. The data is refreshed by running the collector; check `Generated ...` in the page header for staleness.
+Live: https://viktorhofer.github.io/vmr-telemetry/ (source repo `viktorhofer/vmr-telemetry`). It covers **only completed scheduled `main` builds of definition 278** (`dotnet-unified-build`). Scheduled runs use the *full* scope (`buildScope: auto` → full on schedule), so the dashboard has jobs that PR (lite) runs don't, e.g. pass 2/3 and PGO legs. It does not include PR builds, manual runs or definition 303; see [below](#noise-band-for-pr-builds-and-release-branches) for a noise band of those. The data is refreshed by running the collector; check `Generated ...` in the page header for staleness.
 
 ### Tabs and URL parameters
 
@@ -104,6 +104,18 @@ Without Node, take the text from the first `{` to the last `}` and parse it as J
 - **Definition 303 runs aren't supported**: `collect.ps1 -BuildId` throws for any build that isn't definition 278, and `data.js` never contains them. Download the job's `BuildLogs` artifact (see below) and use `scripts/binlog-timeline.cs` plus `resource-usage.jsonl` directly.
 - The extractor `tools/RepoTimeline.cs` is a file-based app using `MSBuild.StructuredLogger`. It reads `RepoBuild` targets from the root binlog and aligns them to monitor samples (see [pitfalls](pitfalls.md#clocks-and-timestamps)).
 
+## Noise band for PR builds and release branches
+
+[`scripts/job-baseline.cs`](../scripts/job-baseline.cs) computes the band from the builds in Azure DevOps and compares single builds with it:
+
+```text
+dotnet run job-baseline.cs -- --branch release/11.0.1xx --job "^Windows_x64$" --repos runtime,sdk --compare <buildId>
+```
+
+- By default it uses the PR builds that target the branch. `--branch-builds` uses builds of the branch itself, e.g. the scheduled ones.
+- Set `--since` to a date after the last change that made the job faster or slower. Otherwise the band mixes both states.
+- `--pipeline <org>/<project>/<id>` selects another pipeline, e.g. `dnceng-public/public/303`.
+
 ## AzDO REST API
 
 Base: `https://dev.azure.com/dnceng-public/public/_apis/`. Public builds can be read anonymously. For higher rate limits, use a bearer token from `az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv`.
@@ -118,6 +130,8 @@ Base: `https://dev.azure.com/dnceng-public/public/_apis/`. Public builds can be 
 | One file from an artifact | In `downloadUrl`, replace `format=zip` with `format=file&subPath=<escaped path>`, e.g. `%2Fartifacts%2Flog%2FRelease%2Fresource-usage.jsonl` |
 | YAML expansion (which jobs and steps a scope runs) | `POST pipelines/<278\|303>/preview?api-version=7.1-preview.1` with `{"previewRun":true,"resources":{"repositories":{"self":{"refName":"refs/heads/main"}}},"templateParameters":{"buildScope":"full"}}` |
 
+With `statusFilter=completed`, the API only accepts `queryOrder=finishTimeDescending` or `finishTimeAscending`.
+
 Use `curl.exe -sSL -o <file> "<url>"`. `Invoke-WebRequest` has silently truncated large downloads. A whole BuildLogs zip is 400–550 MB, so download single files instead.
 
 ### Files in `<jobName>_BuildLogs_Attempt<N>`
@@ -128,7 +142,7 @@ Use `curl.exe -sSL -o <file> "<url>"`. `Invoke-WebRequest` has silently truncate
 | `artifacts/log/Release/<repo>/Build.binlog` | Inner repo build. All repos use the same file name, so rename on download. runtime ~120 MB, aspnetcore ~80 MB, sdk ~30 MB |
 | `artifacts/log/Release/runtime/bootstrap.binlog` | runtime's bootstrap pass (not in runtime's `Build.binlog`) |
 | `artifacts/log/Release/resource-usage.jsonl`, `resource-usage-summary.txt` | Resource monitor output for the build step. `-test` variants cover the test step |
-| `artifacts/log/Release/<repo>/<repo>.log` | Console output of the repo's build |
+| `artifacts/log/Release/<repo>/<repo>.log` | Console output of the repo's build, including [signing rounds](signed-builds.md#what-a-public-build-shows) |
 
 Artifacts expire after about 4 weeks. Older builds only exist in `data.js`.
 
