@@ -783,8 +783,9 @@ internal sealed class ZipData
 
         RunExternalProcess(log, "bash", $"-c \"find . -depth ! -wholename '.' -print  | cpio -H newc -o --quiet > '{payload}'\"", out string _, layout);
 
-        // Collect file types for all files in layout
-        RunExternalProcess(log, "bash", $"-c \"find . -depth ! -wholename '.'  -exec file {{}} \\;\"", out string output, layout);
+        // Collect file types for all files in layout. Pass many paths per 'file' invocation ('+'), because
+        // starting one process per file dominates the repack time of large packages such as the SDK.
+        RunExternalProcess(log, "bash", $"-c \"find . -depth ! -wholename '.' -exec file {{}} +\"", out string output, layout);
         ITaskItem[] rawPayloadFileKinds =
             output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
                   .Select(t => new TaskItem(t))
