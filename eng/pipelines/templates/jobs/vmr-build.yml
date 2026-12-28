@@ -563,6 +563,33 @@ jobs:
           serviceConnectionName: 'diagnostics-esrp-kvcertuser-pme'
           scriptRoot: '${{ variables.sourcesPath }}/src/runtime/eng/native/signing'
 
+    # TODO: Remove both temporary Defender exclusion steps after the Windows agent image rollout.
+    # https://github.com/dotnet/dotnet/issues/12170
+    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive)) }}:
+      - pwsh: |
+          $workspace = $env:PIPELINE_WORKSPACE
+          if ($workspace -notmatch '^F:\\\d+$' -or
+              $env:BUILD_SOURCESDIRECTORY -ne "$workspace\s" -or
+              $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ne "$workspace\a") {
+            Write-Host 'Skipping Defender exclusions: not using the affected F: workspace layout.'
+            return
+          }
+
+          $existing = (Get-MpPreference).ExclusionPath
+          $paths = @("$workspace\s", "$workspace\a") | Where-Object { $_ -notin $existing }
+          if ($paths) {
+            Write-Host "##vso[task.setvariable variable=VmrTemporaryDefenderExclusions;isReadOnly=true]$($paths -join ';')"
+            Add-MpPreference -ExclusionPath $paths
+            $effective = (Get-MpPreference).ExclusionPath
+            if ($paths | Where-Object { $_ -notin $effective }) {
+              throw 'Defender did not apply all temporary build exclusions.'
+            }
+            Write-Host "Added temporary Defender exclusions: $($paths -join ', ')"
+          } else {
+            Write-Host 'The build folders are already excluded from Defender.'
+          }
+        displayName: Add temporary Defender build exclusions
+        continueOnError: true
 
     - script: build.cmd
         $(baseArguments)
@@ -582,6 +609,21 @@ jobs:
           SYSTEM_ACCESSTOKEN: $(System.AccessToken)
           ${{ if eq(parameters.signDac, 'true') }}:
             ESRP_TOKEN: $(System.AccessToken)
+
+    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive)) }}:
+      - pwsh: |
+          # Restore the original exclusions before later steps, including SDL scans.
+          $existing = (Get-MpPreference).ExclusionPath
+          $paths = $env:VMRTEMPORARYDEFENDEREXCLUSIONS -split ';' | Where-Object { $_ -in $existing }
+          if ($paths) {
+            Remove-MpPreference -ExclusionPath $paths
+            $remaining = (Get-MpPreference).ExclusionPath
+            if ($paths | Where-Object { $_ -in $remaining }) {
+              throw 'Defender did not remove all temporary build exclusions.'
+            }
+          }
+        displayName: Remove temporary Defender build exclusions
+        condition: and(always(), ne(variables['VmrTemporaryDefenderExclusions'], ''))
 
     - ${{ if eq(parameters.runTests, 'True') }}:
       - script: build.cmd
