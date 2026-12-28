@@ -1,9 +1,22 @@
 # Playbook
 
+## Finding opportunities
+
+Look at the failure rate first. A failed build costs a whole extra run, which is more than most speedups save. Then look for these patterns on the critical path:
+
+| Pattern | How to find it | Example |
+|---|---|---|
+| Work whose result nobody uses | Compare the same step on two branches, or with the repo's own build | runtime's bootstrap build took 36 min in PR builds of 11.0.1xx and 8 min on `main`, because it also packed, signed and trimmed (#12143) |
+| The same work done twice | List what two legs, repos or tools each do | Two source-build legs ran the same tests (#11590) |
+| A tool that falls back to a slower mode | Search the binlogs for its fallback message, e.g. `CompilerServer: server failed` | The offline source-build legs compiled without the compiler server (#12119) |
+| One process per file | Look for thousands of starts of the same small tool | RPM builds started `file` once per file (#11555) |
+| A critical repo that gets little CPU | Compare its cores with the other groups in the resource monitor | runtime competed with repos that nothing was waiting for yet (#11551) |
+| Steps that wait without a reason | Check what each step really needs from the one before | `npm ci` waited for the NuGet restore (#11592) |
+
 ## Investigating "job X got slower"
 
-1. Open the dashboard: `?job=X&tab=selected&days=30`. Check whether the run is outside the band, whether the shift persists, and whether it comes from the `Build` step (`?metric=buildMinutes`) or from pipeline steps or queueing.
-2. Open `?tab=compare&compare=<slow>&base=<last good>`. Note which repo segments moved and whether other jobs moved too. If all jobs moved, suspect a machine-wide cause (agent image, CPU model, compiler server) rather than a single repo.
+1. Open the [dashboard](data-sources.md#dashboard) with `?pipeline=public&job=X&tab=selected&days=30`. Check whether the run is outside the band, whether the shift persists, and whether it comes from the `Build` step (`?metric=buildMinutes`) or from pipeline steps or queueing.
+2. Open it with `?pipeline=public&tab=compare&compare=<slow>&base=<last good>`. Note which repo segments moved and whether other jobs moved too. If all jobs moved, suspect a machine-wide cause (agent image, CPU model, compiler server) rather than a single repo.
 3. Check `cpuModel`/`cpu_model` and the agent image for both builds. A Zen 2 vs Zen 3 agent alone explains 1.35–1.6×.
 4. For the moved repo, compare its window in both runs:
    - Contention: repo cores vs others, `_compiler-server`, `_other`.
@@ -25,11 +38,26 @@
    - SB-only code → `SB_*`
    - installers, PKG, pass 2/3, workloads → full scope only
 2. **Lite PR CI covers** Windows_x64, Ubuntu BuildTests, the SB CentOS Stream Online/Offline legs and the Shortstack legs. **Only the full run (303, `/azp run dotnet-unified-build-full`) covers** macOS PKG/tarballs, Alpine/arm64, PreviousSourceBuiltSdk and other distros, pass 2/3, workloads and Linux installers.
-3. **Baseline:** the same job in recent scheduled runs (the noise band), or the same job of a PR run on the base commit. Prefer the same `cpu_model`. Never use queue time.
+3. **Baseline:** the same job in recent scheduled runs (the noise band), or the same job of a PR run on the base commit. Prefer the same `cpu_model`. Never use queue time. For PR builds and release branches, [`scripts/job-baseline.cs`](../scripts/job-baseline.cs) computes the band.
 4. **Metric:** the in-job duration of the affected unit (the repo's `RepoBuild` window, a step, a task), plus its effect on the job's critical path. Report both: "runtime −89 s (M, n=1, same CPU model); Windows_x64 Build step −1.5 min, within noise band".
-5. **Automate the comparison** (definition 278 runs only; for 303 runs analyze the downloaded artifacts with `scripts/binlog-timeline.cs`) with `./collect.ps1 -BuildId <prBuild> [-BaselineBuildId <id>]` in the vmr-telemetry repo, which produces a paste-ready markdown table, or with `node comparison.js --data data.js --selected <id> --baseline <id> --markdown out.md`.
+5. **Automate the comparison** with `scripts/job-baseline.cs --compare <prBuild>`, which also covers definition 303. See [Comparing builds](data-sources.md#comparing-builds) for critical paths and resources.
 6. **Verify the outputs are unchanged** when the gain comes from skipping or parallelizing work. Compare package or archive listings, file sizes and R2R status against the baseline.
 7. After merge, confirm in the next scheduled runs (dashboard trend). The band needs several runs before it reflects the change.
+
+If CI doesn't show the effect of a change:
+
+- **For legs that PR builds don't run,** add a temporary commit that reduces the pipeline to the legs you need. Link its run in the PR, then drop the commit.
+- **For changed build arguments,** replace Arcade's build script with a stub that prints its arguments, and run the repo's build script before and after the change.
+- **For signing,** see [signed-builds.md](signed-builds.md#checking-a-change).
+
+## Release branches
+
+- **Other repos can be critical there.** 1xx branches build everything. The other feature bands take the shared components, such as runtime and aspnetcore, from a 1xx build (`eng/VmrLayout.props`). So roslyn can be critical there, and lowering its priority would make those builds slower.
+- **Not everything can be backported.** Release branches keep their SDK and MSBuild feature band. Changes that need a newer MSBuild (#11698, #11729) or a newer .NET API can't go there, but an earlier version of the same change sometimes can.
+- **Check for conflicts without a checkout:** `git merge-tree --write-tree --merge-base=<commit>^ origin/<branch> <commit>`.
+- **A merge without conflicts can still be wrong.** #11590 applied cleanly to the release branches, but would have changed a different leg than on `main`. Compare the expanded YAML before and after with the [preview API](data-sources.md#azdo-rest-api).
+- **Measure on every branch.** The same change can have no effect elsewhere, because another step is critical there.
+- **Changes in `src/<repo>` flow back** to the servicing branch of the product repo, so its owners need to agree.
 
 ## Proposal checklist
 
@@ -55,6 +83,8 @@ Don't re-propose these unless there is new evidence.
 | Switching the Windows agent pool to cut provisioning time | Didn't help; provisioning is an infra matter |
 | Further splitting of scenario-test classes beyond the current split | ≤1 min left; lanes already compete for CPU; below the bar |
 | arm64 native build parallelism | Already saturated |
+| One signing pass for all repos at the end of the build | Rejected: a repo should build in the VMR the way it builds on its own, in a single phase |
+| Signing every file as soon as it's ready instead of in rounds | Left out of #12099: little extra gain, and the rounds would differ from run to run |
 
 ## Open structural items (need owners, not VMR tweaks)
 

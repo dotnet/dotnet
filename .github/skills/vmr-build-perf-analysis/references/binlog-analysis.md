@@ -44,6 +44,10 @@ Run [`scripts/binlog-timeline.cs`](../scripts/binlog-timeline.cs) with `--from/-
 
 `Csc` task time includes waiting on the shared compiler server. The CPU shows up in `_compiler-server`, not in the repo group.
 
+Two more options of the script help to compare builds:
+- `--task-totals ILLink,Csc` prints how often these tasks ran, their total time, and the wall-clock time in which at least one of them ran. Only the last number shows how much the build could gain at most.
+- `--messages <regex>` lists matching messages with their time, for example `"Round \d+: "` for the [signing rounds](signed-builds.md#what-a-public-build-shows) or `"CompilerServer: server failed"` for compilations without the compiler server.
+
 ## MSBuild scheduling semantics (verify before proposing parallelism)
 
 - **Batches run sequentially, in order of first appearance**, not sorted by value. A target or task batched on `%(Item.Metadata)` runs one bucket after another.

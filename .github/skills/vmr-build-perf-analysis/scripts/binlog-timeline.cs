@@ -10,6 +10,8 @@
 //   dotnet run binlog-timeline.cs -- Build.binlog --target RepoBuild --monitor resource-usage.jsonl --min-task 100000
 //   # runtime subsets, tasks >= 60 s, and task concurrency in a low-CPU window, with runtime's own cores
 //   dotnet run binlog-timeline.cs -- runtime.Build.binlog --depth 2 --min-task 60 --monitor resource-usage.jsonl --group runtime --from 800 --to 1300 --bucket 20
+//   # how long a repo trims and signs, and when SignTool starts each of its rounds
+//   dotnet run binlog-timeline.cs -- runtime.Build.binlog --task-totals ILLink,SignToolTask --messages "Round \d+: "
 //
 // Options:
 //   --monitor <resource-usage.jsonl>  Overlay machine CPU busy % and the group's cores on every window.
@@ -28,6 +30,9 @@
 //   --min-task <s>                    List leaf tasks that took at least this long, with their command line. Default: 30.
 //   --from <s> --to <s>               Print task concurrency for this window (seconds since build start).
 //   --bucket <s>                      Bucket size for the concurrency table. Default: 10.
+//   --task-totals <name,name>         For each of these tasks: the number of runs, their total time, and the wall-clock
+//                                     time in which at least one of them ran.
+//   --messages <regex>                List the messages, warnings and errors that match, with their time.
 //
 // Task concurrency = sum of leaf-task time overlapping a bucket / bucket size. MSBuild and CallTarget tasks are
 // excluded because they only wait for other projects/targets. ~1 with low machine CPU = a serial dependency chain;
@@ -39,13 +44,14 @@
 
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Logging;
 
 var opt = Options.Parse(args);
 if (opt is null)
 {
-    Console.Error.WriteLine("Usage: dotnet run binlog-timeline.cs -- <file.binlog> [--monitor <jsonl>] [--group <repo>] [--utc-offset <h>] [--target <name>] [--depth <n>] [--min-project <s>] [--min-task <s>] [--from <s> --to <s> [--bucket <s>]]");
+    Console.Error.WriteLine("Usage: dotnet run binlog-timeline.cs -- <file.binlog> [--monitor <jsonl>] [--group <repo>] [--utc-offset <h>] [--target <name>] [--depth <n>] [--min-project <s>] [--min-task <s>] [--from <s> --to <s> [--bucket <s>]] [--task-totals <name,name>] [--messages <regex>]");
     return 1;
 }
 
@@ -57,10 +63,16 @@ var targetStarts = new Dictionary<(int Ctx, int Target), DateTime>();
 var running = new Dictionary<(int Ctx, int Task), (DateTime Start, string Name, int Target, int Node)>();
 var commandLines = new Dictionary<(int Ctx, int Task), string>();
 var tasks = new List<TaskRun>();
+var messages = new List<(DateTime Time, string Text)>();
 
 var source = new BinaryLogReplayEventSource();
 source.AnyEventRaised += (_, e) =>
 {
+    if (opt.Messages is not null && e is BuildMessageEventArgs or BuildWarningEventArgs or BuildErrorEventArgs && e.Message is { } text && opt.Messages.IsMatch(text))
+    {
+        messages.Add((e.Timestamp, text));
+    }
+
     switch (e)
     {
         case BuildStartedEventArgs:
@@ -222,6 +234,40 @@ if (opt.From is double from && opt.To is double to)
     }
 }
 
+// 4. Totals per task name.
+if (opt.TaskTotals.Length > 0)
+{
+    Console.WriteLine();
+    Console.WriteLine("== Task totals (total = sum of all runs; wall = time in which at least one of them ran)");
+    Console.WriteLine("   runs  total   wall  task");
+    foreach (string name in opt.TaskTotals)
+    {
+        // Task names can contain the namespace.
+        List<TaskRun> runs = tasks.Where(t => t.Name.Split('.')[^1].Equals(name, StringComparison.OrdinalIgnoreCase)).OrderBy(t => t.Start).ToList();
+        double wall = 0;
+        DateTime covered = DateTime.MinValue;
+        foreach (TaskRun t in runs)
+        {
+            wall += Math.Max(0, (t.End - Max(t.Start, covered)).TotalSeconds);
+            covered = Max(covered, t.End);
+        }
+
+        Console.WriteLine($"{runs.Count,7} {runs.Sum(t => t.Seconds),6:F0} {wall,6:F0}  {name}");
+    }
+}
+
+// 5. Matching messages.
+if (opt.Messages is not null)
+{
+    Console.WriteLine();
+    Console.WriteLine($"== Messages matching {opt.Messages}");
+    Console.WriteLine("   time  message");
+    foreach ((DateTime time, string text) in messages.OrderBy(m => m.Time))
+    {
+        Console.WriteLine($"{Rel(time),7:F0}  {Trim(text, 200)}");
+    }
+}
+
 return 0;
 
 static DateTime Min(DateTime a, DateTime b) => a < b ? a : b;
@@ -348,6 +394,8 @@ sealed class Options
     public double? From;
     public double? To;
     public double Bucket = 10;
+    public string[] TaskTotals = [];
+    public Regex? Messages;
 
     public static Options? Parse(string[] args)
     {
@@ -373,6 +421,8 @@ sealed class Options
                 case "--from": o.From = D(); break;
                 case "--to": o.To = D(); break;
                 case "--bucket": o.Bucket = Math.Max(1, D()); break;
+                case "--task-totals": o.TaskTotals = v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); break;
+                case "--messages": o.Messages = new Regex(v, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); break;
                 default: return null;
             }
         }
