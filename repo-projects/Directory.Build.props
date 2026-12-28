@@ -203,10 +203,6 @@
     <!-- Need to be passed in here so that repo builds don't restore into the orchestrator package cache (CI builds)
          or the user package cache (local dev builds). -->
     <EnvironmentVariables Include="NUGET_PACKAGES=$(RepoArtifactsPackageCache)" />
-
-    <!-- Allow for slow credential-provider startup and responses on busy build agents. -->
-    <EnvironmentVariables Include="NUGET_PLUGIN_HANDSHAKE_TIMEOUT_IN_SECONDS=120" Condition="'$(NUGET_PLUGIN_HANDSHAKE_TIMEOUT_IN_SECONDS)' == ''" />
-    <EnvironmentVariables Include="NUGET_PLUGIN_REQUEST_TIMEOUT_IN_SECONDS=120" Condition="'$(NUGET_PLUGIN_REQUEST_TIMEOUT_IN_SECONDS)' == ''" />
   </ItemGroup>
 
   <ItemGroup  Condition="'$(DotNetBuildSourceOnly)' == 'true'">
