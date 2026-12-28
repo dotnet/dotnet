@@ -35,7 +35,6 @@ All CI files come from the job's `<jobName>_BuildLogs_Attempt<N>` artifact in `d
 
 ## Top pitfalls (read [pitfalls.md](references/pitfalls.md) before concluding anything)
 
-- **Internal data.** This repo is public. Never copy timings, logs, IDs or other details of internal builds into this skill, PRs, issues or comments. See [signed-builds.md](references/signed-builds.md#keep-internal-data-internal).
 - **Timestamps.** Binlog timestamps are the agent's local wall clock, and their `DateTimeKind` is unreliable. Never call `ToUniversalTime()`. PowerShell `ConvertFrom-Json` turns `...Z` strings into local time. macOS CI agents are on Pacific time.
 - **Sampling.** Monitor samples are 15 s averages. Memory peaks (2 s) are lower bounds. A missing field means "not measured", not zero. `_build-unattributed` and `_unattributed` are dashboard constructs, not monitor groups.
 - **Compiler server.** `_compiler-server` CPU is shared by every repo and must not be charged to one. Concurrent servers can reflect different path text or bootstrap/toolset revisions; inspect their commands and active build stages before treating them as anomalous.
@@ -43,6 +42,7 @@ All CI files come from the job's `<jobName>_BuildLogs_Attempt<N>` artifact in `d
 - **Noise.** Agent CPU models differ by 1.35–1.6× on unrelated steps, and queue time is pool saturation, not build cost. Compare like with like. A result inside the p10–p90 band is "no measurable change"; claim a win only when it falls outside the band.
 - **Hidden ordering.** Before parallelizing serial steps, check suspected duplicate project instances against their inputs and output paths; different global properties can be intentional for multi-targeting or distinct configurations. Also look for shared generated files and task assemblies needed at first invocation. Express real dependencies as `ProjectReference`s.
 - **Complexity.** Reviewers reject complexity for small gains, so don't re-propose ideas listed as ruled out in the [playbook](references/playbook.md#ruled-out-or-rejected).
+- **Public repo.** Links to internal builds, their times and pool names are fine in PRs and issues. Secrets aren't, and neither are internal tools that aren't mentioned publicly anywhere.
 
 ## References
 
@@ -51,4 +51,4 @@ All CI files come from the job's `<jobName>_BuildLogs_Attempt<N>` artifact in `d
 - [binlog-analysis.md](references/binlog-analysis.md): critical path from the root binlog, inner binlogs, task concurrency, MSBuild scheduling semantics, and replay tooling.
 - [pitfalls.md](references/pitfalls.md): every gotcha hit so far, grouped by area.
 - [playbook.md](references/playbook.md): finding opportunities, measuring a PR, which legs exercise what, release branches and backports, the bar for complexity, and ideas already ruled out.
-- [signed-builds.md](references/signed-builds.md): how signing works in the VMR, what public builds show about it, how to check a change, and what must stay internal.
+- [signed-builds.md](references/signed-builds.md): how signing works in the VMR, what public builds show about it, how to check a change, and how to read the times of official builds.

@@ -4,7 +4,7 @@
 
 https://aka.ms/dotnet/vmr-build-dashboard
 
-**The dashboard is internal only.** It needs a Microsoft sign-in, and there is no public copy of its data. It also shows official builds, whose data must [stay internal](signed-builds.md#keep-internal-data-internal). Agents usually can't sign in. Without access, use:
+**The dashboard is internal only.** It needs a Microsoft sign-in, and there is no public copy of its data. Agents usually can't sign in. Without access, use:
 - [`job-baseline.cs`](#noise-band-for-pr-builds-and-release-branches) for the noise bands and comparisons of jobs and repos
 - the job's [build logs](#files-in-jobname_buildlogs_attemptn) for the critical path, the resource use and the work inside a repo
 
@@ -57,12 +57,12 @@ dotnet run job-baseline.cs -- --branch release/11.0.1xx --job "^Windows_x64$" --
 
 - By default it uses the PR builds that target the branch. `--branch-builds` uses builds of the branch itself, e.g. the scheduled ones.
 - Set `--since` to a date after the last change that made the job faster or slower. Otherwise the band mixes both states.
-- `--pipeline <org>/<project>/<id>` selects another pipeline, e.g. `dnceng-public/public/303`.
+- `--pipeline <org>/<project>/<id>` selects another pipeline, e.g. `dnceng-public/public/303`. For official builds, use `dnceng/internal/1330` and put an access token into the environment variable `AZURE_DEVOPS_TOKEN`.
 - Signing and CodeQL make jobs much slower, so those jobs are listed separately, e.g. as `Windows_x64 (signed)`.
 
 ## AzDO REST API
 
-Base: `https://dev.azure.com/dnceng-public/public/_apis/`. Public builds can be read anonymously. For higher rate limits, use a bearer token from `az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv`.
+Base: `https://dev.azure.com/dnceng-public/public/_apis/`. Public builds can be read anonymously. For higher rate limits, use a bearer token from `az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv`. Official builds are under `https://dev.azure.com/dnceng/internal/_apis/` and always need the token.
 
 | Need | URL (append `api-version=7.1`) |
 |---|---|
@@ -96,6 +96,7 @@ Artifacts expire after about 4 weeks. Older builds only exist in the dashboard.
 |---|---|---|---|
 | `dotnet-unified-build` | 278 | PRs (`lite` scope); daily 05:00 UTC schedule on main, only if main changed (`full` scope) | `eng/pipelines/pr.yml`; `buildScope` parameter `auto\|lite\|full`. Scheduled runs feed the dashboard |
 | `dotnet-unified-build-full` | 303 | `/azp run dotnet-unified-build-full` on a PR | Same YAML, `full` scope: pass 2/3, PGO, workloads, installers, more SB distros, Alpine/arm64, macOS PKG |
+| `dotnet-unified-build` (official) | 1330 in `dnceng/internal` | Merges to `main` and to preview and RC branches; daily schedule on feature band branches, only if they changed | `eng/pipelines/official.yml`, `full` scope. Needs a Microsoft sign-in. Some of these builds [sign for real](signed-builds.md) |
 
 A lite PR run has these jobs:
 - `Windows_x64`, the main Windows vertical, which is often co-critical.

@@ -1,17 +1,15 @@
 # Signed builds
 
-PR builds and the public scheduled builds only do a dry run of signing. Official builds can sign for real, which can take a large part of their time. This page only describes what the public sources show. Check it against the code if something looks different.
+PR builds and the public scheduled builds only do a dry run of signing. Official builds can sign for real, which can take a large part of their time. Check this page against the code if something looks different.
 
 **Not every official build signs** (`eng/pipelines/official.yml`). Those of release branches do by default. On `main`, only the scheduled build on Saturdays does. The other builds there are unsigned, and the one on Sundays runs CodeQL. Whoever starts a build manually can choose. A job that signs has an `Install MicroBuild plugin` step that succeeded.
 
-## Keep internal data internal
-
-Official builds run in an internal pipeline, and this repo is public. Don't put data from them into this skill, PRs, issues or comments: timings, logs, build and pipeline IDs, agent and pool names, security tools, or details of the signing service. Give numbers from public builds, and describe the effect on official builds in words.
 
 ## How signing works in the VMR
 
 - **Each repo signs at the end of its own build**, in Arcade's `Sign.proj` (`SignToolTask`). Repos that depend on it only start afterwards. So signing on the critical path delays everything behind it, although it mostly waits and needs little CPU.
 - **SignTool works in rounds** (`SignFiles` in `src/arcade/src/Microsoft.DotNet.SignTool/src/BatchSignUtil.cs`). A container, such as a package or an installer, can only be signed after its contents. So it's repacked and signed in a later round, and each round waits for its slowest file. A WiX bundle takes two extra rounds, first for its engine and then for the bundle. They run in parallel with the other files.
+- **MicroBuild sends the files of a round in batches**, and only a few batches at a time (#12092). So a single large file can keep a round open for a long time, like the source tarball did (#12090).
 - **SignTool skips files that are already signed**, but only for the types that it can check (`VerifySignatures.cs`). Each repo has its own run, so a file of any other type is signed again by every repo that ships it.
 - **Apple files are zipped and sent one by one** (`ZipMacFiles` in `SignTool.cs`), so even a few of them take long.
 - **Some signing happens outside the repo builds.** `eng/sign-source-built-artifacts.proj` signs the source-built artifacts, and `eng/signing-validation.proj` checks the results with SignCheck.
@@ -58,5 +56,6 @@ dotnet run binlog-timeline.cs -- runtime.Build.binlog --min-task 100000 --messag
 ## Reading the times of signed builds
 
 - **Compare single rounds, not whole builds.** Signing uses an external service, and its speed varies. If a round with the same files takes longer, your change isn't the reason.
-- **Use a noise band from signed builds of the same branch.** [`job-baseline.cs`](../scripts/job-baseline.cs) can do that with `--branch-builds` and `--pipeline`. It lists signed jobs separately.
+- **Use a noise band from signed builds of the same branch.** [`job-baseline.cs`](../scripts/job-baseline.cs) can do that with `--branch-builds --pipeline dnceng/internal/1330`. It lists signed jobs separately.
+- **Don't carry over times from PR builds.** The same step can take much longer in an official build, and not only because of signing. For example, Defender can use far more CPU on those agents, which slows down everything that reads or writes many small files. Measure both.
 - **Skipping a repeated signature keeps the first one, including its flaws.** Signing files again had replaced signatures with a wrong timestamp. They only surfaced when SignTool started to skip files that were already signed (#12153).

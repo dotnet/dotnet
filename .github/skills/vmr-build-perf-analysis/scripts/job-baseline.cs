@@ -9,6 +9,8 @@
 //   dotnet run job-baseline.cs -- --branch release/11.0.1xx --job "^Windows_x64$" --repos runtime,sdk --compare <buildId>
 //   # The band of the scheduled main builds
 //   dotnet run job-baseline.cs -- --branch main --branch-builds
+//   # The band of the official builds of a release branch
+//   dotnet run job-baseline.cs -- --branch release/11.0.1xx --branch-builds --pipeline dnceng/internal/1330
 //
 // Options:
 //   --branch <name>                   Target branch of the PRs, or the built branch with --branch-builds.
