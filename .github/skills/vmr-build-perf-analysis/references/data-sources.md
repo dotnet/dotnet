@@ -2,15 +2,17 @@
 
 ## Dashboard
 
-https://reimagined-adventure-1g79kop.pages.github.io/?pipeline=public
+https://aka.ms/dotnet/vmr-build-dashboard
 
-The dashboard needs a Microsoft sign-in, and there is no public copy of its data. Agents usually can't sign in. Without access, use:
+**The dashboard is internal only.** It needs a Microsoft sign-in, and there is no public copy of its data. It also shows official builds, whose data must [stay internal](signed-builds.md#keep-internal-data-internal). Agents usually can't sign in. Without access, use:
 - [`job-baseline.cs`](#noise-band-for-pr-builds-and-release-branches) for the noise bands and comparisons of jobs and repos
 - the job's [build logs](#files-in-jobname_buildlogs_attemptn) for the critical path, the resource use and the work inside a repo
 
 With `?pipeline=public`, it covers **only completed scheduled `main` builds of definition 278** (`dotnet-unified-build`). Scheduled runs use the *full* scope (`buildScope: auto` → full on schedule), so the dashboard has jobs that PR (lite) runs don't, e.g. pass 2/3 and PGO legs. It does not include PR builds, manual runs or definition 303.
 
 ### Tabs and URL parameters
+
+The short link drops URL parameters. Open it first, and then add them to the address that it leads to, e.g. `?pipeline=public&job=SB_CentOSStream10_Online_MsftSdk_x64&metric=buildMinutes&days=30`.
 
 | Tab (`?tab=`) | Answers |
 |---|---|
@@ -25,7 +27,6 @@ Other parameters:
 - `?metric=durationMinutes|buildMinutes` chooses between job wall time and the `Build` step only.
 - `?days=7|14|30|60|90|all` sets the range (default 7), anchored to the newest build.
 
-Example: `https://reimagined-adventure-1g79kop.pages.github.io/?pipeline=public&job=SB_CentOSStream10_Online_MsftSdk_x64&metric=buildMinutes&days=30`.
 ### How the dashboard computes things
 
 - **Noise band:** the last 14 passing runs of the same job (at least 5), p10–p90. A run is flagged only if it is outside the band **and** ≥1 min from the median (≥0.5 min for a repo segment). A regression that persists for two weeks becomes part of the band.
@@ -45,6 +46,7 @@ Example: `https://reimagined-adventure-1g79kop.pages.github.io/?pipeline=public&
 
 - **Two builds from the dashboard:** use its `compare` tab.
 - **Any other build, e.g. a PR build:** use [`job-baseline.cs`](#noise-band-for-pr-builds-and-release-branches) with `--compare`. It compares jobs and repos. For critical paths and resources, analyze the build logs with `scripts/binlog-timeline.cs` and `resource-usage.jsonl`. If you have access to the dashboard's private repo, which the page links to, its README describes a command that does this for definition 278.
+
 ## Noise band for PR builds and release branches
 
 [`scripts/job-baseline.cs`](../scripts/job-baseline.cs) computes the band from the builds in Azure DevOps and compares single builds with it:
@@ -56,6 +58,7 @@ dotnet run job-baseline.cs -- --branch release/11.0.1xx --job "^Windows_x64$" --
 - By default it uses the PR builds that target the branch. `--branch-builds` uses builds of the branch itself, e.g. the scheduled ones.
 - Set `--since` to a date after the last change that made the job faster or slower. Otherwise the band mixes both states.
 - `--pipeline <org>/<project>/<id>` selects another pipeline, e.g. `dnceng-public/public/303`.
+- Signing and CodeQL make jobs much slower, so those jobs are listed separately, e.g. as `Windows_x64 (signed)`.
 
 ## AzDO REST API
 

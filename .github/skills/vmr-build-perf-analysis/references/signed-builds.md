@@ -1,6 +1,8 @@
 # Signed builds
 
-PR builds and the public scheduled builds only do a dry run of signing. Official builds sign for real, which can take a large part of their time. This page only describes what the public sources show. Check it against the code if something looks different.
+PR builds and the public scheduled builds only do a dry run of signing. Official builds can sign for real, which can take a large part of their time. This page only describes what the public sources show. Check it against the code if something looks different.
+
+**Not every official build signs** (`eng/pipelines/official.yml`). Those of release branches do by default. On `main`, only the scheduled build on Saturdays does. The other builds there are unsigned, and the one on Sundays runs CodeQL. Whoever starts a build manually can choose. A job that signs has an `Install MicroBuild plugin` step that succeeded.
 
 ## Keep internal data internal
 
@@ -18,7 +20,7 @@ For the background, see `src/arcade/Documentation/Signing.md`.
 
 ## What a public build shows
 
-| | Public build (dry run) | Official build |
+| | Public build (dry run) | Signed build |
 |---|---|---|
 | Which files are signed, and in which round | Yes | Yes |
 | Time to unpack and repack containers | Yes | Yes |
@@ -51,10 +53,10 @@ dotnet run binlog-timeline.cs -- runtime.Build.binlog --min-task 100000 --messag
 1. **Same files:** compare the rounds of a public build with and without the change. Each repo should sign the same number of files, unless the change is meant to alter that.
 2. **SignTool's tests on Windows and Linux.** Some only run on one of them, for example those for `.deb` and `.rpm` packages.
 3. **Real files:** run a changed check on files from released packages, and also on unsigned and modified ones.
-4. **After the merge:** compare SignCheck's report (`signcheck.xml`) from the next official build with an earlier one, file by file.
+4. **After the merge:** compare SignCheck's report (`signcheck.xml`) from the next signed build with an earlier one, file by file.
 
-## Reading the times of official builds
+## Reading the times of signed builds
 
 - **Compare single rounds, not whole builds.** Signing uses an external service, and its speed varies. If a round with the same files takes longer, your change isn't the reason.
-- **Use a noise band from official builds of the same branch.** [`job-baseline.cs`](../scripts/job-baseline.cs) can do that with `--branch-builds` and `--pipeline`.
+- **Use a noise band from signed builds of the same branch.** [`job-baseline.cs`](../scripts/job-baseline.cs) can do that with `--branch-builds` and `--pipeline`. It lists signed jobs separately.
 - **Skipping a repeated signature keeps the first one, including its flaws.** Signing files again had replaced signatures with a wrong timestamp. They only surfaced when SignTool started to skip files that were already signed (#12153).

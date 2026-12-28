@@ -184,6 +184,12 @@ for line in open('resource-usage.jsonl'):
 for g, m in cores.most_common(12): print(f'{g:20} {m:7.1f} CPU-min')
 ```
 
-To see how the shares change over time, add the time to the key, e.g. `cores[int(r['t_s'] // 600) * 10, g]` for windows of 10 minutes.
+To see how the shares change over time, count them in windows of 10 minutes. For that, replace the last two lines:
+
+```python
+        cores[int(r['t_s'] // 600) * 10, g] += v.get('job_cpu_cores', v.get('cpu_cores', 0)) * r['interval_s'] / 60
+for (start, g), m in sorted(cores.items()):
+    if m >= 1: print(f'from {start:3} min  {g:20} {m:7.1f} CPU-min')
+```
 
 To overlay samples on a binlog window, use [`scripts/binlog-timeline.cs`](../scripts/binlog-timeline.cs) `--monitor <jsonl> --group <repo>`. Machine and group averages use only intervals where each measurement is available; `-` means no data, while an absent group in a successfully sampled group map counts as zero.

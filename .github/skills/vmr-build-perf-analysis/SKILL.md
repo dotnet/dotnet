@@ -11,7 +11,7 @@ Workflow and gotchas for finding and proving build-time wins in the VMR. The VMR
 
 | Question | Source | Details |
 |---|---|---|
-| Trend, noise band, critical path, contention per job across scheduled builds | [Dashboard](https://reimagined-adventure-1g79kop.pages.github.io/?pipeline=public) (needs a Microsoft sign-in) | [data-sources.md](references/data-sources.md#dashboard) |
+| Trend, noise band, critical path, contention per job across scheduled builds | [Dashboard](https://aka.ms/dotnet/vmr-build-dashboard) (internal only, needs a Microsoft sign-in) | [data-sources.md](references/data-sources.md#dashboard) |
 | When each repo built in one job | Root `artifacts/log/Release/Build.binlog` (`RepoBuild` targets) | [binlog-analysis.md](references/binlog-analysis.md#root-binlog) |
 | CPU, memory, disk, per-repo cores, compiler server, priority over time | `artifacts/log/Release/resource-usage.jsonl` (+ `resource-usage-summary.txt`) | [resource-monitor.md](references/resource-monitor.md) |
 | What a repo did inside its window | `artifacts/log/Release/<repo>/Build.binlog` (runtime also `bootstrap.binlog`) | [binlog-analysis.md](references/binlog-analysis.md#inner-binlogs) |
@@ -23,7 +23,7 @@ All CI files come from the job's `<jobName>_BuildLogs_Attempt<N>` artifact in `d
 
 ## Workflow
 
-1. **Frame the question on the dashboard.** Open `?pipeline=public&job=<jobName>&tab=selected` (Job insights). Check the trend against the noise band, the critical path, underused windows, and the resource cards. For a regression, use `?tab=compare&compare=<id>&base=<id>`. Without access to the dashboard, start with `scripts/job-baseline.cs`. To look for new savings, start with the [patterns in the playbook](references/playbook.md#finding-opportunities).
+1. **Frame the question on the dashboard.** Open it, then add `?pipeline=public&job=<jobName>&tab=selected` to the address (Job insights). The short link itself drops parameters. Check the trend against the noise band, the critical path, underused windows, and the resource cards. For a regression, use `?pipeline=public&tab=compare&compare=<id>&base=<id>`. Without access to the dashboard, start with `scripts/job-baseline.cs`. To look for new savings, start with the [patterns in the playbook](references/playbook.md#finding-opportunities).
 2. **Decide what is critical.** Only time on the job's critical chain shortens a PR. Find the repo critical path (dashboard, or `RepoBuild` targets in the root binlog) and the pipeline steps around `Build`. Which leg is critical changes as fixes land and differs between [release branches](references/playbook.md#release-branches), so recheck it.
 3. **Classify every slow critical-path window** with the resource monitor:
    - **CPU-bound:** machine CPU ≥90% busy. Look at the other groups: is it the repo itself, low-priority repos, `_compiler-server`, or `_other`?

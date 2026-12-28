@@ -21,6 +21,7 @@
 //                                     token into the AZURE_DEVOPS_TOKEN environment variable.
 //
 // Only successful jobs count, also those from failed builds. Queue time isn't included.
+// Signing and CodeQL make jobs of the same name much slower, so those jobs are listed separately.
 
 #:property PublishAot=false
 
@@ -165,16 +166,20 @@ async Task<List<JobTimes>> ReadJobs(string id)
     }
 
     JsonElement[] records = timeline.RootElement.GetProperty("records").EnumerateArray().ToArray();
+    bool codeql = records.Any(r => Text(r, "name") == "Tag build with CodeQL" && Text(r, "result") == "succeeded");
     var jobs = new List<JobTimes>();
     foreach (JsonElement job in records.Where(r => Text(r, "type") == "Job" && Text(r, "result") == "succeeded"))
     {
         string name = Text(job, "name");
-        JsonElement step = records.FirstOrDefault(r => Text(r, "type") == "Task" && Text(r, "parentId") == Text(job, "id")
-            && Text(r, "result") == "succeeded" && Regex.IsMatch(Text(r, "name"), @"^Build( \(|$)"));
+        JsonElement[] steps = records.Where(r => Text(r, "type") == "Task" && Text(r, "parentId") == Text(job, "id") && Text(r, "result") == "succeeded").ToArray();
+        JsonElement step = steps.FirstOrDefault(r => Regex.IsMatch(Text(r, "name"), @"^Build( \(|$)"));
         if (step.ValueKind == JsonValueKind.Undefined || jobFilter?.IsMatch(name) == false)
         {
             continue;
         }
+
+        name += steps.Any(r => Text(r, "name").StartsWith("Install MicroBuild plugin", StringComparison.Ordinal)) ? " (signed)" : "";
+        name += codeql ? " (CodeQL)" : "";
 
         var minutes = new Dictionary<string, double> { ["job"] = Minutes(job), ["Build step"] = Minutes(step) };
         if (repos.Length > 0)

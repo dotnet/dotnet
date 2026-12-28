@@ -15,8 +15,8 @@ Look at the failure rate first. A failed build costs a whole extra run, which is
 
 ## Investigating "job X got slower"
 
-1. Open the dashboard: `?pipeline=public&job=X&tab=selected&days=30`. Check whether the run is outside the band, whether the shift persists, and whether it comes from the `Build` step (`?metric=buildMinutes`) or from pipeline steps or queueing.
-2. Open `?tab=compare&compare=<slow>&base=<last good>`. Note which repo segments moved and whether other jobs moved too. If all jobs moved, suspect a machine-wide cause (agent image, CPU model, compiler server) rather than a single repo.
+1. Open the [dashboard](data-sources.md#dashboard) with `?pipeline=public&job=X&tab=selected&days=30`. Check whether the run is outside the band, whether the shift persists, and whether it comes from the `Build` step (`?metric=buildMinutes`) or from pipeline steps or queueing.
+2. Open it with `?pipeline=public&tab=compare&compare=<slow>&base=<last good>`. Note which repo segments moved and whether other jobs moved too. If all jobs moved, suspect a machine-wide cause (agent image, CPU model, compiler server) rather than a single repo.
 3. Check `cpuModel`/`cpu_model` and the agent image for both builds. A Zen 2 vs Zen 3 agent alone explains 1.35–1.6×.
 4. For the moved repo, compare its window in both runs:
    - Contention: repo cores vs others, `_compiler-server`, `_other`.
