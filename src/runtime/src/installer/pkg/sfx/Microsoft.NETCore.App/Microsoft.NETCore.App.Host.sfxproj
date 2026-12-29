@@ -118,7 +118,7 @@
 
     <ItemGroup Condition="'@(_AppHostTemplateFile)' != '' and Exists('$(_AppHostCatalogOutputPath)')">
       <FilesToPackage Include="$(_AppHostCatalogOutputPath)"
-                      TargetPath="data/apphost-templates.cat" />
+                      TargetPath="data" />
     </ItemGroup>
     <Message Condition="'@(_AppHostTemplateFile)' != '' and Exists('$(_AppHostCatalogOutputPath)')" Importance="High" Text="Generated apphost template catalog file: $(_AppHostCatalogOutputPath)" />
   </Target>
