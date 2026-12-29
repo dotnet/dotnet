@@ -24,4 +24,7 @@
   <Target Name="Publish"/>
   <Target Name="ProcessFrameworkReferences" />
 
+  <!-- The WebAssembly workload hooks this target onto Build. -->
+  <Target Name="WasmBuildApp" />
+
 </Project>
