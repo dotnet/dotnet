@@ -126,20 +126,23 @@ namespace NuGet.Configuration
             }
         }
 
-        [Fact]
-        public void GetDefaultPackageSourcesReturnsValidPackageSources()
+        [Theory]
+        [InlineData("true", false)]
+        [InlineData("false", true)]
+        [InlineData("invalid", false)]
+        public void GetDefaultPackageSourcesReturnsValidPackageSources(string disabledValue, bool expectedEnabled)
         {
             // Arrange
             using (var mockBaseDirectory = TestDirectory.CreateInTemp())
             {
-                var configurationDefaultsContent = @"
+                var configurationDefaultsContent = $@"
 <configuration>
     <packageSources>
         <add key='Contoso Package Source' value='http://contoso.com/packages/' />
         <add key='NuGet Official Feed' value='http://www.nuget.org/api/v2/' />
     </packageSources>
     <disabledPackageSources>
-        <add key='NuGet Official Feed' value='true' />
+        <add key='NuGet Official Feed' value='{disabledValue}' />
     </disabledPackageSources>
 </configuration>";
                 // Act & Assert
@@ -156,7 +159,7 @@ namespace NuGet.Configuration
                 Assert.True(defaultPackageSources[0].IsOfficial);
 
                 Assert.Equal(defaultPackageSources[1].Name, "NuGet Official Feed");
-                Assert.False(defaultPackageSources[1].IsEnabled);
+                Assert.Equal(expectedEnabled, defaultPackageSources[1].IsEnabled);
                 Assert.True(defaultPackageSources[1].IsOfficial);
             }
         }
@@ -388,18 +391,21 @@ namespace NuGet.Configuration
             }
         }
 
-        [Fact]
-        public void DefaultAuditSources_ConfigWithDisabledAuditSources_ReturnsEmptyList()
+        [Theory]
+        [InlineData("true", false)]
+        [InlineData("false", true)]
+        public void DefaultAuditSources_ConfigWithDisabledEntry_DeterminesEnabledStateFromDisabledValue(
+            string disabledValue, bool expectedEnabled)
         {
             // Arrange
             using (var mockBaseDirectory = TestDirectory.CreateInTemp())
             {
-                const string configurationDefaultsContent = @"<configuration>
+                string configurationDefaultsContent = $@"<configuration>
   <auditSources>
     <add key=""contoso"" value=""https://contoso.text/nuget/v3/index.json"" />
   </auditSources>
   <disabledPackageSources>
-    <add key=""contoso"" value=""true"" />
+    <add key=""contoso"" value=""{disabledValue}"" />
   </disabledPackageSources>
 </configuration>";
                 ConfigurationDefaults configurationDefaults = GetConfigurationDefaults(configurationDefaultsContent, mockBaseDirectory);
@@ -412,7 +418,7 @@ namespace NuGet.Configuration
                 var auditSource = Assert.Single(defaultAuditSources);
                 auditSource.Source.Should().Be("https://contoso.text/nuget/v3/index.json");
                 auditSource.Name.Should().Be("contoso");
-                auditSource.IsEnabled.Should().BeFalse();
+                auditSource.IsEnabled.Should().Be(expectedEnabled);
             }
         }
 

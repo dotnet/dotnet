@@ -11,7 +11,7 @@ public static class TestConstants
     // Specifies a target framework for projects used during testing.  This should match the framework that the SDK being tested has.
     public const string ProjectTargetFramework = "net12.0";
     public static readonly NuGetFramework DefaultTargetFramework = NuGetFramework.Parse(ProjectTargetFramework);
-#elif NET10_0
+#elif NET11_0
     // Specifies a target framework for projects used during testing.  This should match the framework that the SDK being tested has.
     public const string ProjectTargetFramework = "net11.0";
     public static readonly NuGetFramework DefaultTargetFramework = NuGetFramework.Parse(ProjectTargetFramework);
