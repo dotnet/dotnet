@@ -30,6 +30,8 @@ stages:
 - stage: VMR_Community_Platforms_Build
   displayName: VMR Community Platforms Build
   dependsOn: []
+  # The PR target branch is not available in template expressions.
+  condition: in(coalesce(variables['System.PullRequest.TargetBranch'], variables['Build.SourceBranch']), 'main', 'refs/heads/main')
   variables:
   - template: ../variables/vmr-build.yml
     parameters:

@@ -154,7 +154,7 @@ stages:
       isOfficialBuild: ${{ parameters.isOfficialBuild }}
 
 # Community platforms are built in public builds of main only: one of them in PRs, all of them in full builds (e.g. daily).
-- ${{ if and(eq(variables['System.TeamProject'], 'public'), notin(parameters.scope, 'scout'), not(parameters.isOfficialBuild), in(coalesce(variables['System.PullRequest.TargetBranch'], variables['Build.SourceBranch']), 'main', 'refs/heads/main')) }}:
+- ${{ if and(eq(variables['System.TeamProject'], 'public'), notin(parameters.scope, 'scout'), not(parameters.isOfficialBuild)) }}:
   - template: vmr-community-platforms.yml
     parameters:
       scope: ${{ parameters.scope }}
