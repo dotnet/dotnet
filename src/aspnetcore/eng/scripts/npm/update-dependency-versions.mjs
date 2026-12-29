@@ -1,5 +1,4 @@
 import path from 'path';
-import { execSync } from 'child_process';
 import fs from 'fs-extra';
 
 export function applyVersions(defaultPackageVersion, workspacePath) {
@@ -30,7 +29,7 @@ export function applyVersions(defaultPackageVersion, workspacePath) {
     }
   }
 
-  // For each package to be packed, run npm version to apply the version
+  // For each package to be packed, apply the version
   var renames = applyPackageVersion(packagesToPack, defaultPackageVersion);
 
   updateDependencyVersions(packagesToPack);
@@ -39,7 +38,6 @@ export function applyVersions(defaultPackageVersion, workspacePath) {
 }
 
 function applyPackageVersion(packagesToPack, defaultPackageVersion) {
-  const currentDir = process.cwd();
   const renames = [];
   for (const [packagePath, packageJson] of packagesToPack) {
     const packageName = packageJson.name;
@@ -52,25 +50,14 @@ function applyPackageVersion(packagesToPack, defaultPackageVersion) {
       continue;
     }
 
-    // Run npm version packageVersion --no-git-tag-version
-    // This will update the package.json version to the specified version without creating a git tag
     // Make a backup of the package.json
     fs.copyFileSync(packagePath, `${packagePath}.bak`);
     renames.push([`${packagePath}.bak`, packagePath]);
 
-    process.chdir(packageDir);
-    try {
-      execSync(`npm version ${packageVersion} --no-git-tag-version --allow-same-version`, { stdio: 'inherit' });
-      console.log(`Applied version ${packageVersion} to ${packageName} in ${packageDir}...`);
-    } catch (error) {
-      console.warn(`Failed to run npm version command for ${packageName}, falling back to manual version update...`);
-      // Fallback: manually update the version in package.json
-      const packageJson = fs.readJsonSync(packagePath);
-      packageJson.version = packageVersion;
-      fs.writeJsonSync(packagePath, packageJson, { spaces: 2 });
-      console.log(`Manually applied version ${packageVersion} to ${packageName} in ${packageDir}...`);
-    }
-    process.chdir(currentDir);
+    // Don't use 'npm version' here. It also resolves the dependencies between the workspaces, which fails while only
+    // some of them have the new version.
+    fs.writeJsonSync(packagePath, { ...packageJson, version: packageVersion }, { spaces: 2 });
+    console.log(`Applied version ${packageVersion} to ${packageName} in ${packageDir}...`);
   }
 
   return renames;
@@ -79,13 +66,13 @@ function applyPackageVersion(packagesToPack, defaultPackageVersion) {
 // For each package to be packed, update the version for the dependencies that are part of the workspace.
 // The packagesToPack are sorted in topological order, which means that the dependencies for a package, will always
 // be listed before it in the packagesToPack array.
-// We can't use the package.json files to get the dependencies because they have been updated by the npm version command.
+// We can't use the package.json files to get the dependencies because they have been updated by applyPackageVersion.
 // We need to load them from disk instead.
 function updateDependencyVersions(packagesToPack) {
   const seenPackagesAndVersions = [];
   for (const [packagePath, _] of packagesToPack) {
     const packageDir = path.dirname(packagePath);
-    // Resolve the package again with its contents as they've been updated by the npm version command
+    // Resolve the package again with its contents as they've been updated by applyPackageVersion
     const packageJsonPath = path.resolve(packageDir, 'package.json');
     const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf-8'));
     seenPackagesAndVersions.push([packagePath, packageJson]);
