@@ -153,8 +153,6 @@
       <EmSdkFileName Condition="$([MSBuild]::IsOSPlatform(Windows))">emsdk.bat</EmSdkFileName>
       <NodeFileName Condition="!$([MSBuild]::IsOSPlatform(Windows))">node</NodeFileName>
       <NodeFileName Condition="$([MSBuild]::IsOSPlatform(Windows))">node.exe</NodeFileName>
-      <NpmFileName Condition="!$([MSBuild]::IsOSPlatform(Windows))">npm</NpmFileName>
-      <NpmFileName Condition="$([MSBuild]::IsOSPlatform(Windows))">npm.cmd</NpmFileName>
       <PythonFileName Condition="!$([MSBuild]::IsOSPlatform(Windows))">python3</PythonFileName>
       <PythonFileName Condition="$([MSBuild]::IsOSPlatform(Windows))">python.exe</PythonFileName>
       <PythonPath Condition="$([MSBuild]::IsOSPlatform(Windows))">$(BuildPythonDir)\$(PythonFileName)</PythonPath>
@@ -201,8 +199,10 @@
       <NpmPath>$(BuildNodeDir)/bin:$(PATH)</NpmPath>
       <NpmPath Condition="$([MSBuild]::IsOSPlatform(Windows))">$(BuildNodeDir)\bin%3B$(PATH.Replace(';', '%3B'))</NpmPath>
     </PropertyGroup>
+    <!-- Run 'npm ci' through a retry wrapper to tolerate transient network failures (e.g. ECONNRESET)
+         that npm's built-in fetch-retries doesn't reliably recover from. -->
     <Exec WorkingDirectory="$(EmscriptenDir)"
-      Command="$(BuildNodeDir)\bin\$(NpmFileName) ci"
+      Command="$(BuildNodeDir)\bin\$(NodeFileName) $(RepoRoot)\eng\npm-ci-retry.mjs"
       IgnoreStandardErrorWarningFormat="true"
       EnvironmentVariables="PATH=$(NpmPath);npm_config_userconfig=$(RepoRoot)\.npmrc;npm_config_fetch_retries=10" />
 
