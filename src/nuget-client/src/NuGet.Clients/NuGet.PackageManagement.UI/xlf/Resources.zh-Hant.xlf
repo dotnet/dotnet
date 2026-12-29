@@ -579,7 +579,7 @@
       </trans-unit>
       <trans-unit id="Label_Installed_DeprecatedWarning_Single">
         <source>You have 1 deprecated package version installed.</source>
-        <target state="new">You have 1 deprecated package version installed.</target>
+        <target state="translated">您已安裝 1 個已棄用的套件版本。</target>
         <note />
       </trans-unit>
       <trans-unit id="Label_Installed_VulnerableAndDeprecatedWarning">
@@ -589,17 +589,17 @@
       </trans-unit>
       <trans-unit id="Label_Installed_VulnerableAndDeprecatedWarning_SingleBoth">
         <source>You have 1 vulnerable package version and 1 deprecated package version installed.</source>
-        <target state="new">You have 1 vulnerable package version and 1 deprecated package version installed.</target>
+        <target state="translated">您已安裝 1 個易受攻擊的套件版本，以及 1 個已棄用的套件版本。</target>
         <note />
       </trans-unit>
       <trans-unit id="Label_Installed_VulnerableAndDeprecatedWarning_SingleDeprecated">
         <source>You have {0} vulnerable package versions and 1 deprecated package version installed.</source>
-        <target state="new">You have {0} vulnerable package versions and 1 deprecated package version installed.</target>
+        <target state="translated">您已安裝 {0} 個易受攻擊的套件版本，以及 1 個已棄用的套件版本。</target>
         <note>{0} is the number of installed vulnerable package versions (always more than 1)</note>
       </trans-unit>
       <trans-unit id="Label_Installed_VulnerableAndDeprecatedWarning_SingleVulnerable">
         <source>You have 1 vulnerable package version and {0} deprecated package versions installed.</source>
-        <target state="new">You have 1 vulnerable package version and {0} deprecated package versions installed.</target>
+        <target state="translated">您已安裝 1 個易受攻擊的套件版本，以及 {0} 個已棄用的套件版本。</target>
         <note>{0} is the number of installed deprecated package versions (always more than 1)</note>
       </trans-unit>
       <trans-unit id="Label_Installed_VulnerableWarning">
