@@ -48,6 +48,17 @@ internal sealed class MonitorState
         = new(WorkItemOutcomeKeyComparer.Instance);
     private readonly HashSet<(string ChainKey, string WorkItemName)> _failedTestWorkItems
         = new(WorkItemOutcomeKeyComparer.Instance);
+
+    // Failed work items whose latest outcome is an infrastructure failure (did not finish
+    // normally, or abandoned) rather than an ordinary test failure.
+    private readonly HashSet<(string ChainKey, string WorkItemName)> _infrastructureFailedWorkItems
+        = new(WorkItemOutcomeKeyComparer.Instance);
+
+    // Helix job name of the incarnation whose work was abandoned (could not be resubmitted).
+    // Reconciling that same incarnation must not clear its infrastructure-failure marker;
+    // only a newer incarnation's outcome can replace it.
+    private readonly Dictionary<(string ChainKey, string WorkItemName), string> _abandonedWorkItemJobs
+        = new(WorkItemOutcomeKeyComparer.Instance);
     private readonly Dictionary<(string JobName, string WorkItemName), string> _workItemConsoleOutputUris
         = new(WorkItemOutcomeKeyComparer.Instance);
 
@@ -129,6 +140,30 @@ internal sealed class MonitorState
                 foreach (bool passed in _workItemOutcomes.Values)
                 {
                     if (!passed)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// True when any failed work item failed for an infrastructure reason (see
+    /// <see cref="WorkItemExtensions"/>) or was abandoned, as opposed to an ordinary test
+    /// failure.
+    /// </summary>
+    public bool HasInfrastructureFailedWorkItem
+    {
+        get
+        {
+            lock (_sync)
+            {
+                foreach ((string ChainKey, string WorkItemName) key in _infrastructureFailedWorkItems)
+                {
+                    if (_workItemOutcomes.TryGetValue(key, out bool passed) && !passed)
                     {
                         return true;
                     }
@@ -299,12 +334,27 @@ internal sealed class MonitorState
                 // one for the same work item name. Independent original Helix jobs have
                 // different roots, even when they share an AzDO submitter and queue.
                 var key = (chainKey, wi.Name);
-                bool passed = !wi.IsFailed && !_failedTestWorkItems.Contains(key);
+                bool abandonedInThisJob = _abandonedWorkItemJobs.TryGetValue(key, out string abandonedJobName)
+                    && string.Equals(abandonedJobName, helixJob.JobName, StringComparison.OrdinalIgnoreCase);
+                bool passed = !wi.IsFailed && !_failedTestWorkItems.Contains(key) && !abandonedInThisJob;
                 // This marker only bridges the race where incremental test-result upload
                 // finishes before the Helix outcome is reconciled. A later incarnation in
                 // the same logical stream must be able to replace the failure with a pass.
                 _failedTestWorkItems.Remove(key);
                 _workItemOutcomes[key] = passed;
+                if (!abandonedInThisJob)
+                {
+                    _abandonedWorkItemJobs.Remove(key);
+                }
+
+                if (wi.IsInfrastructureFailure || abandonedInThisJob)
+                {
+                    _infrastructureFailedWorkItems.Add(key);
+                }
+                else
+                {
+                    _infrastructureFailedWorkItems.Remove(key);
+                }
                 _workItemConsoleOutputUris[(helixJob.JobName, wi.Name)] = wi.ConsoleOutputUri;
                 if (!passed)
                 {
@@ -561,6 +611,8 @@ internal sealed class MonitorState
             {
                 var key = (chainKey, wi.Name);
                 _workItemOutcomes[key] = false;
+                _infrastructureFailedWorkItems.Add(key);
+                _abandonedWorkItemJobs[key] = job.JobName;
                 _failedWorkItemConsoleInfo[key] = new FailedWorkItemConsoleInfo(
                     job.DisplayName,
                     wi.Name,
