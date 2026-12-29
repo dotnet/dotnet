@@ -186,7 +186,7 @@
       </trans-unit>
       <trans-unit id="Cmdlet_SkippingScript">
         <source>Skipping script '{0}' because it was already run.</source>
-        <target state="new">Skipping script '{0}' because it was already run.</target>
+        <target state="translated">正在跳过脚本“{0}”，因为该脚本已运行。</target>
         <note>{0} is the script path.</note>
       </trans-unit>
       <trans-unit id="Cmdlet_TotalTime">
@@ -237,17 +237,17 @@
       </trans-unit>
       <trans-unit id="InitScript_FeatureDisabled">
         <source>This feature is not yet enabled.</source>
-        <target state="new">This feature is not yet enabled.</target>
+        <target state="translated">此功能尚未启用。</target>
         <note />
       </trans-unit>
       <trans-unit id="InitScript_InvalidPath">
         <source>'{0}' is not an installed tools/init.ps1 script in this solution. Use Get-PackageInitScript to list available scripts.</source>
-        <target state="new">'{0}' is not an installed tools/init.ps1 script in this solution. Use Get-PackageInitScript to list available scripts.</target>
+        <target state="translated">'{0}' 不是此解决方案中安装的 tools/init.ps1 脚本。使用 Get-PackageInitScript 列出可用脚本。</target>
         <note>{0} is the input path. {Locked="tools/init.ps1"}{Locked="Get-PackageInitScript"}</note>
       </trans-unit>
       <trans-unit id="InitScript_PackageNotFound">
         <source>No installed tools/init.ps1 script matches package '{0}'. Use Get-PackageInitScript to list available scripts.</source>
-        <target state="new">No installed tools/init.ps1 script matches package '{0}'. Use Get-PackageInitScript to list available scripts.</target>
+        <target state="translated">没有已安装的 tools/init.ps1 脚本与包“{0}”匹配。使用 Get-PackageInitScript 列出可用脚本。</target>
         <note>{0} is the package selector supplied by the user. {Locked="tools/init.ps1"}{Locked="Get-PackageInitScript"}</note>
       </trans-unit>
       <trans-unit id="PowerShellHostTitle">

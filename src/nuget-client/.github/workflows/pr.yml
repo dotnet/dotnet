@@ -75,11 +75,11 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.RunUnitTestsOnWindows
     uses: ./.github/workflows/pr-job.yml
     with:
-      displayName: Unit Tests (.NET 10.0)
+      displayName: Unit Tests (.NET 11.0)
       osName: Windows
       runsOn: ${{ vars.WINDOWS_RUNNER || 'windows-2025-vs2026' }}
       testType: Unit
-      testTargetFramework: net10.0
+      testTargetFramework: net11.0
 
   msbuild-integration-windows-net472:
     name: Windows
@@ -137,11 +137,11 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.RunFunctionalTestsOnWindows
     uses: ./.github/workflows/pr-job.yml
     with:
-      displayName: Dotnet.Integration.Test (.NET 10.0)
+      displayName: Dotnet.Integration.Test (.NET 11.0)
       osName: Windows
       runsOn: ${{ vars.WINDOWS_RUNNER || 'windows-2025-vs2026' }}
       testType: Functional
-      testTargetFramework: net10.0
+      testTargetFramework: net11.0
       testProjectName: Dotnet.Integration.Test
       timeoutInMinutes: 60
 
@@ -150,11 +150,11 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.RunFunctionalTestsOnWindows
     uses: ./.github/workflows/pr-job.yml
     with:
-      displayName: NuGet.Packaging.FuncTest (.NET 10.0)
+      displayName: NuGet.Packaging.FuncTest (.NET 11.0)
       osName: Windows
       runsOn: ${{ vars.WINDOWS_RUNNER || 'windows-2025-vs2026' }}
       testType: Functional
-      testTargetFramework: net10.0
+      testTargetFramework: net11.0
       testProjectName: NuGet.Packaging.FuncTest
 
   unit-linux-net10:
@@ -162,22 +162,22 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.RunUnitTestsOnLinux
     uses: ./.github/workflows/pr-job.yml
     with:
-      displayName: Unit Tests (.NET 10.0)
+      displayName: Unit Tests (.NET 11.0)
       osName: Linux
       runsOn: ubuntu-latest
       testType: Unit
-      testTargetFramework: net10.0
+      testTargetFramework: net11.0
 
   functional-linux-net10:
     name: Linux
     if: github.event_name != 'workflow_dispatch' || inputs.RunFunctionalTestsOnLinux
     uses: ./.github/workflows/pr-job.yml
     with:
-      displayName: Functional Tests (.NET 10.0)
+      displayName: Functional Tests (.NET 11.0)
       osName: Linux
       runsOn: ubuntu-latest
       testType: Functional
-      testTargetFramework: net10.0
+      testTargetFramework: net11.0
       timeoutInMinutes: 30
 
   # The macOS 15 ARM image blocks the signing tests' loopback CA and OCSP URLs.
@@ -186,22 +186,22 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.RunUnitTestsOnMacOS
     uses: ./.github/workflows/pr-job.yml
     with:
-      displayName: Unit Tests (.NET 10.0)
+      displayName: Unit Tests (.NET 11.0)
       osName: MacOS
       runsOn: macos-15-intel
       testType: Unit
-      testTargetFramework: net10.0
+      testTargetFramework: net11.0
 
   functional-macos-net10:
     name: MacOS
     if: github.event_name != 'workflow_dispatch' || inputs.RunFunctionalTestsOnMacOS
     uses: ./.github/workflows/pr-job.yml
     with:
-      displayName: Functional Tests (.NET 10.0)
+      displayName: Functional Tests (.NET 11.0)
       osName: MacOS
       runsOn: macos-15-intel
       testType: Functional
-      testTargetFramework: net10.0
+      testTargetFramework: net11.0
       timeoutInMinutes: 30
 
   source-build:

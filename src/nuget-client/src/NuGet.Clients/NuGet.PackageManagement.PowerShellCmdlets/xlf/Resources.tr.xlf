@@ -186,7 +186,7 @@
       </trans-unit>
       <trans-unit id="Cmdlet_SkippingScript">
         <source>Skipping script '{0}' because it was already run.</source>
-        <target state="new">Skipping script '{0}' because it was already run.</target>
+        <target state="translated">Komut dosyası zaten çalıştırıldığından '{0}' atlanıyor.</target>
         <note>{0} is the script path.</note>
       </trans-unit>
       <trans-unit id="Cmdlet_TotalTime">
@@ -237,17 +237,17 @@
       </trans-unit>
       <trans-unit id="InitScript_FeatureDisabled">
         <source>This feature is not yet enabled.</source>
-        <target state="new">This feature is not yet enabled.</target>
+        <target state="translated">Bu özellik henüz etkinleştirilmedi.</target>
         <note />
       </trans-unit>
       <trans-unit id="InitScript_InvalidPath">
         <source>'{0}' is not an installed tools/init.ps1 script in this solution. Use Get-PackageInitScript to list available scripts.</source>
-        <target state="new">'{0}' is not an installed tools/init.ps1 script in this solution. Use Get-PackageInitScript to list available scripts.</target>
+        <target state="translated">'{0}', bu çözümde yüklü bir tools/init.ps1 betiği değil. Kullanılabilir betikleri listelemek için Get-PackageInitScript komutunu kullanın.</target>
         <note>{0} is the input path. {Locked="tools/init.ps1"}{Locked="Get-PackageInitScript"}</note>
       </trans-unit>
       <trans-unit id="InitScript_PackageNotFound">
         <source>No installed tools/init.ps1 script matches package '{0}'. Use Get-PackageInitScript to list available scripts.</source>
-        <target state="new">No installed tools/init.ps1 script matches package '{0}'. Use Get-PackageInitScript to list available scripts.</target>
+        <target state="translated">'{0}' paketi ile eşleşen yüklü bir tools/init.ps1 betiği yok. Kullanılabilir betikleri listelemek için Get-PackageInitScript komutunu kullanın.</target>
         <note>{0} is the package selector supplied by the user. {Locked="tools/init.ps1"}{Locked="Get-PackageInitScript"}</note>
       </trans-unit>
       <trans-unit id="PowerShellHostTitle">
