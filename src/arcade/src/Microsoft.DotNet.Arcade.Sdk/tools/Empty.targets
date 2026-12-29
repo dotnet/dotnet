@@ -49,6 +49,9 @@
 
   <Target Name="CreateManifestResourceNames" />
 
+  <!-- The WebAssembly workload hooks this target onto Build. -->
+  <Target Name="WasmBuildApp" />
+
   <Import Project="EmptyDisableRestore.targets" Condition="'$(_NoSuppressRestoreTarget)' != 'false'" />
 
 </Project>
