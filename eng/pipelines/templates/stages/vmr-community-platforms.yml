@@ -2,6 +2,9 @@
 ### (e.g. https://github.com/filipnavara/dotnet-riscv). Only run in public builds.
 
 parameters:
+- name: scope
+  type: string
+
 - name: pool_Linux
   type: object
 
@@ -33,19 +36,20 @@ stages:
       buildSourceOnly: true
   jobs:
   - ${{ each leg in parameters.legs }}:
-    - template: ../jobs/vmr-build.yml
-      parameters:
-        buildName: ${{ leg.buildName }}
-        isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
-        pool: ${{ parameters.pool_Linux }}
-        container:
-          name: ${{ leg.buildName }}_${{ leg.targetArchitecture }}_CrossContainer
-          image: ${{ leg.containerImage }}
-        crossRootFs: /crossrootfs/${{ leg.targetArchitecture }}
-        targetOS: ${{ leg.targetOS }}
-        targetArchitecture: ${{ leg.targetArchitecture }}
-        targetRid: ${{ leg.targetRid }}
-        buildSourceOnly: true
-        brandingType: ${{ variables.brandingType }}
-        runTests: false
-        disableComponentGovernance: true
+    - ${{ if or(in(parameters.scope, 'full'), eq(leg.targetRid, 'linux-riscv64')) }}:
+      - template: ../jobs/vmr-build.yml
+        parameters:
+          buildName: ${{ leg.buildName }}
+          isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
+          pool: ${{ parameters.pool_Linux }}
+          container:
+            name: ${{ leg.buildName }}_${{ leg.targetArchitecture }}_CrossContainer
+            image: ${{ leg.containerImage }}
+          crossRootFs: /crossrootfs/${{ leg.targetArchitecture }}
+          targetOS: ${{ leg.targetOS }}
+          targetArchitecture: ${{ leg.targetArchitecture }}
+          targetRid: ${{ leg.targetRid }}
+          buildSourceOnly: true
+          brandingType: ${{ variables.brandingType }}
+          runTests: false
+          disableComponentGovernance: true
