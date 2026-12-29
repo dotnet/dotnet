@@ -113,11 +113,6 @@ internal partial class DotNetSdkHelper
         process.StartInfo.EnvironmentVariables["ImportDirectoryBuildProps"] = "false";
         process.StartInfo.EnvironmentVariables["ImportDirectoryBuildTargets"] = "false";
         process.StartInfo.EnvironmentVariables["ImportDirectoryPackagesProps"] = "false";
-        // Otherwise, "dotnet new" evaluates the nearest project above the output directory in the background, which is the
-        // build.proj of the VMR. NuGet then queries all feeds for the SDK of that project. On internal builds, this
-        // launches the NuGet credential provider, which can outlive "dotnet new" and cause the test to hang.
-        // See https://github.com/NuGet/Home/issues/15163
-        process.StartInfo.EnvironmentVariables["DOTNET_CLI_DISABLE_PROJECT_EVAL"] = "true";
 
         if (!string.IsNullOrEmpty(culture))
         {
