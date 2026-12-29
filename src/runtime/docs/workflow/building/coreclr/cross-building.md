@@ -14,8 +14,8 @@
 * [Cross-Building using Docker](#cross-building-using-docker)
   * [Cross-Compiling for ARM32 and ARM64 with Docker](#cross-compiling-for-arm32-and-arm64-with-docker)
   * [Cross-Compiling for FreeBSD with Docker](#cross-compiling-for-freebsd-with-docker)
-  * [Building CoreCLR with Bootstrapping](#building-coreclr-with-bootstrapping)
-  * [Building Tests with Bootstrapping](#building-tests-with-bootstrapping)
+  * [Building CoreCLR with Live Packs](#building-coreclr-with-live-packs)
+  * [Building Tests with Live Packs](#building-tests-with-live-packs)
 
 This guide will go more in-depth on how to do cross-building across multiple operating systems and architectures. It's worth mentioning this is not an any-to-any scenario. Only the combinations explained here are possible/supported. If/When any other combinations get supported/discovered, this document will get updated accordingly.
 
@@ -174,21 +174,19 @@ docker run --rm \
   ./build.sh --subset clr --cross --os freebsd
 ```
 
-### Building CoreCLR with Bootstrapping
+### Building CoreCLR with Live Packs
 
-CoreCLR builds a few tools, including NativeAOT compiler itself, using NativeAOT (or single file where NativeAOT is not supported). The build defaults to using a "Last Known Good" version of NativeAOT to build the tools. This "Last Known Good" version comes from the .NET SDK referenced in the global.json file. This default was chosen for a good local build experience of most repo contributors. Building with live NativeAOT version would make the local build longer and it would make debugging local changes that impact NativeAOT compiler complicated.
+CoreCLR builds a few tools, including NativeAOT compiler itself, using NativeAOT (or single file where NativeAOT is not supported). The build defaults to using a "Last Known Good" version of NativeAOT and the shared framework to build the tools. This "Last Known Good" version comes from the .NET SDK referenced in the global.json file. This default was chosen for a good local build experience of most repo contributors. Building with live NativeAOT version would make the local build longer and it would make debugging local changes that impact NativeAOT compiler complicated.
 
-The runtime's build scripts provide an additional set of options to build with the live NativeAOT version instead of the "Last Known Good" version. This is useful for testing changes to NativeAOT or the tools that are built with it, and is required for building those tools for target platforms that are not known to the "Last Known Good" version of NativeAOT, such as FreeBSD, community architectures, or non-portable builds of .NET. This is not yet implemented for Windows.
+With the `--use-live-packs` option (`-useLivePacks` on Windows), the build uses the targeting, runtime, app host and NativeAOT packs that it produces itself instead of the "Last Known Good" ones. This is useful for testing changes to NativeAOT or the tools that are built with it, and is required for building those tools for target platforms that are not known to the "Last Known Good" version of NativeAOT, such as FreeBSD, community architectures, or non-portable builds of .NET.
 
-To build the bootstrap subset of the runtime repo, you can build the `bootstrap` subset. To use the bootstrap components in the runtime repo build, you can pass the `--use-bootstrap` argument to the build script. This will use the bootstrap components instead of the "Last Known Good" version of NativeAOT.
+The tools are then built after the libraries. That's why the `clr` and `libs` subsets must be part of the same build, or of a previous one with the same configurations.
 
-For simplicity, a `--bootstrap` option is also provided. This option will build the `bootstrap` subset, clean up the artifacts directory, and then build the runtime repo with the `--use-bootstrap` option. This is useful for building the runtime repo with the live NativeAOT version without having to run two separate commands.
+Product builds (`--productBuild` and `--sourceBuild`), which include all builds in the [VMR](https://github.com/dotnet/dotnet), use the live packs by default so that everything that ships comes from the same commit.
 
-The `--bootstrap` option is automatically specified when building the runtime repo for .NET Source Build, as the vast majority of Source Build scenarios use non-portable RIDs.
+### Building Tests with Live Packs
 
-### Building Tests with Bootstrapping
-
-For community-supported platforms where Microsoft does not publish targeting/runtime/apphost packs (e.g. FreeBSD, illumos, Haiku, linux-riscv64, linux-loongarch64, linux-ppc64le), the test builds need to consume the locally-built bootstrap artifacts instead of trying to download packs from NuGet. Both CoreCLR runtime tests and libraries tests support this via the `--use-bootstrap` flag.
+For community-supported platforms where Microsoft does not publish targeting/runtime/apphost packs (e.g. FreeBSD, illumos, Haiku, linux-riscv64, linux-loongarch64, linux-ppc64le), the test builds need to consume the locally-built packs instead of trying to download packs from NuGet. Both CoreCLR runtime tests and libraries tests support this via the `--use-live-packs` flag.
 
 The steps below use FreeBSD ARM64 as an example. The same flow applies to any other community-supported target by swapping `--os`/`--arch` and the docker image.
 
@@ -211,24 +209,21 @@ Inside the container, set the target and build the product, then the tests:
 os=freebsd
 arch=arm64
 
-# Initial product build (also produces the bootstrap subset).
-./build.sh clr+libs --cross --arch $arch --os $os --bootstrap
-
-# Subsequent rebuilds (e.g. after editing code) reuse the existing bootstrap.
-./build.sh clr+libs --cross --arch $arch --os $os --use-bootstrap
+# Product build.
+./build.sh clr+libs --cross --arch $arch --os $os --use-live-packs
 
 # CoreCLR runtime tests.
-src/tests/build.sh --cross --arch $arch --os $os -p:LibrariesConfiguration=Debug --use-bootstrap
+src/tests/build.sh --cross --arch $arch --os $os -p:LibrariesConfiguration=Debug --use-live-packs
 
 # Libraries tests (produces zipped per-library test archives under artifacts/helix/tests/).
-./build.sh libs.tests --cross --arch $arch --os $os --use-bootstrap -p:ArchiveTests=true
+./build.sh libs.tests --cross --arch $arch --os $os --use-live-packs -p:ArchiveTests=true
 
 # A single library's test project can also be built and archived on its own.
 # The resulting zip lands under artifacts/helix/tests/.
-./dotnet.sh build src/libraries/System.Formats.Nrbf/tests -p:CrossBuild=true -p:UseBootstrap=true -p:ArchiveTests=true -p:TargetOS=$os -p:TargetArchitecture=$arch
+./dotnet.sh build src/libraries/System.Formats.Nrbf/tests -p:CrossBuild=true -p:UseLivePacks=true -p:ArchiveTests=true -p:TargetOS=$os -p:TargetArchitecture=$arch
 ```
 
-Without `--use-bootstrap`, restore would fail with `NU1102` errors because the apphost/runtime/targeting packs for `freebsd-arm64` are not published to NuGet feeds.
+Without `--use-live-packs`, restore would fail with `NU1102` errors because the apphost/runtime/targeting packs for `freebsd-arm64` are not published to NuGet feeds.
 
 #### Running CoreCLR Runtime Tests on the Target
 
@@ -283,5 +278,5 @@ unzip /tmp/System.Text.RegularExpressions.Unit.Tests.zip
 
 #### Notes
 
-* `--bootstrap` works on any platform; on community-supported platforms it is the only way to build the tests because the targeting/runtime/apphost packs are not published to NuGet feeds.
-* If restore still fails after passing the flag, double-check that the `bootstrap` subset built successfully and produced `artifacts/bootstrap/`.
+* `--use-live-packs` works on any platform; on community-supported platforms it is the only way to build the tests because the targeting/runtime/apphost packs are not published to NuGet feeds.
+* If the build fails with "The shared framework must be built before the local targeting pack can be consumed", build the `clr` and `libs` subsets first.

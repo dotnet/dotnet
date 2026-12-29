@@ -53,8 +53,8 @@ extends:
           - linux_s390x
           - linux_ppc64le
           jobParameters:
-            nameSuffix: CoreCLR_Bootstrapped
-            buildArgs: -s clr+libs+host+packs -c $(_BuildConfig) --bootstrap
+            nameSuffix: CoreCLR_LivePacks
+            buildArgs: -s clr+libs+host+packs -c $(_BuildConfig) --use-live-packs
             timeoutInMinutes: 180
             condition: >-
               or(

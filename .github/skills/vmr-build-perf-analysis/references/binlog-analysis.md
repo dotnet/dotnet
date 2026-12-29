@@ -19,7 +19,7 @@ dotnet run binlog-timeline.cs -- Build.binlog --target RepoBuild --monitor resou
 
 ## Inner binlogs
 
-`artifacts/log/Release/<repo>/Build.binlog` is the repo's own build log. Runtime also has `runtime/bootstrap.binlog` for the bootstrap pass (pass 1 always uses `-bootstrap`; see `repo-projects/runtime.proj`). The bootstrap is not in runtime's `Build.binlog`, and runtime's `Build.binlog` starts when the bootstrap ends.
+`artifacts/log/Release/<repo>/Build.binlog` is the repo's own build log. On `main`, runtime builds in one pass and publishes its NativeAOT tools (ILCompiler, crossgen2, ilasm, ildasm, cDAC) after the libraries, against the packs of the same build (`UseLivePacks` in `eng/Subsets.props`). Release branches build a separate bootstrap pass first. It has its own `runtime/bootstrap.binlog`, and runtime's `Build.binlog` starts when it ends.
 
 - The entry project is Arcade's toolset `Build.proj` (depth 0). It builds the `ProjectToBuild` items. For runtime, depth 1 is `runtime/Build.proj` and depth 2 is the subsets: `coreclr/runtime.proj`, `libraries/sfx.proj`, `libraries/oob.proj`, `native/corehost/corehost.proj`, `installer/...`.
 - `ParentProjectBuildEventContext.ProjectContextId` is `-2` (invalid) for root projects. Treat negative values as "no parent".
@@ -65,7 +65,6 @@ Two more options of the script help to compare builds:
 
 - **runtime clr native build** (`build-runtime.cmd`/`.sh` via `coreclr/runtime.proj`, ~9–12 min): CPU-saturated. On Windows the 8-core agent is ~100% busy for ~25 min of runtime's window.
 - **runtime sfx/oob**: low CPU, chain-bound by ILLink, mostly the reference-closure targets (`_GetILLinkReferencedImplementations`). In one SB run: ILLink n=217, 568 s total, closure 511 s.
-  - Bootstrap trimming feeds NativeAOT ILCompiler and crossgen2, so it is not a free skip.
   - Each library `ILLink` run takes ~2.6 s (median; ≥1.5 s even for a facade). That is linker work, not JIT: ReadyToRun-compiling illink and Mono.Cecil did not change it in a local test.
 - **crossgen2/ILCompiler publish** (clr.tools): crossgen2 defaults to `--parallelism` = min(24, cores). When running it concurrently with other work, budget threads instead of assuming free cores.
 - **sdk tail on Windows**: zip, tar.gz and toolset MSI (WiX) run serially, then a dry-run `SignToolTask` (~2–3 min). It is low CPU and sits at the end of the critical path.

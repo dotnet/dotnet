@@ -84,7 +84,7 @@ Use `curl.exe -sSL -o <file> "<url>"`. `Invoke-WebRequest` has silently truncate
 |---|---|
 | `artifacts/log/Release/Build.binlog` | Root orchestration binlog: `RepoBuild` per repo, ~3 MB |
 | `artifacts/log/Release/<repo>/Build.binlog` | Inner repo build. All repos use the same file name, so rename on download. runtime ~120 MB, aspnetcore ~80 MB, sdk ~30 MB |
-| `artifacts/log/Release/runtime/bootstrap.binlog` | runtime's bootstrap pass (not in runtime's `Build.binlog`) |
+| `artifacts/log/Release/runtime/bootstrap.binlog` | Release branches only: runtime's bootstrap pass (not in runtime's `Build.binlog`) |
 | `artifacts/log/Release/resource-usage.jsonl`, `resource-usage-summary.txt` | Resource monitor output for the build step. `-test` variants cover the test step |
 | `artifacts/log/Release/<repo>/<repo>.log` | Console output of the repo's build, including [signing rounds](signed-builds.md#what-a-public-build-shows) |
 

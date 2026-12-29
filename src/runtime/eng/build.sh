@@ -49,8 +49,8 @@ usage()
   echo "                                  [Default: true for most platforms, false for ios/tvos/maccatalyst/browser/wasi]"
   echo "  --verbosity (-v)                MSBuild verbosity: q[uiet], m[inimal], n[ormal], d[etailed], and diag[nostic]."
   echo "                                  [Default: Minimal]"
-  echo "  --use-bootstrap                 Use the results of building the bootstrap subset to build published tools on the target machine."
-  echo "  --bootstrap                     Build the bootstrap subset and then build the repo with --use-bootstrap."
+  echo "  --use-live-packs                Build the published tools and the tests with the targeting, runtime, app host and NativeAOT packs from this"
+  echo "                                  build instead of the last known good ones. Requires the 'clr' and 'libs' subsets."
   echo ""
 
   echo "Actions (defaults to --restore --build):"
@@ -154,8 +154,6 @@ cmakeargs=''
 extraargs=()
 crossBuild=0
 portableBuild=1
-bootstrap=0
-bootstrapConfig='Debug'
 dynamiccodecompiled=""
 
 source "$scriptroot"/common/native/init-os-and-arch.sh
@@ -242,7 +240,6 @@ while [[ $# -gt 0 ]]; do
           exit 1
           ;;
       esac
-      bootstrapConfig=$val
       arguments+=("-configuration" "$val")
       shift 2
       ;;
@@ -501,13 +498,8 @@ while [[ $# -gt 0 ]]; do
       shift 1
       ;;
 
-      -use-bootstrap)
-      arguments+=("/p:UseBootstrap=true")
-      shift 1
-      ;;
-
-      -bootstrap)
-      bootstrap=1
+      -use-live-packs)
+      arguments+=("/p:UseLivePacks=true")
       shift 1
       ;;
 
@@ -582,45 +574,5 @@ export DOTNETSDK_ALLOW_TARGETING_PACK_CACHING=0
 cmakeargs="${cmakeargs// /%20}"
 arguments+=("/p:TargetArchitecture=$arch" "/p:BuildArchitecture=$hostArch")
 arguments+=("/p:CMakeArgs=\"$cmakeargs\"" ${extraargs[@]+"${extraargs[@]}"})
-
-if [[ "$bootstrap" == "1" ]]; then
-  # Strip build actions other than -restore and -build from the arguments for the bootstrap build.
-  # Also strip /p:BuildAllConfigurations=true which gets added together with -pack, and
-  # /p:BuildTargetFramework=* (from --framework) as the bootstrap tools need their own target frameworks.
-  bootstrapArguments=()
-  for argument in "${arguments[@]}"; do
-    add=1
-    for flag in --sign --publish --pack --test -sign -publish -pack -test /p:BuildAllConfigurations=true; do
-      if [[ "$argument" == "$flag" ]]; then
-        add=0
-      fi
-    done
-    if [[ "$argument" == /p:BuildTargetFramework=* ]]; then
-      add=0
-    fi
-    if [[ $add == 1 ]]; then
-      bootstrapArguments+=("$argument")
-    fi
-  done
-
-  # The bootstrap build only needs to restore and build. Explicitly disable the other actions
-  # as they can be implied by other switches, i.e. -productBuild and -sourceBuild imply -pack.
-  bootstrapArguments+=("/p:Pack=false" "/p:Sign=false" "/p:Publish=false")
-
-  # Don't trim the libraries in the bootstrap build. Its outputs are only consumed by tools that are
-  # NativeAOT compiled or published trimmed, which trim the whole program again.
-  bootstrapArguments+=("/p:ILLinkTrimAssembly=false")
-  bootstrapArguments+=("/p:ApiCompatValidateAssemblies=false")
-
-  # Set a different path for prebuilt usage tracking for the bootstrap build.
-  "$scriptroot/common/build.sh" ${bootstrapArguments[@]+"${bootstrapArguments[@]}"} /p:Subset=bootstrap /p:TrackPrebuiltUsageReportFile="$scriptroot/../artifacts/log/bootstrap-prebuilt-usage.xml" -bl:"$scriptroot/../artifacts/log/$bootstrapConfig/bootstrap.binlog"
-
-  # Remove artifacts from the bootstrap build so the product build is a "clean" build.
-  echo "Cleaning up artifacts from bootstrap build..."
-  rm -r "$scriptroot/../artifacts/bin"
-  # Remove all directories in obj except for the source-built-upstream-cache directory to avoid breaking SourceBuild.
-  find "$scriptroot/../artifacts/obj" -mindepth 1 -maxdepth 1 ! -name 'source-built-upstream-cache' -exec rm -rf {} +
-  arguments+=("/p:UseBootstrap=true")
-fi
 
 "$scriptroot/common/build.sh" ${arguments[@]+"${arguments[@]}"}

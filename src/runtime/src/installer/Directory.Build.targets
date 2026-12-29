@@ -1,6 +1,6 @@
 <Project>
 
-  <Import Project="$(RepositoryEngineeringDir)targetingpacks.targets" Condition="'$(UseBootstrapLayout)' == 'true'" />
+  <Import Project="$(RepositoryEngineeringDir)targetingpacks.targets" Condition="'$(UseLivePacks)' == 'true'" />
 
   <PropertyGroup>
     <InstallerName>$(InstallerName)</InstallerName>

@@ -37,9 +37,9 @@ sudo ./eng/common/cross/build-rootfs.sh x64 freebsd14
 ./build.sh --subset clr --configuration Release --cross --os freebsd
 ```
 
-Use `--bootstrap` when the host tools needed by the target aren't available from the repository's
-last-known-good toolchain. See
-[building with bootstrapping](cross-building.md#building-coreclr-with-bootstrapping).
+Build the `clr` and `libs` subsets with `--use-live-packs` when the host tools needed by the target
+aren't available from the repository's last-known-good toolchain. See
+[building with live packs](cross-building.md#building-coreclr-with-live-packs).
 
 ## Build directly on FreeBSD
 

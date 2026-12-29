@@ -2,7 +2,7 @@
   <Import Project="..\..\..\Directory.Build.props" />
   <PropertyGroup>
 
-    <UseBootstrapLayout Condition="'$(NeedsAotPublish)' == 'true' and '$(UseBootstrap)' == 'true'">true</UseBootstrapLayout>
+    <UseLocalTargetingRuntimePack Condition="'$(NeedsAotPublish)' == 'true' and '$(UseLivePacks)' == 'true'">true</UseLocalTargetingRuntimePack>
   </PropertyGroup>
 
   <Import Project=".\native-library.props" Condition="'$(NeedsAotPublish)' == 'true'" />

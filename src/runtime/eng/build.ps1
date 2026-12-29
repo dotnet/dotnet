@@ -22,8 +22,7 @@ Param(
   [string]$cmakeargs,
   [switch]$pgoinstrument,
   [string[]]$fsanitize,
-  [switch]$bootstrap,
-  [switch]$useBoostrap,
+  [switch]$useLivePacks,
   [switch]$clrinterpreter,
   [ValidateSet("true","false")][string]$dynamiccodecompiled,
   [Parameter(ValueFromRemainingArguments=$true)][String[]]$properties
@@ -60,8 +59,8 @@ function Get-Help() {
   Write-Host "                                 [Default: true for most platforms, false for ios/tvos/maccatalyst/browser/wasi]"
   Write-Host "  -verbosity (-v)                MSBuild verbosity: q[uiet], m[inimal], n[ormal], d[etailed], and diag[nostic]."
   Write-Host "                                 [Default: Minimal]"
-  Write-Host "  --useBootstrap                 Use the results of building the bootstrap subset to build published tools on the target machine."
-  Write-Host "  --bootstrap                     Build the bootstrap subset and then build the repo with --use-bootstrap."
+  Write-Host "  -useLivePacks                  Build the published tools and the tests with the targeting, runtime, app host and NativeAOT packs from this"
+  Write-Host "                                 build instead of the last known good ones. Requires the 'clr' and 'libs' subsets."
   Write-Host "  -vs                            Open the solution with Visual Studio using the locally acquired SDK."
   Write-Host "                                 Path or any project or solution name is accepted."
   Write-Host "                                 (Example: -vs Microsoft.CSharp or -vs CoreCLR.sln)"
@@ -361,7 +360,7 @@ foreach ($argument in $PSBoundParameters.Keys)
     "configuration"          {}
     "arch"                   {}
     "fsanitize"              { $arguments += " /p:EnableNativeSanitizers=$($PSBoundParameters[$argument])"}
-    "useBootstrap"           { $arguments += " /p:UseBootstrap=$($PSBoundParameters[$argument])" }
+    "useLivePacks"           { $arguments += " /p:UseLivePacks=$($PSBoundParameters[$argument])" }
     "clrinterpreter"         { $arguments += " /p:FeatureInterpreter=true" }
     "dynamiccodecompiled"    { $arguments += " /p:FeatureDynamicCodeCompiled=$dynamiccodecompiled" }
     default                  { $arguments += " /p:$argument=$($PSBoundParameters[$argument])" }
@@ -380,56 +379,6 @@ $arguments += " /clp:ForceNoAlign"
 # Disable targeting pack caching as we reference a partially constructed targeting pack and update it later.
 # The later changes are ignored when using the cache.
 $env:DOTNETSDK_ALLOW_TARGETING_PACK_CACHING=0
-
-if ($bootstrap -eq $True) {
-
-  # Strip build actions other than -restore and -build from the arguments for the bootstrap build.
-  # Also strip /p:BuildAllConfigurations=true which gets added together with -pack, and
-  # /p:BuildTargetFramework=* (from -framework) as the bootstrap tools need their own target frameworks.
-  $bootstrapArguments = $(($arguments -split ' ') | Where-Object {
-      $_ -notmatch '^(--?(sign|publish|pack|test)|/p:(sign|publish|pack|test|testnobuild|BuildTargetFramework)=.*|/p:BuildAllConfigurations=true)$'
-  }) -join ' '
-
-  # The bootstrap build only needs to restore and build. Explicitly disable the other actions
-  # as they can be implied by other switches, i.e. -productBuild and -sourceBuild imply -pack.
-  $bootstrapArguments += " /p:Pack=false /p:Sign=false /p:Publish=false"
-
-  # Don't trim the libraries in the bootstrap build. Its outputs are only consumed by tools that are
-  # NativeAOT compiled or published trimmed, which trim the whole program again.
-  $bootstrapArguments += " /p:ILLinkTrimAssembly=false"
-  $bootstrapArguments += " /p:ApiCompatValidateAssemblies=false"
-
-  if ($configuration.Count -gt 1) {
-    Write-Error "Building the bootstrap build does not support multiple configurations. Please specify a single configuration using -configuration."
-    exit 1
-  }
-
-  if ($arch.Count -gt 1) {
-    Write-Error "Building the bootstrap build does not support multiple architectures. Please specify a single architecture using -arch."
-    exit 1
-  }
-
-  $bootstrapArguments += " /p:TargetArchitecture=$($arch[0])"
-  $config = $((Get-Culture).TextInfo.ToTitleCase($configuration[0]))
-  $bootstrapArguments += " -configuration $config"
-
-  # Set a different path for prebuilt usage tracking for the bootstrap build.
-  $bootstrapArguments += " /p:TrackPrebuiltUsageReportFile=$PSScriptRoot/../artifacts/log/bootstrap-prebuilt-usage.xml"
-
-  $bootstrapArguments += " /p:Subset=bootstrap /bl:$PSScriptRoot/../artifacts/log/$config/bootstrap.binlog"
-  Invoke-Expression "& `"$PSScriptRoot/common/build.ps1`" $bootstrapArguments"
-
-  if ($lastExitCode -ne 0) {
-    Write-Error "Bootstrap build failed. Stopping build."
-    exit 1
-  }
-
-  # Remove artifacts from the bootstrap build so the product build is a "clean" build.
-  Write-Host "Cleaning up artifacts from bootstrap build..."
-  Remove-Item -Recurse "$PSScriptRoot/../artifacts/bin"
-  Remove-Item -Recurse "$PSScriptRoot/../artifacts/obj"
-  $arguments += " /p:UseBootstrap=true"
-}
 
 $failedBuilds = @()
 

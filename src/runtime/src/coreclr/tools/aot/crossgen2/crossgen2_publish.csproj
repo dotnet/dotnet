@@ -11,7 +11,7 @@
     <AotOrSingleFile>true</AotOrSingleFile>
     <HostBundleIdentifier>com.microsoft.dotnet.crossgen2</HostBundleIdentifier>
     <HostBundleName>crossgen2</HostBundleName>
-    <UseBootstrapLayout Condition="'$(UseBootstrap)' == 'true'">true</UseBootstrapLayout>
+    <UseLocalTargetingRuntimePack Condition="'$(UseLivePacks)' == 'true'">true</UseLocalTargetingRuntimePack>
   </PropertyGroup>
 
   <Import Project="crossgen2.props" />

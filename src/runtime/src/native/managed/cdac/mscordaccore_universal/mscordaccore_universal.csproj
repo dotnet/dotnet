@@ -8,7 +8,7 @@
     <AssemblyName>$(LibPrefix)$(MSBuildProjectName)</AssemblyName>
     <!-- LibPrefix is baked into AssemblyName because Source-Build uses the NuGet SDK,
          which doesn't set NativeBinaryPrefix. Disable UseNativeLibPrefix to prevent
-         double-prefix when building with local NativeAOT targets (bootstrap). -->
+         double-prefix when building with local NativeAOT targets (live packs). -->
     <UseNativeLibPrefix>false</UseNativeLibPrefix>
     <TargetFramework>$(CDacTfm)</TargetFramework>
     <RootNamespace>Microsoft.Diagnostics.DataContractReader</RootNamespace>

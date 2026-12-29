@@ -14,7 +14,7 @@ Workflow and gotchas for finding and proving build-time wins in the VMR. The VMR
 | Trend, noise band, critical path, contention per job across scheduled builds | [Dashboard](https://aka.ms/dotnet/vmr-build-dashboard) (internal only, needs a Microsoft sign-in) | [data-sources.md](references/data-sources.md#dashboard) |
 | When each repo built in one job | Root `artifacts/log/Release/Build.binlog` (`RepoBuild` targets) | [binlog-analysis.md](references/binlog-analysis.md#root-binlog) |
 | CPU, memory, disk, per-repo cores, compiler server, priority over time | `artifacts/log/Release/resource-usage.jsonl` (+ `resource-usage-summary.txt`) | [resource-monitor.md](references/resource-monitor.md) |
-| What a repo did inside its window | `artifacts/log/Release/<repo>/Build.binlog` (runtime also `bootstrap.binlog`) | [binlog-analysis.md](references/binlog-analysis.md#inner-binlogs) |
+| What a repo did inside its window | `artifacts/log/Release/<repo>/Build.binlog` (runtime on release branches also `bootstrap.binlog`) | [binlog-analysis.md](references/binlog-analysis.md#inner-binlogs) |
 | Pipeline step and queue times | AzDO timeline API | [data-sources.md](references/data-sources.md#azdo-rest-api) |
 | Noise band of PR builds and release branches | [`scripts/job-baseline.cs`](scripts/job-baseline.cs) | [data-sources.md](references/data-sources.md#noise-band-for-pr-builds-and-release-branches) |
 | Which files a repo signs, and in which rounds | `artifacts/log/Release/<repo>/<repo>.log` and the repo's `Build.binlog` | [signed-builds.md](references/signed-builds.md) |

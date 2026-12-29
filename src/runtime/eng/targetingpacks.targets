@@ -23,10 +23,9 @@
     <LoadPrunePackageDataFromNearestFramework>true</LoadPrunePackageDataFromNearestFramework>
   </PropertyGroup>
 
-  <PropertyGroup Condition="('$(DisableImplicitFrameworkReferences)' != 'true' and
-                             '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and
-                             '$(TargetFrameworkVersion)' == 'v$(NetCoreAppCurrentVersion)')
-                            or '$(UseBootstrapLayout)' == 'true'">
+  <PropertyGroup Condition="'$(DisableImplicitFrameworkReferences)' != 'true' and
+                            '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and
+                            '$(TargetFrameworkVersion)' == 'v$(NetCoreAppCurrentVersion)'">
     <UseLocalTargetingRuntimePack Condition="'$(UseLocalTargetingRuntimePack)' == ''">true</UseLocalTargetingRuntimePack>
   </PropertyGroup>
 
@@ -101,13 +100,9 @@
   <Target Name="UpdateLocalTargetingAndRuntimePack"
           Condition="'$(UseLocalTargetingRuntimePack)' == 'true'"
           AfterTargets="ResolveFrameworkReferences">
-    <PropertyGroup Condition="'$(UseBootstrapLayout)' != 'true'">
+    <PropertyGroup>
       <LocalRefPackDir>$(MicrosoftNetCoreAppRefPackDir)</LocalRefPackDir>
       <LocalRuntimePackDir>$(MicrosoftNetCoreAppRuntimePackDir)</LocalRuntimePackDir>
-    </PropertyGroup>
-    <PropertyGroup Condition="'$(UseBootstrapLayout)' == 'true'">
-      <LocalRefPackDir>$(BootstrapRefPackDir)</LocalRefPackDir>
-      <LocalRuntimePackDir>$(BootstrapRuntimePackDir)</LocalRuntimePackDir>
     </PropertyGroup>
 
     <Error Text="The shared framework must be built before the local targeting pack can be consumed."
@@ -177,12 +172,6 @@
     <IlcSdkPath>$(CoreCLRAotSdkDir)</IlcSdkPath>
     <IlcFrameworkPath>$(MicrosoftNetCoreAppRuntimePackRidLibTfmDir)</IlcFrameworkPath>
     <IlcFrameworkNativePath>$(MicrosoftNetCoreAppRuntimePackNativeDir)</IlcFrameworkNativePath>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(UseLocalNativeAotPack)' == 'true' and '$(UseBootstrapLayout)' == 'true'">
-    <IlcFrameworkPath>$(BootstrapRuntimePackDir)/runtimes/$(TargetRid)/lib/$(NetCoreAppCurrent)/</IlcFrameworkPath>
-    <IlcFrameworkNativePath>$(BootstrapRuntimePackDir)/runtimes/$(TargetRid)/native/</IlcFrameworkNativePath>
-    <IlcSdkPath>$(BootstrapAotSdkDir)/</IlcSdkPath>
   </PropertyGroup>
 
 </Project>
