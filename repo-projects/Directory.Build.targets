@@ -78,9 +78,11 @@
     <RepoBuildLowPriority Condition="'$(DotNetBuildSourceOnly)' == 'true' or '$(DotNetBuildSharedComponents)' != 'true'">false</RepoBuildLowPriority>
   </PropertyGroup>
 
-  <!-- The credential provider inherits the build's low priority. NuGet starts the idle timer
-       before the handshake, so both timeouts must allow for slow startup on busy agents. -->
+  <!-- Processes that the build starts inherit its low priority, and can take minutes to start up on busy agents.
+       So MSBuild must wait longer for its nodes and task hosts (in milliseconds), and NuGet for the credential
+       provider. NuGet starts the idle timer before the handshake, so both of its timeouts must allow for that. -->
   <ItemGroup Condition="'$(RepoBuildLowPriority)' == 'true'">
+    <BuildEnvironmentVariable Include="MSBUILDNODECREATIONTIMEOUT=240000" Condition="'$(MSBUILDNODECREATIONTIMEOUT)' == ''" />
     <BuildEnvironmentVariable Include="NUGET_PLUGIN_HANDSHAKE_TIMEOUT_IN_SECONDS=240" Condition="'$(NUGET_PLUGIN_HANDSHAKE_TIMEOUT_IN_SECONDS)' == ''" />
     <BuildEnvironmentVariable Include="NUGET_PLUGIN_IDLE_TIMEOUT_IN_SECONDS=240" Condition="'$(NUGET_PLUGIN_IDLE_TIMEOUT_IN_SECONDS)' == ''" />
     <BuildEnvironmentVariable Include="NUGET_PLUGIN_REQUEST_TIMEOUT_IN_SECONDS=120" Condition="'$(NUGET_PLUGIN_REQUEST_TIMEOUT_IN_SECONDS)' == ''" />
