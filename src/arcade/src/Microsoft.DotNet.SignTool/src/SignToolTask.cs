@@ -250,7 +250,7 @@ public class SignToolTask : Task
         if (Log.HasLoggedErrors) return;
 
         var signToolArgs = new SignToolArgs(TempDir, MicroBuildCorePath, TestSign, DotNetPath, MSBuildVerbosity, LogDir, enclosingDir, SNBinaryPath, Wix3ToolsPath, WixToolsPath, PkgToolPath, DotNetTimeout);
-        var signTool = DryRun ? new ValidationOnlySignTool(signToolArgs, Log) : (SignTool)new RealSignTool(signToolArgs, Log);
+        SignTool signTool = SimulatedSignTool.IsEnabled ? new SimulatedSignTool(signToolArgs, Log) : DryRun ? new ValidationOnlySignTool(signToolArgs, Log) : new RealSignTool(signToolArgs, Log);
 
         var itemsToSign = ItemsToSign.Select(i => new ItemToSign(i.ItemSpec, i.GetMetadata(SignToolConstants.CollisionPriorityId))).OrderBy(i => i.CollisionPriorityId).ToList();
 

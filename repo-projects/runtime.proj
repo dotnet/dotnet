@@ -62,4 +62,11 @@
     <ExtraPackageVersionPropsPackageInfo Include="MicrosoftCodeAnalysisVersion_LatestVS" Version="%24(MicrosoftCodeAnalysisVersion)" />
   </ItemGroup>
 
+  <!-- NOT FOR MERGING: The public agents don't have enough disk space to keep these files until runtime is signed. Internal builds never clean. -->
+  <Target Name="DeleteNativeIntermediateFiles"
+          BeforeTargets="SignRepo"
+          Condition="'$(SignInParallel)' == 'true' and '$(CleanWhileBuilding)' == 'true'">
+    <RemoveDir Directories="$(RepoArtifactsDir)obj/coreclr" ContinueOnError="true" />
+  </Target>
+
 </Project>
