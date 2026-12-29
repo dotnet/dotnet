@@ -39,6 +39,8 @@
     <CommonArgs Condition="'$(DotNetBuildTests)' == 'true' and '$(DotNetBuildTestsOptOut)' != 'true'">$(CommonArgs) /p:DotNetBuildTests=true</CommonArgs>
 
     <BuildArgs Condition="'$(EnableDefaultRidSpecificArtifacts)' != ''">$(BuildArgs) /p:EnableDefaultRidSpecificArtifacts=$(EnableDefaultRidSpecificArtifacts)</BuildArgs>
+    <!-- Restore the tools for the SignRepo target. Copy the unsigned artifacts instead of linking them as signing changes the files in place. -->
+    <BuildArgs Condition="'$(SignInParallel)' == 'true'">$(BuildArgs) /p:RestoreSigning=true /p:PublishingUseHardlinksIfPossible=false</BuildArgs>
     <!-- If a repo has no RID-specific artifacts, then we expect the repo to not have any artifacts when only publishing RID-specific artifacts. -->
     <BuildArgs Condition="'$(EnableDefaultRidSpecificArtifacts)' == 'true'">$(BuildArgs) /p:AllowEmptySignList=true</BuildArgs>
   </PropertyGroup>
@@ -993,7 +995,69 @@
     CopyInnerBuildRestoredPackages;
     ExtractToolPackage;
     BackupProjectAssetsJsonFiles;
-    CleanupRepo" />
+    $(_CleanupRepoAfterBuild)" />
+
+  <PropertyGroup>
+    <_CleanupRepoAfterBuild Condition="'$(SignInParallel)' != 'true'">CleanupRepo</_CleanupRepoAfterBuild>
+  </PropertyGroup>
+
+  <!-- Signs the artifacts of a repository after its build and publishes them, by using Arcade's build script without the build actions.
+       SignTool shares the signed files with the runs of the other repositories via SignedFilesDir. A repository that redistributes
+       files of its dependencies waits until these are signed and then replaces its unsigned copies of them. -->
+  <Target Name="SignRepo"
+          DependsOnTargets="PrepareRepositoryReferences">
+    <ItemGroup>
+      <_SignDependency Include="@(TransitiveRepositoryReference->WithMetadataValue('BuildReference', 'true'))" Exclude="$(BootstrapArcadeRepos)" />
+    </ItemGroup>
+
+    <PropertyGroup>
+      <_SignDependencies>@(_SignDependency, '%3B')</_SignDependencies>
+      <_SignLogFile>$(ArtifactsLogRepoDir)$(RepositoryName).sign.log</_SignLogFile>
+
+      <SignCommand>$([MSBuild]::NormalizePath('$(ProjectDirectory)', 'eng', 'common', 'build$(ShellExtension)')) $(FlagParameterPrefix)publish</SignCommand>
+      <SignCommand Condition="'$(SignDuringBuild)' != 'true'">$(SignCommand) $(FlagParameterPrefix)sign</SignCommand>
+      <!-- The productBuild switch adds the build actions on Unix. -->
+      <SignCommand>$(SignCommand) $(CommonArgs.Replace('$(FlagParameterPrefix)productBuild', '/p:DotNetBuild=true'))</SignCommand>
+      <!-- The build restored everything already, but some repositories turn on restore in their Directory.Build.rsp. -->
+      <SignCommand>$(SignCommand) /p:TargetArchitecture=$(TargetArchitecture) /p:TargetOS=$(TargetOS) $(BuildArgs) $(SignArgs) /restore:false</SignCommand>
+      <SignCommand>$(SignCommand) /p:ArtifactsLogDir=$(ArtifactsLogRepoDir) $(FlagParameterPrefix)binaryLogName $(ArtifactsLogRepoDir)Sign.binlog</SignCommand>
+      <SignCommand Condition="'$(MinimalConsoleLogOutput)' == 'true'">$(SignCommand) &gt; $(_SignLogFile) 2&gt;&amp;1</SignCommand>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <SignEnvironmentVariable Include="SignToolSignedFileStoreDirectory=$(SignedFilesDir)" />
+      <SignEnvironmentVariable Include="SignToolSignedFileStoreDependencies=$(_SignDependencies)" />
+    </ItemGroup>
+
+    <Message Importance="High" Text="[$([System.DateTime]::Now.ToString('HH:mm:ss.ff'))] Signing $(RepositoryName)" />
+    <Message Importance="High" Text="  $(SignCommand)" />
+    <Message Importance="High" Text="    %(SignEnvironmentVariable.Identity)" />
+
+    <Exec Command="$(SignCommand)"
+          WorkingDirectory="$(ProjectDirectory)"
+          EnvironmentVariables="@(EnvironmentVariables);@(BuildEnvironmentVariable);@(SignEnvironmentVariable)"
+          YieldDuringToolExecution="true"
+          IgnoreStandardErrorWarningFormat="true"
+          Timeout="$(_RepoBuildTimeoutMilliseconds)"
+          StandardOutputImportance="$(RepoStandardOutputImportance)" />
+
+    <Message Importance="High" Text="[$([System.DateTime]::Now.ToString('HH:mm:ss.ff'))] Signing $(RepositoryName)...done" />
+
+    <CallTarget Targets="CleanupRepo" />
+
+    <OnError ExecuteTargets="LogRepoSignError" />
+  </Target>
+
+  <Target Name="LogRepoSignError">
+    <!-- SignTool stops waiting for the files of this repository when this file exists. -->
+    <Touch Files="$(SignedFilesDir)failed" ForceTouch="true" AlwaysCreate="true" />
+
+    <LogRepoBuildDiagnostics LogFile="$(_SignLogFile)"
+                             WarningCodes="$(RepoBuildWarningCodesToSurface)"
+                             PrintAllLines="true"
+                             Condition="'$(MinimalConsoleLogOutput)' == 'true' and Exists('$(_SignLogFile)')" />
+    <Message Importance="High" Text="'$(RepositoryName)' failed during signing." />
+  </Target>
 
   <Target Name="RepoTest"
           DependsOnTargets="ResolveProjectReferences;

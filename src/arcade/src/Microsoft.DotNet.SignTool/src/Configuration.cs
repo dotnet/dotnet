@@ -104,6 +104,8 @@ internal class Configuration
     // Add this field to store the list of files to skip 3rd party check
     private readonly HashSet<string> _itemsToSkip3rdPartyCheck;
 
+    private readonly SignedFileStore _signedFileStore;
+
     // Update the constructor to accept the list of files to skip 3rd party check
     public Configuration(
         string tempDir,
@@ -117,7 +119,8 @@ internal class Configuration
         string snPath,
         TaskLoggingHelper log,
         bool useHashInExtractionPath = false,
-        Telemetry telemetry = null)
+        Telemetry telemetry = null,
+        SignedFileStore signedFileStore = null)
     {
         Debug.Assert(tempDir != null);
         Debug.Assert(itemsToSign != null && !itemsToSign.Any(i => i == null));
@@ -145,6 +148,7 @@ internal class Configuration
         _pkgToolPath = pkgToolPath;
         _snPath = snPath;
         _itemsToSkip3rdPartyCheck = itemsToSkip3rdPartyCheck;
+        _signedFileStore = signedFileStore;
     }
 
     internal BatchSignInput GenerateListOfFiles()
@@ -211,7 +215,9 @@ internal class Configuration
         // If there's a wixpack in ItemsToSign which corresponds to this file, pass along the path of 
         // the wixpack so we can associate the wixpack with the item
         var wixPack = _wixPacks.SingleOrDefault(w => w.Moniker.Equals(file.FileName, StringComparison.OrdinalIgnoreCase));
-        var fileSignInfo = ExtractSignInfo(file, parentContainer, collisionPriorityId, wixPack.FullPath);
+        var fileSignInfo = _signedFileStore?.IsSignedByDependency(new SignedFileContentKey(file.ContentHash, file.FileName)) == true ?
+            new FileSignInfo(file, SignInfo.SignedByDependency, isSignedByDependency: true) :
+            ExtractSignInfo(file, parentContainer, collisionPriorityId, wixPack.FullPath);
 
         if (_filesByContentKey.TryGetValue(fileSignInfo.FileContentKey, out var existingSignInfo))
         {
@@ -228,6 +234,14 @@ internal class Configuration
                 _log.LogMessage(MessageImportance.Low, $"Will copy detached signature from '{existingSignInfo.DetachedSignatureFullPath}' to '{fileSignInfo.DetachedSignatureFullPath}'");
             }
             
+            return fileSignInfo;
+        }
+
+        if (fileSignInfo.IsSignedByDependency)
+        {
+            _log.LogMessage(MessageImportance.Low, $"File '{file.FullPath}' is signed by a dependency.");
+            _filesByContentKey.Add(fileSignInfo.FileContentKey, fileSignInfo);
+            _filesToSign.Add(fileSignInfo);
             return fileSignInfo;
         }
 

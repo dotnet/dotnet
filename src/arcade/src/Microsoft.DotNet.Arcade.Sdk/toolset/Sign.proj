@@ -93,7 +93,10 @@
         RepackParallelism="$(SignToolRepackParallelism)"
         MaximumParallelFileSize="$(SignToolRepackMaximumParallelFileSize)"
         DotNetTimeout="$(SignToolDotNetTimeout)"
-        MSBuildVerbosity="$(SignToolMSBuildVerbosity)" />
+        MSBuildVerbosity="$(SignToolMSBuildVerbosity)"
+        SignedFileStoreDirectory="$(SignToolSignedFileStoreDirectory)"
+        SignedFileStoreRunName="$(RepositoryName)"
+        SignedFileStoreDependencies="$(SignToolSignedFileStoreDependencies)" />
   </Target>
 
 </Project>

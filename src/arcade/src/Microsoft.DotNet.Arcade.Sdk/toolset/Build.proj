@@ -148,7 +148,8 @@
   <!-- Restore toolset projects -->
   <ItemGroup Condition="'$(MSBuildRestoreSessionId)' != ''">
     <ProjectReference Include="AfterSolutionBuild.proj" Condition="'@(_SolutionBuildTargets)' != ''" />
-    <ProjectReference Include="Sign.proj" Condition="'$(Sign)' == 'true'" />
+    <!-- Set RestoreSigning to be able to sign in a separate invocation that doesn't restore. -->
+    <ProjectReference Include="Sign.proj" Condition="'$(Sign)' == 'true' or '$(RestoreSigning)' == 'true'" />
     <ProjectReference Include="AfterSigning.proj" Condition="'@(_SolutionBuildTargets)' != ''" />
     <ProjectReference Include="Publish.proj" Condition="'$(Publish)' == 'true'" />
   </ItemGroup>

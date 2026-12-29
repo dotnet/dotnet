@@ -6,11 +6,11 @@
 
     <!-- Pass TargetArchitecture in as a CLI switch, instead of an msbuild property. -->
     <SkipSetTargetArchitecture>true</SkipSetTargetArchitecture>
-    <BuildArgs>$(BuildArgs) $(FlagParameterPrefix)arch $(TargetArchitecture)</BuildArgs>
+    <BuildActions>$(BuildActions) $(FlagParameterPrefix)arch $(TargetArchitecture)</BuildActions>
 
     <!-- Pass TargetOS in as a CLI switch, instead of an msbuild property. -->
     <SkipSetTargetOS>true</SkipSetTargetOS>
-    <BuildArgs>$(BuildArgs) $(FlagParameterPrefix)os $(TargetOS)</BuildArgs>
+    <BuildActions>$(BuildActions) $(FlagParameterPrefix)os $(TargetOS)</BuildActions>
 
     <!--
       Always bootstrap our build so we are building the shipping product from a cohesive commit (no LKG usage).
@@ -19,7 +19,7 @@
     -->
     <BuildBootstrap Condition="'$(TargetsMobile)' != 'true' and '$(TargetOS)' != 'linux-bionic'">true</BuildBootstrap>
     <BuildBootstrap Condition="'$(DotNetBuildPass)' != '' and '$(DotNetBuildPass)' != '1'">false</BuildBootstrap>
-    <BuildArgs Condition="'$(BuildBootstrap)' == 'true'">$(BuildArgs) $(FlagParameterPrefix)bootstrap</BuildArgs>
+    <BuildActions Condition="'$(BuildBootstrap)' == 'true'">$(BuildActions) $(FlagParameterPrefix)bootstrap</BuildActions>
 
     <!-- TODO: Revisit WASM cDAC native-component publishing; the non-bootstrap net10.0 path fails NETSDK1203. -->
     <BuildArgs Condition="'$(TargetArchitecture)' == 'wasm'">$(BuildArgs) /p:SupportsNativeAotComponents=false</BuildArgs>
@@ -28,7 +28,7 @@
     <BuildArgs Condition="'$(DotNetBuildSign)' == 'true' and '$(ForceDryRunSigning)' != 'true' and '$(DotNetEsrpToolPath)' != ''">$(BuildArgs) /p:DotNetEsrpToolPath=$(DotNetEsrpToolPath)</BuildArgs>
 
     <!-- Pass through special build modes controlled by properties -->
-    <BuildArgs Condition="'$(PgoInstrument)' == 'true'">$(BuildArgs) $(FlagParameterPrefix)pgoinstrument</BuildArgs>
+    <BuildActions Condition="'$(PgoInstrument)' == 'true'">$(BuildActions) $(FlagParameterPrefix)pgoinstrument</BuildActions>
     <!-- Pass through the C++ library selection properties. -->
     <BuildArgs Condition="'$(TargetCxxStandardLibrary)' != ''">$(BuildArgs) /p:TargetCxxStandardLibrary=$(TargetCxxStandardLibrary)</BuildArgs>
     <BuildArgs Condition="'$(TargetCxxStandardLibraryStatic)' != ''">$(BuildArgs) /p:TargetCxxStandardLibraryStatic=$(TargetCxxStandardLibraryStatic)</BuildArgs>

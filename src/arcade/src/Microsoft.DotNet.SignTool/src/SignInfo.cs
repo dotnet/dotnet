@@ -19,6 +19,11 @@ internal readonly struct SignInfo
     public static readonly SignInfo AlreadySigned = new SignInfo(ignoreThisFile: false, alreadySigned: true, isAlreadyStrongNamed: false);
 
     /// <summary>
+    /// Used to flag that the file gets signed, but not by this run.
+    /// </summary>
+    public static readonly SignInfo SignedByDependency = new SignInfo(ignoreThisFile: false, alreadySigned: false, isAlreadyStrongNamed: false);
+
+    /// <summary>
     /// Used to flag that the file should generate a detached signature.
     /// </summary>
     public static readonly SignInfo DetachedSignature = new SignInfo(ignoreThisFile: false, alreadySigned: false, isAlreadyStrongNamed: false, generatesDetachedSignature: true);
