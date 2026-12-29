@@ -178,8 +178,7 @@
     <Error Text="Potentially missed crossgen for other SDK files, RemainingTargets is empty" Condition= "@(RemainingTargets) == ''" />
 
     <Crossgen
-        SourceAssembly="%(RoslynTargets.FullPath)"
-        DestinationPath="%(RoslynTargets.FullPath)"
+        Assemblies="@(RoslynTargets)"
         TargetArchitecture="$(TargetArchitecture)"
         TargetOS="$(_CrossgenTargetOS)"
         CrossgenPath="$(CrossgenPath)"
@@ -187,8 +186,7 @@
         PlatformAssemblyPaths="@(RoslynFolders);$(SharedFrameworkNameVersionPath)" />
 
     <Crossgen
-        SourceAssembly="%(FSharpTargets.FullPath)"
-        DestinationPath="%(FSharpTargets.FullPath)"
+        Assemblies="@(FSharpTargets)"
         TargetArchitecture="$(TargetArchitecture)"
         TargetOS="$(_CrossgenTargetOS)"
         CrossgenPath="$(CrossgenPath)"
@@ -196,8 +194,7 @@
         PlatformAssemblyPaths="@(FSharpFolders);$(SharedFrameworkNameVersionPath)" />
 
     <Crossgen
-        SourceAssembly="%(RemainingTargets.FullPath)"
-        DestinationPath="%(RemainingTargets.FullPath)"
+        Assemblies="@(RemainingTargets)"
         TargetArchitecture="$(TargetArchitecture)"
         TargetOS="$(_CrossgenTargetOS)"
         CrossgenPath="$(CrossgenPath)"
@@ -205,8 +202,7 @@
         PlatformAssemblyPaths="@(RemainingFolders);$(SharedFrameworkNameVersionPath)" />
 
     <Crossgen
-        SourceAssembly="%(RazorToolTargets.FullPath)"
-        DestinationPath="%(RazorToolTargets.FullPath)"
+        Assemblies="@(RazorToolTargets)"
         TargetArchitecture="$(TargetArchitecture)"
         TargetOS="$(_CrossgenTargetOS)"
         CrossgenPath="$(CrossgenPath)"

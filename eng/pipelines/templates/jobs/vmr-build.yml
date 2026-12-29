@@ -147,7 +147,7 @@ parameters:
   type: stepList
   default: []
 
-# When true, compute SOURCE_DATE_EPOCH from Build.BuildNumber and pass it to the build.
+# When true, compute SOURCE_DATE_EPOCH from Build.BuildNumber and pass it to source-only builds.
 - name: setSourceDateEpoch
   type: boolean
   default: false
@@ -476,7 +476,7 @@ jobs:
 
   - ${{ parameters.initSteps }}
 
-  - ${{ if eq(parameters.setSourceDateEpoch, true) }}:
+  - ${{ if and(eq(parameters.buildSourceOnly, true), eq(parameters.setSourceDateEpoch, true)) }}:
     - pwsh: |
         # extract the date and revision from the build number (YYYYMMDD.Revision) and use it to calculate the SOURCE_DATE_EPOCH
         $parts = '$(Build.BuildNumber)'.Split('.')
@@ -675,6 +675,34 @@ jobs:
       displayName: Enable WER LocalDumps for crossgen2
       continueOnError: true
 
+    # TODO: Remove both temporary Defender exclusion steps after the Windows agent image rollout.
+    # https://github.com/dotnet/dotnet/issues/12170
+    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive)) }}:
+      - pwsh: |
+          $workspace = $env:PIPELINE_WORKSPACE
+          if ($workspace -notmatch '^F:\\\d+$' -or
+              $env:BUILD_SOURCESDIRECTORY -ne "$workspace\s" -or
+              $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ne "$workspace\a") {
+            Write-Host 'Skipping Defender exclusions: not using the affected F: workspace layout.'
+            return
+          }
+
+          $existing = (Get-MpPreference).ExclusionPath
+          $paths = @("$workspace\s", "$workspace\a") | Where-Object { $_ -notin $existing }
+          if ($paths) {
+            Write-Host "##vso[task.setvariable variable=VmrTemporaryDefenderExclusions;isReadOnly=true]$($paths -join ';')"
+            Add-MpPreference -ExclusionPath $paths
+            $effective = (Get-MpPreference).ExclusionPath
+            if ($paths | Where-Object { $_ -notin $effective }) {
+              throw 'Defender did not apply all temporary build exclusions.'
+            }
+            Write-Host "Added temporary Defender exclusions: $($paths -join ', ')"
+          } else {
+            Write-Host 'The build folders are already excluded from Defender.'
+          }
+        displayName: Add temporary Defender build exclusions
+        continueOnError: true
+
     - script: build.cmd
         $(baseArguments)
         $(signArguments)
@@ -688,14 +716,29 @@ jobs:
         ${{ parameters.extraProperties }}
       displayName: Build
       workingDirectory: ${{ variables.sourcesPath }}
-      ${{ if or(eq(parameters.setSourceDateEpoch, true), eq(parameters.sign, 'true')) }}:
+      ${{ if or(and(eq(parameters.buildSourceOnly, true), eq(parameters.setSourceDateEpoch, true)), eq(parameters.sign, 'true')) }}:
         env:
-          ${{ if eq(parameters.setSourceDateEpoch, true) }}:
+          ${{ if and(eq(parameters.buildSourceOnly, true), eq(parameters.setSourceDateEpoch, true)) }}:
             SOURCE_DATE_EPOCH: $(SOURCE_DATE_EPOCH)
           ${{ if eq(parameters.sign, 'true') }}:
             SYSTEM_ACCESSTOKEN: $(System.AccessToken)
             ${{ if eq(parameters.signDac, 'true') }}:
               ESRP_TOKEN: $(System.AccessToken)
+
+    - ${{ if and(eq(variables['System.TeamProject'], 'internal'), ne(variables['Build.Reason'], 'PullRequest'), parameters.isBuiltFromVmr, not(parameters.buildFromArchive)) }}:
+      - pwsh: |
+          # Restore the original exclusions before later steps, including SDL scans.
+          $existing = (Get-MpPreference).ExclusionPath
+          $paths = $env:VMRTEMPORARYDEFENDEREXCLUSIONS -split ';' | Where-Object { $_ -in $existing }
+          if ($paths) {
+            Remove-MpPreference -ExclusionPath $paths
+            $remaining = (Get-MpPreference).ExclusionPath
+            if ($paths | Where-Object { $_ -in $remaining }) {
+              throw 'Defender did not remove all temporary build exclusions.'
+            }
+          }
+        displayName: Remove temporary Defender build exclusions
+        condition: and(always(), ne(variables['VmrTemporaryDefenderExclusions'], ''))
 
     - ${{ if eq(parameters.tagPipelineBuildWithSdkVersion, true) }}:
       - pwsh: |
@@ -884,10 +927,9 @@ jobs:
           if [[ '${{ parameters.runOnline }}' == 'True' ]]; then
             customBuildArgs="$customBuildArgs --online"
           else
-            # Preserve HOME across the sudo boundary so the Azure Artifacts credential
-            # provider provisioned by NuGetAuthenticate can locate the credentials it
-            # cached for internal-feed restore.
-            customPreBuildArgs="$customPreBuildArgs sudo -E --preserve-env=HOME unshare -n"
+            # Build without network access. Only unshare needs root, so switch back to the current user
+            # for the build. Otherwise the outputs and HOME belong to different users.
+            customPreBuildArgs="$customPreBuildArgs sudo -E unshare -n sudo -E -u $(whoami) HOME=$HOME"
           fi
 
           if [[ '${{ parameters.enablePoison }}' == 'True' ]]; then
@@ -951,19 +993,12 @@ jobs:
           $customPreBuildArgs ./build.sh $buildArgs
         displayName: Build
         workingDirectory: $(sourcesPath)
-        ${{ if or(eq(parameters.setSourceDateEpoch, true), eq(parameters.sign, 'true')) }}:
+        ${{ if or(and(eq(parameters.buildSourceOnly, true), eq(parameters.setSourceDateEpoch, true)), eq(parameters.sign, 'true')) }}:
           env:
-            ${{ if eq(parameters.setSourceDateEpoch, true) }}:
+            ${{ if and(eq(parameters.buildSourceOnly, true), eq(parameters.setSourceDateEpoch, true)) }}:
               SOURCE_DATE_EPOCH: $(SOURCE_DATE_EPOCH)
             ${{ if eq(parameters.sign, 'true') }}:
               SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-
-    - ${{ if ne(parameters.runOnline, 'True' )}}:
-      - script: |
-          set -ex
-          # Update the owner of the staging directory to the current user
-          sudo chown -R $(whoami) $(Build.ArtifactStagingDirectory)
-        displayName: Update owner of artifacts staging directory
 
     # Only run tests if enabled
     - ${{ if eq(parameters.runTests, 'True') }}:
@@ -979,16 +1014,8 @@ jobs:
       - script: |
           set -e
 
-          customPreBuildArgs=''
           customBuildArgs="--test --excludeCIBinarylog /bl:artifacts/log/Release/Test.binlog $(baseArguments)"
           extraBuildProperties="$(baseProperties) /p:ArtifactsStagingDir=$(Build.ArtifactStagingDirectory) $(targetProperties) ${{ parameters.extraProperties }}"
-
-          if [[ '${{ parameters.runOnline }}' == 'False' ]]; then
-            # Preserve HOME across the sudo boundary so the Azure Artifacts credential
-            # provider provisioned by NuGetAuthenticate can locate the credentials it
-            # cached for internal-feed restore.
-            customPreBuildArgs="$customPreBuildArgs sudo -E --preserve-env=HOME"
-          fi
 
           if [[ '${{ parameters.buildSourceOnly }}' == 'True' ]]; then
             if [[ '${{ parameters.enablePoison }}' == 'True' ]]; then
@@ -1016,8 +1043,8 @@ jobs:
 
           echo ""
           echo "=== Run Tests ==="
-          echo "Running $customPreBuildArgs ./build.sh $buildArgs"
-          $customPreBuildArgs ./build.sh $buildArgs
+          echo "Running ./build.sh $buildArgs"
+          ./build.sh $buildArgs
 
         displayName: Run Tests
         timeoutInMinutes: ${{ variables.runTestsTimeout }}
@@ -1027,16 +1054,7 @@ jobs:
       - script: |
           sign_properties="$(signProperties) $(_SignDiagnosticFilesArgs)"
 
-          customPreBuildArgs=""
-          if [[ '${{ parameters.runOnline }}' == 'False' ]]; then
-            # Preserve HOME across the sudo boundary so the Azure Artifacts credential
-            # provider provisioned by NuGetAuthenticate can locate the credentials it
-            # cached for internal-feed restore. See https://github.com/dotnet/source-build/issues/5612
-            customPreBuildArgs="sudo -E --preserve-env=HOME"
-            export MICROBUILDOUTPUTFOLDEROVERRIDE
-          fi
-
-          $customPreBuildArgs bash -c '
+          bash -c '
             set -euo pipefail
             . eng/common/tools.sh
             MSBuild eng/sign-source-built-artifacts.proj -restore \

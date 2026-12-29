@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -11,6 +12,8 @@ using System.Net.Http;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using AwesomeAssertions;
 using Microsoft.Arcade.Test.Common;
@@ -333,9 +336,10 @@ public class SignToolTests : IDisposable
         string[] expectedXmlElementsPerSigningRound,
         Dictionary<string, List<AdditionalCertificateInformation>> additionalCertificateInfo = null,
         string wix3ToolsPath = null,
-        string wixToolsPath = null)
+        string wixToolsPath = null,
+        FakeBuildEngine buildEngine = null)
     {
-        var buildEngine = new FakeBuildEngine();
+        buildEngine ??= new FakeBuildEngine();
 
         var task = new SignToolTask { BuildEngine = buildEngine };
 
@@ -365,7 +369,7 @@ public class SignToolTests : IDisposable
 
         // The list of files that would be signed was captured inside the FakeBuildEngine,
         // here we check if that matches what we expected
-        var actualXmlElementsPerSigningRound = buildEngine.FilesToSign.Select(round => string.Join(Environment.NewLine, round));
+        var actualXmlElementsPerSigningRound = buildEngine.FilesToSign.OrderBy(entry => entry.Round).Select(entry => string.Join(Environment.NewLine, entry.Files));
         actualXmlElementsPerSigningRound.Count().Should().Be(expectedXmlElementsPerSigningRound.Length);
         int i = 0;
         foreach (var actual in actualXmlElementsPerSigningRound)
@@ -1207,6 +1211,41 @@ $@"
 
 $@"
 <FilesToSign Include=""{Uri.EscapeDataString(GetResourcePath("NestedContainer.1.0.0.nupkg"))}"">
+  <Authenticode>NuGet</Authenticode>
+</FilesToSign>"
+        });
+    }
+
+    [Fact]
+    public void NestedUnsignedContainerDoesNotDelaySigningOfItsParent()
+    {
+        var itemsToSign = new List<ItemToSign>()
+        {
+            new ItemToSign(GetResourcePath("Simple.nupkg")),
+            // The assemblies in this package are nested in 'test.zip', which gets repacked but not signed.
+            new ItemToSign(GetResourcePath("PackageWithZip.nupkg"))
+        };
+
+        var strongNameSignInfo = new Dictionary<string, List<SignInfo>>()
+        {
+            { "581d91ccdfc4ea9c", new List<SignInfo>{ new SignInfo(certificate: "ArcadeCertTest", strongName: "ArcadeStrongTest") } }
+        };
+
+        ValidateGeneratedProject(itemsToSign, strongNameSignInfo, new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>(), s_fileExtensionSignInfo, new[]
+        {
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "2", "Simple.dll"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>
+<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "7", "NativeLibrary.dll"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>
+<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "8", "SOS.NETCore.dll"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>",
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "Simple.nupkg"))}"">
+  <Authenticode>NuGet</Authenticode>
+</FilesToSign>
+<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "PackageWithZip.nupkg"))}"">
   <Authenticode>NuGet</Authenticode>
 </FilesToSign>"
         });
@@ -2301,6 +2340,61 @@ $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "Container
 
     [WindowsOnlyFact]
     [Trait("Category", "SkipWhenLiveUnitTesting")]
+    public void BundleEngineIsSignedInParallelWithOtherFiles()
+    {
+        var itemsToSign = new List<ItemToSign>()
+        {
+            new ItemToSign(GetResourcePath("Simple.nupkg")),
+            new ItemToSign(GetResourcePath("MsiBootstrapper.exe")),
+            new ItemToSign(GetResourcePath("MsiBootstrapper.exe.wixpack.zip"))
+        };
+
+        var strongNameSignInfo = new Dictionary<string, List<SignInfo>>()
+        {
+            { "581d91ccdfc4ea9c", new List<SignInfo>{ new SignInfo(certificate: "ArcadeCertTest", strongName: "ArcadeStrongTest") } }
+        };
+
+        // The rounds of the package and the engine wait for each other, so this only works if they run in parallel.
+        using var bothRoundsStarted = new System.Threading.Barrier(participantCount: 2);
+        int overlappingRounds = 0;
+        var buildEngine = new FakeBuildEngine
+        {
+            OnSigningRound = round =>
+            {
+                if (round is 1 or 2 && bothRoundsStarted.SignalAndWait(TimeSpan.FromSeconds(30)))
+                {
+                    System.Threading.Interlocked.Increment(ref overlappingRounds);
+                }
+            }
+        };
+
+        ValidateGeneratedProject(itemsToSign, strongNameSignInfo, new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>(), s_fileExtensionSignInfo, new[]
+        {
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "2", "Simple.dll"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>
+<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "ContainerSigning", "6", "ABCDEFG/MsiSetup.msi"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>",
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "Simple.nupkg"))}"">
+  <Authenticode>NuGet</Authenticode>
+</FilesToSign>",
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "engines", "0", "MsiBootstrapper.exe-engine.exe"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>",
+$@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "MsiBootstrapper.exe"))}"">
+  <Authenticode>Microsoft400</Authenticode>
+</FilesToSign>"
+        },
+        wix3ToolsPath: GetWix3ToolPath(),
+        wixToolsPath: GetWixToolPath(),
+        buildEngine: buildEngine);
+
+        overlappingRounds.Should().Be(2);
+    }
+
+    [WindowsOnlyFact]
+    [Trait("Category", "SkipWhenLiveUnitTesting")]
     public void SignBundleDoubleNested()
     {
         // List of files to be considered for signing
@@ -3263,6 +3357,172 @@ $@"
             "File 'linux-elf' Certificate='LinuxCertificate'",
             "File 'macos-macho' Certificate='MacDeveloperHarden'",
         });
+    }
+
+    [Fact]
+    public void SkipMachOFilesSignedByMicrosoft()
+    {
+        const string Microsoft = "Developer ID Application: Microsoft Corporation (UBF8T346G9)";
+
+        var itemsToSign = new List<ItemToSign>()
+        {
+            CreateMachO("microsoft.dylib", Microsoft),
+            CreateMachO("thirdparty.dylib", "Developer ID Application: Contoso (ABCDE12345)"),
+            CreateMachO("adhoc.dylib", signer: null),
+            CreateMachO("modified.dylib", Microsoft, file => file[24]++),
+            CreateMachO("modifieddirectory.dylib", Microsoft, file => file[88]++),
+            CreateMachO("invalidlength.dylib", Microsoft, file => file.AsSpan(156, 4).Clear()),
+        };
+
+        var strongNameSignInfo = new Dictionary<string, List<SignInfo>>();
+        var fileSignInfo = new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry>();
+
+        ValidateFileSignInfos(itemsToSign, strongNameSignInfo, fileSignInfo, s_fileExtensionSignInfoWithCollisionId, new[]
+        {
+            "File 'thirdparty.dylib' Certificate='DylibCertificate'",
+            "File 'adhoc.dylib' Certificate='DylibCertificate'",
+            "File 'modified.dylib' Certificate='DylibCertificate'",
+            "File 'modifieddirectory.dylib' Certificate='DylibCertificate'",
+            "File 'invalidlength.dylib' Certificate='DylibCertificate'",
+        });
+    }
+
+    [Fact]
+    public void ModifiedMachOSignatureIsNotSigned()
+    {
+        const string Microsoft = "Developer ID Application: Microsoft Corporation (UBF8T346G9)";
+
+        // The signature starts at offset 48 with its magic number, length and blob count. The index of the blobs follows.
+        var modifications = new Dictionary<string, Action<byte[]>>()
+        {
+            { "magic", file => file[48]++ },
+            { "length", file => file.AsSpan(52, 4).Clear() },
+            { "requirements", file => file[48 + BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(80)) + 8]++ },
+            { "entitlements", file => file[48 + BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(88)) + 8]++ },
+            { "removedblob", file => file[59]-- },
+            { "renamedblob", file => BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(84), 0x1000) },
+        };
+
+        VerifySignatures.IsSignedMachO(CreateMachO("unmodified", Microsoft, specialSlots: true).FullPath).Should().Be(SigningStatus.Signed);
+        foreach (var (name, modify) in modifications)
+        {
+            VerifySignatures.IsSignedMachO(CreateMachO(name, Microsoft, modify, specialSlots: true).FullPath).Should().NotBe(SigningStatus.Signed, name);
+        }
+    }
+
+    [Theory]
+    [InlineData(36)]
+    [InlineData(37)]
+    [InlineData(38)]
+    [InlineData(39)]
+    public void TruncatedMachOCodeDirectoryIsNotSigned(int length)
+    {
+        const string Microsoft = "Developer ID Application: Microsoft Corporation (UBF8T346G9)";
+        var file = CreateMachO($"truncated{length}.dylib", Microsoft, codeDirectoryLength: length);
+        Assert.NotEqual(SigningStatus.Signed, VerifySignatures.IsSignedMachO(file.FullPath));
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(180, true)]
+    [InlineData(-180, true)]
+    [InlineData(181, false)]
+    [InlineData(-181, false)]
+    [InlineData(null, false)]
+    public void MachOWithWrongTimestampIsNotSigned(int? timestampOffset, bool isSigned)
+    {
+        const string Microsoft = "Developer ID Application: Microsoft Corporation (UBF8T346G9)";
+        var file = CreateMachO("timestamp.dylib", Microsoft, timestampOffset: timestampOffset);
+        Assert.Equal(isSigned ? SigningStatus.Signed : SigningStatus.NotSigned, VerifySignatures.IsSignedMachO(file.FullPath));
+    }
+
+    /// <summary>
+    /// Creates a minimal Mach-O file with a code signature. Without a signer, the signature is ad-hoc. The offset is the
+    /// number of seconds between the signing time and the timestamp. If it's null, there is no timestamp.
+    /// </summary>
+    private ItemToSign CreateMachO(string name, string signer, Action<byte[]> modifyAfterSigning = null, bool specialSlots = false, int codeDirectoryLength = 0, int? timestampOffset = 0)
+    {
+        const int CodeSize = 48;
+        const int SignatureSize = 4096;
+
+        // 64-bit header and a single load command, LC_CODE_SIGNATURE, that points to the data after it
+        byte[] code = GetBytes(bigEndian: false, 0xFEEDFACF, 0x0100000C, 0, 6, 1, 16, 0, 0, 0x1D, 16, CodeSize, SignatureSize);
+
+        // The first slot has the hash of an embedded Info.plist. It has no blob, because it's part of the code.
+        byte[] requirements = GetBytes(bigEndian: true, 0xFADE0C01, 12, 1);
+        byte[] entitlements = GetBytes(bigEndian: true, 0xFADE7171, 12, 1);
+        byte[] specialHashes = specialSlots
+            ? [.. SHA256.HashData(entitlements), .. new byte[64], .. SHA256.HashData(requirements), .. SHA256.HashData([1])]
+            : [];
+        int hashOffset = 44 + specialHashes.Length;
+        byte[] codeDirectory = [.. GetBytes(bigEndian: true, 0xFADE0C02, (uint)(hashOffset + 32), 0x20100, 0, (uint)hashOffset, 0, specialSlots ? 5u : 0u, 1, CodeSize, 0x2002000C, 0), .. specialHashes, .. SHA256.HashData(code)];
+        if (codeDirectoryLength != 0)
+        {
+            Array.Resize(ref codeDirectory, codeDirectoryLength);
+            BinaryPrimitives.WriteInt32BigEndian(codeDirectory.AsSpan(4), codeDirectoryLength);
+        }
+
+        byte[] cms = [];
+        if (signer != null)
+        {
+            using var key = RSA.Create(2048);
+            using var certificate = new CertificateRequest($"CN={signer}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+                .CreateSelfSigned(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1));
+            var signingTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var cmsSigner = new CmsSigner(certificate) { IncludeOption = X509IncludeOption.EndCertOnly };
+            cmsSigner.SignedAttributes.Add(new Pkcs9SigningTime(signingTime));
+            if (timestampOffset != null)
+            {
+                byte[] token = CreateTimestampToken(certificate, signingTime.AddSeconds(timestampOffset.Value));
+                cmsSigner.UnsignedAttributes.Add(new AsnEncodedData("1.2.840.113549.1.9.16.2.14", token));
+            }
+
+            var signedCms = new SignedCms(new ContentInfo(codeDirectory), detached: true);
+            signedCms.ComputeSignature(cmsSigner);
+            cms = signedCms.Encode();
+        }
+
+        // The code signature starts with an index of its blobs.
+        int blobCount = specialSlots ? 4 : 2;
+        int directoryOffset = 12 + blobCount * 8;
+        int cmsOffset = directoryOffset + codeDirectory.Length;
+        int requirementsOffset = cmsOffset + 8 + cms.Length;
+        int entitlementsOffset = requirementsOffset + requirements.Length;
+        int signatureLength = specialSlots ? entitlementsOffset + entitlements.Length : requirementsOffset;
+        byte[] file =
+        [
+            .. code,
+            .. GetBytes(bigEndian: true, 0xFADE0CC0, (uint)signatureLength, (uint)blobCount, 0, (uint)directoryOffset, 0x10000, (uint)cmsOffset),
+            .. (specialSlots ? GetBytes(bigEndian: true, 2, (uint)requirementsOffset, 5, (uint)entitlementsOffset) : []),
+            .. codeDirectory,
+            .. GetBytes(bigEndian: true, 0xFADE0B01, (uint)(8 + cms.Length)),
+            .. cms,
+            .. (specialSlots ? requirements : []),
+            .. (specialSlots ? entitlements : []),
+        ];
+        Array.Resize(ref file, CodeSize + SignatureSize);
+        modifyAfterSigning?.Invoke(file);
+
+        string path = Path.Combine(_tmpDir, name);
+        File.WriteAllBytes(path, file);
+        return new ItemToSign(path, "123");
+
+        static byte[] GetBytes(bool bigEndian, params uint[] values)
+            => values.SelectMany(value => BitConverter.GetBytes(bigEndian ? BinaryPrimitives.ReverseEndianness(value) : value)).ToArray();
+
+        static byte[] CreateTimestampToken(X509Certificate2 certificate, DateTimeOffset time)
+        {
+            var info = new Rfc3161TimestampTokenInfo(new Oid("1.2.3"), new Oid("2.16.840.1.101.3.4.2.1"), new byte[32], new byte[] { 1 }, time);
+
+            // The token needs an attribute with the hash of its certificate, which is nested in three DER sequences.
+            byte[] certificateId = [0x30, 38, 0x30, 36, 0x30, 34, 0x04, 32, .. SHA256.HashData(certificate.RawData)];
+            var signer = new CmsSigner(certificate) { IncludeOption = X509IncludeOption.None };
+            signer.SignedAttributes.Add(new AsnEncodedData("1.2.840.113549.1.9.16.2.47", certificateId));
+
+            var token = new SignedCms(new ContentInfo(new Oid("1.2.840.113549.1.9.16.1.4"), info.Encode()));
+            token.ComputeSignature(signer);
+            return token.Encode();
+        }
     }
 
     [Fact]
