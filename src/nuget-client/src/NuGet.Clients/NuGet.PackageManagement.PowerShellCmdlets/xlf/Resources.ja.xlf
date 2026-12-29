@@ -186,7 +186,7 @@
       </trans-unit>
       <trans-unit id="Cmdlet_SkippingScript">
         <source>Skipping script '{0}' because it was already run.</source>
-        <target state="new">Skipping script '{0}' because it was already run.</target>
+        <target state="translated">スクリプト '{0}' は、既に実行されているためスキップします。</target>
         <note>{0} is the script path.</note>
       </trans-unit>
       <trans-unit id="Cmdlet_TotalTime">
@@ -237,17 +237,17 @@
       </trans-unit>
       <trans-unit id="InitScript_FeatureDisabled">
         <source>This feature is not yet enabled.</source>
-        <target state="new">This feature is not yet enabled.</target>
+        <target state="translated">この機能はまだ有効になっていません。</target>
         <note />
       </trans-unit>
       <trans-unit id="InitScript_InvalidPath">
         <source>'{0}' is not an installed tools/init.ps1 script in this solution. Use Get-PackageInitScript to list available scripts.</source>
-        <target state="new">'{0}' is not an installed tools/init.ps1 script in this solution. Use Get-PackageInitScript to list available scripts.</target>
+        <target state="translated">'{0}' は、このソリューションにインストールされている tools/init.ps1 スクリプトではありません。Get-PackageInitScript を使用して、使用可能なスクリプトを一覧表示します。</target>
         <note>{0} is the input path. {Locked="tools/init.ps1"}{Locked="Get-PackageInitScript"}</note>
       </trans-unit>
       <trans-unit id="InitScript_PackageNotFound">
         <source>No installed tools/init.ps1 script matches package '{0}'. Use Get-PackageInitScript to list available scripts.</source>
-        <target state="new">No installed tools/init.ps1 script matches package '{0}'. Use Get-PackageInitScript to list available scripts.</target>
+        <target state="translated">パッケージ '{0}' に一致するインストール済みの tools/init.ps1 スクリプトがありません。Get-PackageInitScript を使用して、使用可能なスクリプトを一覧表示します。</target>
         <note>{0} is the package selector supplied by the user. {Locked="tools/init.ps1"}{Locked="Get-PackageInitScript"}</note>
       </trans-unit>
       <trans-unit id="PowerShellHostTitle">

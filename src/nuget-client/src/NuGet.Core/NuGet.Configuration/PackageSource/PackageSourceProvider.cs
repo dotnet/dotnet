@@ -130,7 +130,7 @@ namespace NuGet.Configuration
                 // get list of disabled packages
                 var disabledSourcesSection = settings.GetSection(ConfigurationConstants.DisabledPackageSources);
                 var disabledSourcesSettings = disabledSourcesSection?.Items.OfType<AddItem>();
-                var disabledSources = new HashSet<string>(disabledSourcesSettings?.GroupBy(setting => setting.Key).Select(group => group.First().Key) ?? Enumerable.Empty<string>());
+                var disabledSources = new HashSet<string>(disabledSourcesSettings?.Where(IsPackageSourceDisabled).Select(setting => setting.Key) ?? Enumerable.Empty<string>());
 
                 var packageSourceLookup = new Dictionary<string, IndexedPackageSource>(StringComparer.OrdinalIgnoreCase);
                 var packageIndex = 0;
@@ -630,7 +630,7 @@ namespace NuGet.Configuration
                     credentialsSettingsItem = credentialsSection?.Items.OfType<CredentialsItem>().FirstOrDefault(s => string.Equals(s.ElementName, sourceToUpdate.Key, StringComparison.OrdinalIgnoreCase));
                 }
 
-                var oldPackageSource = ReadPackageSource(sourceToUpdate, disabledSourceItem == null, Settings, environmentVariableReader);
+                var oldPackageSource = ReadPackageSource(sourceToUpdate, !IsPackageSourceDisabled(disabledSourceItem), Settings, environmentVariableReader);
                 var isDirty = false;
 
                 UpdatePackageSource(
@@ -701,7 +701,7 @@ namespace NuGet.Configuration
                         isDirty = true;
                     }
 
-                    if (!newSource.IsEnabled && existingDisabledSourceItem == null)
+                    if (!newSource.IsEnabled && !IsPackageSourceDisabled(existingDisabledSourceItem))
                     {
                         AddDisabledSource(newSource.Name, shouldSkipSave: true, isDirty: ref isDirty);
                     }
@@ -841,7 +841,8 @@ namespace NuGet.Configuration
                 SourceItem? existingSourceItem = null;
                 CredentialsItem? existingCredentialsItem = null;
 
-                var existingSourceIsEnabled = existingDisabledSourcesLookup == null || existingDisabledSourcesLookup.TryGetValue(source.Name, out existingDisabledSourceItem);
+                existingDisabledSourcesLookup?.TryGetValue(source.Name, out existingDisabledSourceItem);
+                var existingSourceIsEnabled = !IsPackageSourceDisabled(existingDisabledSourceItem);
 
                 if (existingSettingsLookup.TryGetValue(source.Name, out existingSourceItem))
                 {
@@ -1030,9 +1031,13 @@ namespace NuGet.Configuration
             var disabledSources = Settings.GetSection(ConfigurationConstants.DisabledPackageSources);
             var value = disabledSources?.GetFirstItemWithAttribute<AddItem>(ConfigurationConstants.KeyAttribute, name);
 
-            // It doesn't matter what value it is.
-            // As long as the package source name is persisted in the <disabledPackageSources> section, the source is disabled.
-            return value == null;
+            return !IsPackageSourceDisabled(value);
+        }
+
+        internal static bool IsPackageSourceDisabled(AddItem? disabledSource)
+        {
+            // Unrecognized values disable the source.
+            return disabledSource != null && (!bool.TryParse(disabledSource.Value, out var isDisabled) || isDisabled);
         }
 
         /// <summary>
