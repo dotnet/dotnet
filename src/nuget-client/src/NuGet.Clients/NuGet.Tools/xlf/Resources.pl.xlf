@@ -244,7 +244,7 @@
       </trans-unit>
       <trans-unit id="Text_MinPublishAgeExceptions_Description">
         <source>Package ID patterns exempt from minimum publish age checks. [Learn more](https://aka.ms/nuget/min-publish-age)</source>
-        <target state="translated">Wzorce identyfikatorów pakietów wykluczone z kontroli minimalnego wieku publikacji. [Learn more](https://aka.ms/nuget/min-publish-age)</target>
+        <target state="translated">Wzorce identyfikatorów pakietów wykluczone z kontroli minimalnego wieku publikacji. [Dowiedz się więcej](https://aka.ms/nuget/min-publish-age)</target>
         <note />
       </trans-unit>
       <trans-unit id="Text_MinPublishAgeExceptions_Title">
