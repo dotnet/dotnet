@@ -639,6 +639,13 @@ jobs:
         feedUrl: https://devdiv.pkgs.visualstudio.com/_packaging/Engineering/nuget/v3/index.json
 
   - ${{ if and(eq(parameters.sign, 'True'), ne(parameters.signType, 'DryRun')) }}:
+    - ${{ if eq(parameters.targetOS, 'windows') }}:
+      # Defender scans the MicroBuild plugin while it is being installed, which sometimes makes the installation fail.
+      # TODO: Remove this step once the Helix images exclude this folder from Defender.
+      # https://github.com/dotnet/dotnet/issues/12222
+      - pwsh: Add-MpPreference -ExclusionPath '$(Agent.TempDirectory)\MicroBuild'
+        displayName: Temporarily exclude MicroBuild folder from Defender
+        continueOnError: true
     - template: ${{ variables['Build.SourcesDirectory'] }}/eng/common/core-templates/steps/install-microbuild.yml
       parameters:
         enableMicrobuild: true
