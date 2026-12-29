@@ -37,6 +37,13 @@ internal class DotNetHelper
             {
                 Directory.CreateDirectory(ProjectsDirectory);
                 InitNugetConfig();
+
+                // Isolate test environment by creating an empty build.proj so that the repo root one is never considered.
+                // "dotnet new" evaluates the nearest project above the output directory. The repo root one uses an SDK from a
+                // NuGet package. To find it, NuGet queries all feeds and launches the credential provider on internal builds,
+                // which can outlive "dotnet new" and cause the test to hang.
+                // See https://github.com/NuGet/Home/issues/15163
+                File.WriteAllText(Path.Combine(ProjectsDirectory, "build.proj"), "<Project />");
             }
 
             if (!Directory.Exists(PackagesDirectory))
