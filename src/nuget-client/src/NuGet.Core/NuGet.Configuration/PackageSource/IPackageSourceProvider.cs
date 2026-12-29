@@ -90,10 +90,13 @@ namespace NuGet.Configuration
         void SaveAuditSources(IEnumerable<PackageSource> sources);
 
         /// <summary>
-        /// Checks if a package source with a given name is part of the disabled sources configuration
+        /// Checks whether a package source with a given name is enabled.
         /// </summary>
         /// <param name="name">Name of the source to be queried</param>
-        /// <returns>true if the source with the given name is not part of the disabled sources</returns>
+        /// <returns>
+        /// true if the source is absent from disabledPackageSources or its value parses as false.
+        /// Unrecognized values in disabledPackageSources are treated as disabled.
+        /// </returns>
         bool IsPackageSourceEnabled(string name);
 
         /// <summary>
