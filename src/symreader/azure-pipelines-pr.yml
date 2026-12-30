@@ -24,6 +24,7 @@ stages:
 - stage: build
   displayName: Build
   jobs:
+  - template: /eng/common/core-templates/job/helix-job-monitor.yml
   - template: /eng/common/templates/jobs/jobs.yml
     parameters:
       enableMicrobuild: true
@@ -84,24 +85,38 @@ stages:
             Write-Host "##vso[task.setvariable variable=HelixTestTargetFramework]$($properties.NetCurrent)"
             Write-Host "##vso[task.setvariable variable=HelixXUnitRunnerVersion]$($properties.XUnitVersion)"
           displayName: Read Test Runtime Settings
-        - template: /eng/common/templates/steps/send-to-helix.yml
-          parameters:
-            DisplayNamePrefix: Run Windows ARM64 Tests
+        # Sends the ARM64 tests to Helix for the Helix job monitor, which waits for and reports the results.
+        # This mirrors /eng/common/templates/steps/send-to-helix.yml with UseHelixMonitor: true; switch back
+        # to that template once the eng/common version that supports it flows into this repository.
+        - powershell: >
+            $(Build.SourcesDirectory)\eng\common\msbuild.ps1
+            $(Build.SourcesDirectory)/eng/common/helixpublish.proj
+            /restore
+            /p:TreatWarningsAsErrors=false
+            /p:EnableHelixJobMonitor=true
+            /p:Configuration=$(_BuildConfig)
+            /p:DotNetCliRuntime=win-arm64
+            /t:Test
+            /bl:$(Build.SourcesDirectory)/artifacts/log/$(_BuildConfig)/SendToHelix.binlog
+          displayName: Run Windows ARM64 Tests (Windows)
+          env:
+            BuildConfig: $(_BuildConfig)
             HelixSource: pr/dotnet/symreader
             HelixType: test/symreader/
-            HelixTargetQueues: Windows.11.Arm64.Open
+            HelixBuild: $(Build.BuildNumber)
             HelixConfiguration: $(_BuildConfig)
-            Creator: dotnet-symreader
-            HelixProjectArguments: /p:Configuration=$(_BuildConfig) /p:DotNetCliRuntime=win-arm64
+            HelixTargetQueues: Windows.11.Arm64.Open
             XUnitProjects: '$(Build.SourcesDirectory)\src\Microsoft.DiaSymReader.Tests\Microsoft.DiaSymReader.UnitTests.csproj;$(Build.SourcesDirectory)\src\Microsoft.DiaSymReader.Native.Tests\Microsoft.DiaSymReader.Native.UnitTests.csproj'
+            XUnitWorkItemTimeout: '00:20:00'
             XUnitPublishTargetFramework: $(HelixTestTargetFramework)
             XUnitRuntimeTargetFramework: netcoreapp2.0
             XUnitRunnerVersion: $(HelixXUnitRunnerVersion)
-            XUnitWorkItemTimeout: '00:20:00'
             IncludeDotNetCli: true
             DotNetCliPackageType: sdk
             DotNetCliVersion: $(HelixDotNetSdkVersion)
-            WaitForWorkItemCompletion: true
+            WaitForWorkItemCompletion: false
+            HelixBaseUri: https://helix.dot.net/
+            Creator: dotnet-symreader
 
       - job: MacOS
         displayName: 'MacOS'
