@@ -24,7 +24,7 @@ namespace NuGet.Test.Utility
         internal static string SdkDirSource { get; private set; }
 
 #if !IS_DESKTOP
-        // Prefer a specific SDK major so the same net10.0 test assembly can validate both the 10.0.4xx SDK and the 11.0 daily SDK.
+        // Prefer a specific SDK major so the same test assembly can validate both the current SDK and the next daily SDK.
         public static TestDirectory CopyAndPatchLatestDotnetCli(int preferredMajorVersion)
         {
             CliDirSource = Path.GetDirectoryName(TestFileSystemUtility.GetDotnetCli());

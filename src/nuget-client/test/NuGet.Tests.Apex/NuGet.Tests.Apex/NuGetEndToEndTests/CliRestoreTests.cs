@@ -196,7 +196,8 @@ namespace NuGet.Tests.Apex
                         {
                             try
                             {
-                                System.Reflection.Assembly.LoadFrom(file);
+                                System.Reflection.AssemblyName assemblyName = System.Reflection.AssemblyName.GetAssemblyName(file);
+                                System.Reflection.Assembly.Load(assemblyName);
                             }
                             catch
                             {
