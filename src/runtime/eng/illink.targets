@@ -266,9 +266,18 @@
     </ItemGroup>
   </Target>
 
+  <!-- The task host prevents MSBuild processes that outlive the build from locking the live-built task assembly.
+       In CI, the process that builds this repo ends with the build, so the task runs in-process there. That's also
+       true in the VMR, although it turns on node reuse: the outer build occupies the MSBuild server, so this repo
+       builds in its own process. Only an in-process task can yield its node, which lets other projects build while
+       the linker runs. -->
+  <PropertyGroup>
+    <_ILLinkTaskFactory Condition="'$(ContinuousIntegrationBuild)' != 'true'">TaskHostFactory</_ILLinkTaskFactory>
+  </PropertyGroup>
+
   <UsingTask TaskName="ILLink"
              AssemblyFile="$(ILLinkTasksAssembly)"
-             TaskFactory="TaskHostFactory"
+             TaskFactory="$(_ILLinkTaskFactory)"
              Condition="'$(ILLinkTasksAssembly)' != ''" />
 
   <!-- Move the freshly compiled assembly into a subdirectory for ILLink. -->
@@ -409,6 +418,7 @@
             IPConstProp="$(_ILLinkIPConstProp)"
             OutputDirectory="$(ILLinkTrimOutputPath)"
             ExtraArgs="$(ILLinkArgs)"
+            YieldDuringToolExecution="true"
             ToolExe="$(_DotNetHostFileName)"
             ToolPath="$(_DotNetHostDirectory)" />
 
