@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>$(TargetFrameworksUnitTest)</TargetFrameworks>
+    <TargetFrameworks>$(TargetFrameworksLatest)</TargetFrameworks>
     <Description>Unit tests for NuGet.ProjectModel.</Description>
   </PropertyGroup>
 
