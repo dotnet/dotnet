@@ -469,6 +469,14 @@ jobs:
         sbomEnabled: false
 
   steps:
+  # Writing the ~190k file worktree is a large part of the checkout. Parallel checkout
+  # (checkout.workers=0 uses one worker per logical core) makes it 2-2.5x faster on Windows agents.
+  # Checkout runs on the host even in container jobs, so configure git there.
+  - script: git config --global checkout.workers 0
+    displayName: Enable parallel git checkout
+    target: host
+    continueOnError: true
+
   - checkout: self
     fetchDepth: 1
     fetchTags: false
