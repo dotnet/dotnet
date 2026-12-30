@@ -1452,6 +1452,85 @@ public class JobMonitorRunnerTests
             message.Contains("##vso[task.complete", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task TestFailuresAsWarnings_PreviousAttemptFailureWithoutResubmission_StillFails()
+    {
+        var azdo = new FakeAzureDevOpsService();
+        azdo.WithPreviouslyProcessedJob("helix-linux");
+        var helix = new FakeHelixService();
+        var logger = new RecordingLogger();
+
+        azdo.AddTimelineResponse(
+            MonitorJob(attempt: 2, previousAttempts: [PreviousAttempt(1)]),
+            PipelineJob("Test Linux", "completed", "succeeded", attempt: 1));
+        azdo.AddTimelineResponse(
+            MonitorJob(attempt: 2, previousAttempts: [PreviousAttempt(1)]),
+            PipelineJob("Test Linux", "completed", "succeeded", attempt: 1));
+
+        helix.AddResponse(
+            jobs: [HelixJob("helix-linux", "finished", stageName: "Test",
+                submitterJobName: "Test Linux", stageAttempt: "1", jobAttempt: "1")],
+            passFailByJob: new(StringComparer.OrdinalIgnoreCase)
+            {
+                ["helix-linux"] = PassFail(failed: ["wi-fail"]),
+            });
+        helix.ConfigureNullResubmission("helix-linux");
+
+        JobMonitorOptions options = DefaultOptions();
+        options.StageName = "Test";
+        options.StageAttempt = "2";
+        options.JobAttempt = "2";
+        options.TestFailuresAsWarnings = true;
+        int exitCode = await new JobMonitorRunner(options, logger, azdo, helix, NoDelay)
+            .RunAsync(CancellationToken.None);
+
+        exitCode.Should().Be(1);
+        helix.Resubmissions.Should().ContainSingle()
+            .Which.NewJob.Should().BeNull();
+        logger.Messages.Should().NotContain(message =>
+            message.Contains("##vso[task.complete", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task TestFailuresAsWarnings_PreviousAttemptTestOnlyFailureWithoutResubmission_StillFails()
+    {
+        var azdo = new FakeAzureDevOpsService();
+        azdo.WithPreviouslyProcessedJob("helix-linux");
+        azdo.WithRecordedFailedTest("helix-linux", "wi-test-fail");
+        var helix = new FakeHelixService();
+        var logger = new RecordingLogger();
+
+        azdo.AddTimelineResponse(
+            MonitorJob(attempt: 2, previousAttempts: [PreviousAttempt(1)]),
+            PipelineJob("Test Linux", "completed", "succeeded", attempt: 1));
+        azdo.AddTimelineResponse(
+            MonitorJob(attempt: 2, previousAttempts: [PreviousAttempt(1)]),
+            PipelineJob("Test Linux", "completed", "succeeded", attempt: 1));
+
+        helix.AddResponse(
+            jobs: [HelixJob("helix-linux", "finished", stageName: "Test",
+                submitterJobName: "Test Linux", stageAttempt: "1", jobAttempt: "1")],
+            passFailByJob: new(StringComparer.OrdinalIgnoreCase)
+            {
+                ["helix-linux"] = PassFail(passed: ["wi-test-fail"]),
+            });
+        helix.ConfigureNullResubmission("helix-linux");
+
+        JobMonitorOptions options = DefaultOptions();
+        options.StageName = "Test";
+        options.StageAttempt = "2";
+        options.JobAttempt = "2";
+        options.TestFailuresAsWarnings = true;
+        int exitCode = await new JobMonitorRunner(options, logger, azdo, helix, NoDelay)
+            .RunAsync(CancellationToken.None);
+
+        exitCode.Should().Be(1);
+        helix.Resubmissions.Should().ContainSingle()
+            .Which.NewJob.Should().BeNull();
+        logger.Messages.Should().NotContain(message =>
+            message.Contains("##vso[task.complete", StringComparison.Ordinal));
+    }
+
     private static JobMonitorRunner CreateTestFailuresAsWarningsRunner(
         FakeAzureDevOpsService azdo,
         FakeHelixService helix,

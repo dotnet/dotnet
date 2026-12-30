@@ -121,10 +121,12 @@
     ILCompiler's SingleEntry.targets can only handle the rids meant for end-users.
     It doesn't work when using a non-portable SDK to build an SDK with a different non-portable RID.
     We set IlcHostRuntimeIdentifier/IlcTargetOS to provide it with the information it needs.
+    Crossgen2TargetOS does the same for the SDK's ReadyToRun targets.
   -->
   <PropertyGroup Condition="'$(DotNetBuildSourceOnly)' == 'true'">
     <IlcHostRuntimeIdentifier Condition="'$(IlcHostRuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</IlcHostRuntimeIdentifier>
     <IlcTargetOS Condition="'$(IlcTargetOS)' == ''">$(TargetOS)</IlcTargetOS>
+    <Crossgen2TargetOS Condition="'$(Crossgen2TargetOS)' == ''">$(TargetOS)</Crossgen2TargetOS>
   </PropertyGroup>
   <ItemGroup Condition="'$(DotNetBuildSourceOnly)' == 'true'">
     <KnownFrameworkReference Update="Microsoft.NETCore.App">

@@ -39,6 +39,14 @@
       Lines="{}"
       Overwrite="true" />
 
+    <!-- Same for build.proj, because "dotnet new" evaluates the nearest project above the output directory.
+         The VMR root one uses an SDK from a NuGet package. To find it, NuGet queries all feeds and launches the
+         credential provider on internal builds, which can outlive "dotnet new" and cause the test to hang.
+         See https://github.com/NuGet/Home/issues/15163 -->
+    <WriteLinesToFile File="$(TestRoot)build.proj"
+      Lines="&lt;Project /&gt;"
+      Overwrite="true" />
+
     <Exec Command='"$(TestDotNetTool)" exec $(TestFxVersionCLI)"$(TargetPath)" $(TestArgs)'
           EnvironmentVariables="@(TestEnvironmentVariable)" />
   </Target>

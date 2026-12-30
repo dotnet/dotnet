@@ -1,16 +1,16 @@
 {
   "repositories": [
     {
-      "barId": 347131,
+      "barId": 347232,
       "path": "arcade",
       "remoteUri": "https://github.com/dotnet/arcade",
-      "commitSha": "2b0d61eb66f76dd74841d6e7a6449eed87cfdf30"
+      "commitSha": "4196914442d7e31825ac24408f100a0af201b2a5"
     },
     {
-      "barId": 347166,
+      "barId": 347222,
       "path": "aspnetcore",
       "remoteUri": "https://github.com/dotnet/aspnetcore",
-      "commitSha": "d2747c28fe99ff86b0e47062081ec94af8aca584"
+      "commitSha": "cfa15ad4f7d9ce2d4c8c58b387c36ea5e10ba7a6"
     },
     {
       "barId": 345361,
@@ -55,10 +55,10 @@
       "commitSha": "a7b6af355f101427db71fe56264a6663444654b2"
     },
     {
-      "barId": 347215,
+      "barId": 347299,
       "path": "nuget-client",
       "remoteUri": "https://github.com/nuget/nuget.client",
-      "commitSha": "7a4dc20a3e07540c215bdcdbbdd81cba2ff01c04"
+      "commitSha": "c818110d3e29217adde422e18795b09f7c8928f6"
     },
     {
       "barId": 346012,
@@ -67,10 +67,10 @@
       "commitSha": "681e4bf000d5aec38c2b321d58e5cb0e73a897b6"
     },
     {
-      "barId": 347139,
+      "barId": 347311,
       "path": "runtime",
       "remoteUri": "https://github.com/dotnet/runtime",
-      "commitSha": "9dc8f5c93b2838af1b63d5c410698d6df3951b28"
+      "commitSha": "134344b0f82c36cfa5267c3baf6e1b74d2bd5b0f"
     },
     {
       "barId": 345363,
@@ -97,16 +97,16 @@
       "commitSha": "ec081bf5b321455c0778c96ae3d620a03e670dc0"
     },
     {
-      "barId": 346186,
+      "barId": 347256,
       "path": "symreader",
       "remoteUri": "https://github.com/dotnet/symreader",
-      "commitSha": "a3fa735bb77159fc0f9aa4e9eb14c6ba73febbb7"
+      "commitSha": "2c9eb9a838bfb3d3939b8e1bae81fa61f3844f4f"
     },
     {
-      "barId": 346314,
+      "barId": 347278,
       "path": "vstest",
       "remoteUri": "https://github.com/microsoft/vstest",
-      "commitSha": "78549286378bab2b150df906e28bde328ce6fd5b"
+      "commitSha": "ca2843df005441d80b07295461e30893e39ddc71"
     },
     {
       "barId": 346468,
