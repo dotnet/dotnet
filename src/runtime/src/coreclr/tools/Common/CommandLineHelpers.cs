@@ -342,7 +342,10 @@ namespace System.CommandLine
 
             if (Directory.Exists(directoryName))
             {
-                foreach (string fileName in Directory.EnumerateFiles(directoryName, searchPattern))
+                // Most callers pass the path of a single file. Don't enumerate the whole directory for each of them. This is slow
+                // for directories that contain many symbolic links, because .NET checks the target of each link.
+                IEnumerable<string> fileNames = File.Exists(pattern) ? [pattern] : Directory.EnumerateFiles(directoryName, searchPattern);
+                foreach (string fileName in fileNames)
                 {
                     string fullFileName = Path.GetFullPath(fileName);
 
