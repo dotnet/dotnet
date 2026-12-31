@@ -37,13 +37,20 @@
 
     <MakeDir Directories="$(OutputPath)" />
 
+    <!--
+      Permissions is the Unix mode applied after copying. Don't rely on the mode of the source
+      file; files from the repository checkout can have arbitrary permissions.
+    -->
     <ItemGroup>
       <FilesToPublish Include="$(DotNetHostBinDir)\dotnet$(ExeSuffix)"
-            Destination="$(OutputPath)dotnet$(ExeSuffix)" />
+            Destination="$(OutputPath)dotnet$(ExeSuffix)"
+            Permissions="755" />
       <FilesToPublish Include="$(InstallerProjectRoot)pkg\THIRD-PARTY-NOTICES.TXT"
-            Destination="$(OutputPath)ThirdPartyNotices.txt" />
+            Destination="$(OutputPath)ThirdPartyNotices.txt"
+            Permissions="644" />
       <FilesToPublish Include="$(RepoRoot)LICENSE.TXT"
             Destination="$(OutputPath)LICENSE.txt"
+            Permissions="644"
             Condition="'$(TargetsUnix)' == 'true'"/>
       <FilesToPublish Include="$(InstallerProjectRoot)pkg\LICENSE-MSFT.TXT"
             Destination="$(OutputPath)LICENSE.txt"
@@ -53,8 +60,8 @@
     <Copy SourceFiles="@(FilesToPublish)"
           DestinationFiles="%(FilesToPublish.Destination)" />
 
-    <Exec Command="chmod 644 &quot;$(OutputPath)LICENSE.txt&quot; &quot;$(OutputPath)ThirdPartyNotices.txt&quot;"
-          Condition="'$(TargetsUnix)' == 'true' and !$([MSBuild]::IsOSPlatform('windows'))" />
+    <Exec Command="chmod %(FilesToPublish.Permissions) &quot;%(FilesToPublish.Destination)&quot;"
+          Condition="'%(FilesToPublish.Permissions)' != '' and !$([MSBuild]::IsOSPlatform('windows'))" />
   </Target>
 
   <Target Name="PublishSymbolsToDisk">
