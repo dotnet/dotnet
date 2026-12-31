@@ -609,8 +609,14 @@
     </ItemGroup>
 
     <!-- Can't build in parallel to the same output folder because of a shared file from the SWIX compiler. For now, this needs to build with .NET Framework copy
-         of MSBuild until VS releases an update SWIX toolset that uses a compatible task host factory. -->
-    <Exec Command="&quot;$(_DesktopMSBuildPath)&quot; %(PartitionedSwixProjects.Identity) /p:SwixBuildTargets=$(SwixBuildTargets);ManifestOutputPath=%(ManifestOutputPath)"/>
+         of MSBuild until VS releases an update SWIX toolset that uses a compatible task host factory.
+         swixbatch.proj builds all SWIX projects in a single MSBuild process: sequentially per output folder, output folders in parallel. -->
+    <PropertyGroup>
+      <_SwixProjectListFile>$(WorkloadIntermediateOutputPath)swixprojects.txt</_SwixProjectListFile>
+    </PropertyGroup>
+
+    <WriteLinesToFile File="$(_SwixProjectListFile)" Lines="@(PartitionedSwixProjects->'%(ManifestOutputPath)|%(Identity)')" Overwrite="true" />
+    <Exec Command="&quot;$(_DesktopMSBuildPath)&quot; &quot;$(MSBuildThisFileDirectory)swixbatch.proj&quot; /nologo /m /nodeReuse:false /p:SwixProjectListFile=&quot;$(_SwixProjectListFile)&quot; /p:SwixBuildTargets=&quot;$(SwixBuildTargets)&quot;" />
 
     <!-- Create the zip files used for VSDROP creation. -->
     <ItemGroup>
