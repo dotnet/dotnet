@@ -231,12 +231,42 @@
       <EmBuilder Condition="!$([MSBuild]::IsOSPlatform('WINDOWS'))">./embuilder</EmBuilder>
     </PropertyGroup>
 
-    <!-- Emscripten 3.1.34 doesn't support multiple embuilder tasks in the same run -->
+    <!-- Get the names of all system libraries -->
     <Exec WorkingDirectory="$(EmscriptenDir)"
-      Command="$(EmBuilder) build SYSTEM"
-      EnvironmentVariables="EM_LLVM_ROOT=$(BuildLLVMDir)\bin;EM_BINARYEN_ROOT=$(BuildBinaryenDir);EM_NODE_JS=$(BuildNodeDir)\bin\node"/>
+      Command="$(PythonFileName) -c &quot;import embuilder; [print(name) for name in embuilder.get_system_tasks()[1]]&quot;"
+      EnvironmentVariables="EM_LLVM_ROOT=$(BuildLLVMDir)\bin;EM_BINARYEN_ROOT=$(BuildBinaryenDir);EM_NODE_JS=$(BuildNodeDir)\bin\node"
+      StandardOutputImportance="low"
+      ConsoleToMSBuild="true">
+      <Output TaskParameter="ConsoleOutput" ItemName="SystemLibrary" />
+    </Exec>
+
+    <ItemGroup>
+      <!-- don't build these libs to reduce windows nuget size context: https://github.com/dotnet/emsdk/pull/34#issuecomment-872691739 -->
+      <SystemLibrary Remove="libasan_js" />
+      <SystemLibrary Remove="libasan_rt-mt" />
+      <SystemLibrary Remove="libasan_rt" />
+      <SystemLibrary Remove="libc_rt_wasm-asan-optz" />
+      <SystemLibrary Remove="libc_rt_wasm-asan" />
+      <SystemLibrary Remove="libc-asan" />
+      <SystemLibrary Remove="libc-mt-asan" />
+      <SystemLibrary Remove="liblsan_common_rt-mt" />
+      <SystemLibrary Remove="liblsan_common_rt" />
+      <SystemLibrary Remove="liblsan_rt-mt" />
+      <SystemLibrary Remove="liblsan_rt" />
+      <SystemLibrary Remove="libprintf_long_double-asan" />
+      <SystemLibrary Remove="libprintf_long_double-mt-asan" />
+      <SystemLibrary Remove="libsanitizer_common_rt-mt" />
+      <SystemLibrary Remove="libsanitizer_common_rt" />
+      <SystemLibrary Remove="libubsan_minimal_rt_wasm-mt" />
+      <SystemLibrary Remove="libubsan_minimal_rt_wasm" />
+      <SystemLibrary Remove="libubsan_rt-mt" />
+      <SystemLibrary Remove="libubsan_rt" />
+      <!-- don't build the non-pthreads Emscripten WebWorker API libs -->
+      <SystemLibrary Remove="@(SystemLibrary)" Condition="$([System.String]::Copy('%(Identity)').Contains('-ww'))" />
+    </ItemGroup>
+
     <Exec WorkingDirectory="$(EmscriptenDir)"
-      Command="$(EmBuilder) build MINIMAL"
+      Command="$(EmBuilder) build @(SystemLibrary, ' ')"
       EnvironmentVariables="EM_LLVM_ROOT=$(BuildLLVMDir)\bin;EM_BINARYEN_ROOT=$(BuildBinaryenDir);EM_NODE_JS=$(BuildNodeDir)\bin\node"/>
 
     <Delete Files="$(EmscriptenDir)\node_modules\.bin\google-closure-compiler" />
@@ -338,33 +368,6 @@
     <!-- move the emscripten cache to a separate directory -->
     <Move SourceFiles="@(CacheSdkFilesToMove)"
           DestinationFiles="$(CacheSdkFilesDir)emscripten\cache\%(RecursiveDir)%(Filename)%(Extension)" />
-
-    <ItemGroup>
-      <!-- delete these libs from the cache to reduce windows nuget size context: https://github.com/dotnet/emsdk/pull/34#issuecomment-872691739 -->
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libasan_js.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libasan_rt-mt.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libasan_rt.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libc_rt_wasm-asan-optz.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libc_rt_wasm-asan.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libc-asan.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libc-mt-asan.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\liblsan_common_rt-mt.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\liblsan_common_rt.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\liblsan_rt-mt.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\liblsan_rt.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libprintf_long_double-asan.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libprintf_long_double-mt-asan.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libsanitizer_common_rt-mt.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libsanitizer_common_rt.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libubsan_minimal_rt_wasm-mt.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libubsan_minimal_rt_wasm.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libubsan_rt-mt.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\libubsan_rt.a" />
-      <!-- delete the non-pthreads Emscripten WebWorker API libs -->
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\lib*-ww.a" />
-      <DeleteCacheFiles Include="$(CacheSdkFilesDir)emscripten\cache\sysroot\lib\wasm32-emscripten\lib*-ww-*.a" />
-    </ItemGroup>
-    <Delete Files="@(DeleteCacheFiles)" />
   </Target>
 
   <!--
