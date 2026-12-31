@@ -28,7 +28,6 @@
         DestinationArchive="$(ArtifactsShippingPackagesDir)$(ArtifactNameWithVersionCombinedHostHostFxrFrameworkSdk).tar.gz"
         OverwriteDestination="true"
         NormalizeSourceBuildOwnership="$(DotNetBuildSourceOnly)"
-        RemoveOtherWritePermission="$([MSBuild]::IsOSPlatform('Linux'))"
         IgnoreExitCode="$(IgnoreTarExitCode)" />
   </Target>
 

@@ -32,9 +32,6 @@ public class TarGzFileCreateFromDirectoryTests
         };
 
         GetCommandLine(task).Should().StartWith("--numeric-owner --owner=2001 --group=2001 -czf archive.tar.gz ");
-
-        task.RemoveOtherWritePermission = true;
-        GetCommandLine(task).Should().StartWith("--numeric-owner --owner=2001 --group=2001 --mode=o-w -czf archive.tar.gz ");
     }
 
     private static string GetCommandLine(TarGzFileCreateFromDirectory task)
