@@ -76,7 +76,6 @@
     <NoWarn>$(NoWarn);NU1507;NU1202;NU5039</NoWarn>
     <!-- do not enable analyzers on source build-->
     <EnforceCodeStyleInBuild Condition="'$(DotNetBuildSourceOnly)' != 'true'">true</EnforceCodeStyleInBuild>
-    <UseSharedCompilation Condition="'$(DotNetBuildSourceOnly)' == 'true'">false</UseSharedCompilation>
     <DisableImplicitPackageTargetFallback>true</DisableImplicitPackageTargetFallback>
 
     <DefineConstants Condition="'$(TargetOS)' == 'windows'">$(DefineConstants),TARGET_WINDOWS</DefineConstants>
