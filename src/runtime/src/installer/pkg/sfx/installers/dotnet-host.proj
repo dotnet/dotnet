@@ -52,6 +52,9 @@
 
     <Copy SourceFiles="@(FilesToPublish)"
           DestinationFiles="%(FilesToPublish.Destination)" />
+
+    <Exec Command="chmod 644 &quot;$(OutputPath)LICENSE.txt&quot; &quot;$(OutputPath)ThirdPartyNotices.txt&quot;"
+          Condition="'$(TargetsUnix)' == 'true' and !$([MSBuild]::IsOSPlatform('windows'))" />
   </Target>
 
   <Target Name="PublishSymbolsToDisk">
