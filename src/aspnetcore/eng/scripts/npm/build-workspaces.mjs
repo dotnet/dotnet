@@ -6,7 +6,8 @@
 // finished building. Output of each workspace is buffered and printed when it completes so that logs don't
 // interleave.
 //
-// Usage: node build-workspaces.mjs [--parallel <n>] [--script <name>]
+// Usage: node build-workspaces.mjs [--parallel <n>] [--script <name>] [--configuration <Debug|Release>]
+//   With --configuration, workspaces that create separate bundles for Debug and Release only build that bundle.
 //   Set ASPNETCORE_NPM_BUILD_PARALLELISM=1 to build the workspaces one at a time.
 import { spawn } from 'child_process';
 import fs from 'fs';
@@ -22,6 +23,10 @@ const getArg = (name) => {
 };
 
 const scriptName = getArg('--script') ?? 'build';
+const configuration = {
+  debug: { script: 'build:debug', outputDir: 'dist/Debug' },
+  release: { script: 'build:production', outputDir: 'dist/Release' },
+}[getArg('--configuration')?.toLowerCase()];
 const cpuCount = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
 const parallelism = Math.max(1, Number.parseInt(getArg('--parallel') ?? process.env.ASPNETCORE_NPM_BUILD_PARALLELISM ?? '', 10) || Math.min(cpuCount, 8));
 
@@ -39,7 +44,10 @@ for (const workspace of workspaces) {
   const { dependencies = {}, devDependencies = {}, peerDependencies = {} } = workspace.packageJson;
   workspace.dependsOn = [...new Set([...Object.keys(dependencies), ...Object.keys(devDependencies), ...Object.keys(peerDependencies)])]
     .filter(name => name !== workspace.name && workspaceNames.has(name));
-  workspace.hasScript = Boolean(workspace.packageJson.scripts?.[scriptName]);
+  const scripts = workspace.packageJson.scripts ?? {};
+  workspace.buildsConfiguration = scriptName === 'build' && Boolean(configuration && scripts[configuration.script]);
+  workspace.scriptName = workspace.buildsConfiguration ? configuration.script : scriptName;
+  workspace.hasScript = Boolean(scripts[workspace.scriptName]);
 }
 
 const finished = new Set();
@@ -53,8 +61,13 @@ function runWorkspace(workspace) {
   return new Promise(resolve => {
     const workspaceStart = Date.now();
     const output = [];
+    if (workspace.buildsConfiguration) {
+      // The 'prebuild' script cleans the bundles of both configurations, but only runs before 'build'.
+      fs.rmSync(path.join(repoRoot, workspace.path, configuration.outputDir), { recursive: true, force: true });
+    }
+
     // Run the script inside the workspace directory, which is what `npm run <script> --workspaces` does as well.
-    const child = spawn(`npm run ${scriptName}`, {
+    const child = spawn(`npm run ${workspace.scriptName}`, {
       cwd: path.join(repoRoot, workspace.path),
       env: process.env,
       shell: true,
