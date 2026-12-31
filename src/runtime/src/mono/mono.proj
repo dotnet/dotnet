@@ -1040,7 +1040,9 @@ JS_ENGINES = [NODE_JS]
 
   <!-- The standard set of targets that need to run before the BuildMono target runs -->
   <PropertyGroup>
-    <MonoDependsOnTargets>CheckEnv;GetXcodeDir;GenerateRuntimeVersionFile;GenerateNativeSourcelinkFile;BuildMonoRuntime;BuildMonoCross</MonoDependsOnTargets>
+    <!-- monoaotcross.proj creates these files before it builds the cross compilers in parallel. -->
+    <_MonoSharedFilesTargets Condition="'$(MonoAotTargetRid)' == ''">GenerateRuntimeVersionFile;GenerateNativeSourcelinkFile;</_MonoSharedFilesTargets>
+    <MonoDependsOnTargets>CheckEnv;GetXcodeDir;$(_MonoSharedFilesTargets)BuildMonoRuntime;BuildMonoCross</MonoDependsOnTargets>
     <MonoDependsOnTargets Condition="'$(TargetsBrowser)' == 'true'">ProvisionEmscripten;$(MonoDependsOnTargets)</MonoDependsOnTargets>
     <MonoDependsOnTargets Condition="'$(TargetsWasi)' == 'true'">ProvisionWasiSdk;ValidateWasiSdk;$(MonoDependsOnTargets)</MonoDependsOnTargets>
   </PropertyGroup>
