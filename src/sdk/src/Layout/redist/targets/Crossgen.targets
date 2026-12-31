@@ -177,37 +177,21 @@
     <Error Text="Potentially missed crossgen for Razor, RazorToolTargets is empty" Condition= "@(RazorToolTargets) == ''" />
     <Error Text="Potentially missed crossgen for other SDK files, RemainingTargets is empty" Condition= "@(RemainingTargets) == ''" />
 
-    <Crossgen
-        Assemblies="@(RoslynTargets)"
-        TargetArchitecture="$(TargetArchitecture)"
-        TargetOS="$(_CrossgenTargetOS)"
-        CrossgenPath="$(CrossgenPath)"
-        CreateSymbols="$(CreateCrossgenSymbols)"
-        PlatformAssemblyPaths="@(RoslynFolders);$(SharedFrameworkNameVersionPath)" />
+    <!-- Use a single task call, so that all assemblies are compiled in parallel. -->
+    <ItemGroup>
+      <CrossgenTarget Include="@(RoslynTargets)" ReferencePaths="@(RoslynFolders)" />
+      <CrossgenTarget Include="@(FSharpTargets)" ReferencePaths="@(FSharpFolders)" />
+      <CrossgenTarget Include="@(RemainingTargets)" ReferencePaths="@(RemainingFolders)" />
+      <CrossgenTarget Include="@(RazorToolTargets)" ReferencePaths="@(RazorToolFolders);@(RoslynFolders)" />
+    </ItemGroup>
 
     <Crossgen
-        Assemblies="@(FSharpTargets)"
+        Assemblies="@(CrossgenTarget)"
         TargetArchitecture="$(TargetArchitecture)"
         TargetOS="$(_CrossgenTargetOS)"
         CrossgenPath="$(CrossgenPath)"
         CreateSymbols="$(CreateCrossgenSymbols)"
-        PlatformAssemblyPaths="@(FSharpFolders);$(SharedFrameworkNameVersionPath)" />
-
-    <Crossgen
-        Assemblies="@(RemainingTargets)"
-        TargetArchitecture="$(TargetArchitecture)"
-        TargetOS="$(_CrossgenTargetOS)"
-        CrossgenPath="$(CrossgenPath)"
-        CreateSymbols="$(CreateCrossgenSymbols)"
-        PlatformAssemblyPaths="@(RemainingFolders);$(SharedFrameworkNameVersionPath)" />
-
-    <Crossgen
-        Assemblies="@(RazorToolTargets)"
-        TargetArchitecture="$(TargetArchitecture)"
-        TargetOS="$(_CrossgenTargetOS)"
-        CrossgenPath="$(CrossgenPath)"
-        CreateSymbols="$(CreateCrossgenSymbols)"
-        PlatformAssemblyPaths="@(RazorToolFolders);@(RoslynFolders);$(SharedFrameworkNameVersionPath)" />
+        PlatformAssemblyPaths="$(SharedFrameworkNameVersionPath)" />
 
     <ItemGroup>
       <PdbsToMove Include="$(InstallerOutputDirectory)**/*.pdb" />
