@@ -72,12 +72,12 @@ stages:
 
 - ${{ if eq(parameters.RunUnitTestsOnWindows, true) }}:
   - stage:
-    displayName: Unit Tests on Windows (.NET 10.0)
+    displayName: Unit Tests on Windows (.NET 11.0)
     dependsOn: []
     jobs:
     - template: pr.job.yml
       parameters:
-        displayName: Unit Tests on Windows (.NET 10.0)
+        displayName: Unit Tests on Windows (.NET 11.0)
         osName: Windows
         ${{ if eq(variables['System.TeamProject'], 'public') }}:
           agentPool: NetCore-Public
@@ -85,7 +85,7 @@ stages:
         ${{ else }}:
           agentPool: VSEng-MicroBuildVSStable
         testType: Unit
-        testTargetFramework: net10.0
+        testTargetFramework: net11.0
 
 - ${{ if eq(parameters.RunFunctionalTestsOnWindows, true) }}:
   - stage:
@@ -164,12 +164,12 @@ stages:
 
 - ${{ if eq(parameters.RunFunctionalTestsOnWindows, true) }}:
   - stage:
-    displayName: Dotnet.Integration.Test on Windows (.NET 10.0)
+    displayName: Dotnet.Integration.Test on Windows (.NET 11.0)
     dependsOn: []
     jobs:
     - template: pr.job.yml
       parameters:
-        displayName: Dotnet.Integration.Test on Windows (.NET 10.0)
+        displayName: Dotnet.Integration.Test on Windows (.NET 11.0)
         osName: Windows
         ${{ if eq(variables['System.TeamProject'], 'public') }}:
           agentPool: NetCore-Public
@@ -177,7 +177,7 @@ stages:
         ${{ else }}:
           agentPool: VSEng-MicroBuildVSStable
         testType: Functional
-        testTargetFramework: net10.0
+        testTargetFramework: net11.0
         testProjectName: Dotnet.Integration.Test
         timeoutInMinutes: 60
 
@@ -203,12 +203,12 @@ stages:
 
 - ${{ if eq(parameters.RunFunctionalTestsOnWindows, true) }}:
   - stage:
-    displayName: NuGet.Packaging.FuncTest on Windows (.NET 10.0)
+    displayName: NuGet.Packaging.FuncTest on Windows (.NET 11.0)
     dependsOn: []
     jobs:
     - template: pr.job.yml
       parameters:
-        displayName: NuGet.Packaging.FuncTest on Windows (.NET 10.0)
+        displayName: NuGet.Packaging.FuncTest on Windows (.NET 11.0)
         osName: Windows
         ${{ if eq(variables['System.TeamProject'], 'public') }}:
           agentPool: NetCore-Public
@@ -216,34 +216,34 @@ stages:
         ${{ else }}:
           agentPool: VSEng-MicroBuildVSStable
         testType: Functional
-        testTargetFramework: net10.0
+        testTargetFramework: net11.0
         testProjectName: NuGet.Packaging.FuncTest
 
 - ${{ if eq(parameters.RunUnitTestsOnLinux, true) }}:
   - stage:
-    displayName: Unit Tests on Linux (.NET 10.0)
+    displayName: Unit Tests on Linux (.NET 11.0)
     dependsOn: []
     jobs:
     - template: pr.job.yml
       parameters:
-        displayName: Unit Tests on Linux (.NET 10.0)
+        displayName: Unit Tests on Linux (.NET 11.0)
         osName: Linux
         vmImage: ubuntu-latest
         testType: Unit
-        testTargetFramework: net10.0
+        testTargetFramework: net11.0
 
 - ${{ if eq(parameters.RunFunctionalTestsOnLinux, true) }}:
   - stage:
-    displayName: Functional Tests on Linux (.NET 10.0)
+    displayName: Functional Tests on Linux (.NET 11.0)
     dependsOn: []
     jobs:
     - template: pr.job.yml
       parameters:
-        displayName: Functional Tests on Linux (.NET 10.0)
+        displayName: Functional Tests on Linux (.NET 11.0)
         osName: Linux
         vmImage: ubuntu-latest
         testType: Functional
-        testTargetFramework: net10.0
+        testTargetFramework: net11.0
         timeoutInMinutes: 30
 
 - ${{ if and(eq(parameters.RunFunctionalTestsOnLinux, true), eq(parameters.RunSdkNextTests, true)) }}:
@@ -263,29 +263,29 @@ stages:
 
 - ${{ if eq(parameters.RunUnitTestsOnMacOS, true) }}:
   - stage:
-    displayName: Unit Tests on MacOS (.NET 10.0)
+    displayName: Unit Tests on MacOS (.NET 11.0)
     dependsOn: []
     jobs:
     - template: pr.job.yml
       parameters:
-        displayName: Unit Tests on MacOS (.NET 10.0)
+        displayName: Unit Tests on MacOS (.NET 11.0)
         osName: MacOS
         vmImage: macos-latest
         testType: Unit
-        testTargetFramework: net10.0
+        testTargetFramework: net11.0
 
 - ${{ if eq(parameters.RunFunctionalTestsOnMacOS, true) }}:
   - stage:
-    displayName: Functional Tests on MacOS (.NET 10.0)
+    displayName: Functional Tests on MacOS (.NET 11.0)
     dependsOn: []
     jobs:
     - template: pr.job.yml
       parameters:
-        displayName: Functional Tests on MacOS (.NET 10.0)
+        displayName: Functional Tests on MacOS (.NET 11.0)
         osName: MacOS
         vmImage: macos-latest
         testType: Functional
-        testTargetFramework: net10.0
+        testTargetFramework: net11.0
         timeoutInMinutes: 30
 
 - ${{ if and(eq(parameters.RunFunctionalTestsOnMacOS, true), eq(parameters.RunSdkNextTests, true)) }}:
