@@ -12,11 +12,19 @@
 
     <Copy SourceFiles="@(_manifestFiles)"
           DestinationFolder="$(_manifestTargetDirectory)"
-          SkipUnchangedFiles="true" />
+          SkipUnchangedFiles="true">
+      <Output TaskParameter="DestinationFiles" ItemName="_layoutManifestFile" />
+    </Copy>
 
     <Copy SourceFiles="@(_manifestFilesLocalize)"
           DestinationFolder="$(_manifestTargetDirectory)\localize"
-          SkipUnchangedFiles="true" />
+          SkipUnchangedFiles="true">
+      <Output TaskParameter="DestinationFiles" ItemName="_layoutManifestFile" />
+    </Copy>
+
+    <!-- Manifest content is data. Don't inherit the mode of the source, which can come straight from the repository checkout. -->
+    <Exec Command="chmod 644 @(_layoutManifestFile->'&quot;%(FullPath)&quot;', ' ')"
+          Condition="!$([MSBuild]::IsOSPlatform('Windows')) and '@(_layoutManifestFile)' != ''" />
   </Target>
 
   <Import Project="..\..\..\Directory.Build.targets" />
