@@ -562,7 +562,7 @@ jobs:
     # FailFasts during the SDK crossgen layout step. Diagnoses dotnet/runtime#125699,
     # which has hit several times at GetAllowSynthesis+0x31 with no captured dump.
     # Dumps land under artifacts/log so they ride out via the existing
-    # 'Prepare BuildLogs staging directory' CopyFiles step (artifacts/log/**) and
+    # 'Copy logs to BuildLogs staging' CopyFiles step (artifacts/log/**) and
     # then the 'Publish BuildLogs' artifact.
     - pwsh: |
         $dumpDir = "${{ variables.sourcesPath }}\artifacts\log\crossgen2-dumps"
@@ -864,22 +864,29 @@ jobs:
           enableMicrobuild: true
           enableMicrobuildForMacAndLinux: true
 
+  # Keep the following two CopyFiles tasks separate to avoid scanning the entire artifacts folder
   - task: CopyFiles@2
-    displayName: Prepare BuildLogs staging directory
+    displayName: Copy logs to BuildLogs staging
     inputs:
-      SourceFolder: '$(sourcesPath)'
-      Contents: |
-        artifacts/log/**
-        artifacts/TestResults/**/*.binlog
-        artifacts/TestResults/**/*.diff
-        artifacts/TestResults/**/Updated*.txt
-        artifacts/TestResults/**/*.trx
-        artifacts/TestResults/**/*.xml
-      TargetFolder: '$(Build.ArtifactStagingDirectory)/BuildLogs'
+      SourceFolder: '$(sourcesPath)/artifacts/log'
+      Contents: '**'
+      TargetFolder: '$(Build.ArtifactStagingDirectory)/BuildLogs/artifacts/log'
       CleanTargetFolder: true
     continueOnError: true
     condition: succeededOrFailed()
-    
+
+  # Only copy test results when tests ran (skip if Run Tests was skipped, e.g. Build failed)
+  - ${{ if eq(parameters.runTests, 'True') }}:
+    - task: CopyFiles@2
+      displayName: Copy TestResults to BuildLogs staging
+      inputs:
+        SourceFolder: '$(sourcesPath)/artifacts/TestResults'
+        Contents: '**'
+        TargetFolder: '$(Build.ArtifactStagingDirectory)/BuildLogs/artifacts/TestResults'
+        CleanTargetFolder: true
+      continueOnError: true
+      condition: and(eq(variables['hasTestResults'], 'true'), succeededOrFailed())
+
   - task: CopyFiles@2
     displayName: Copy unmerged artifacts to staging directory
     inputs:
@@ -900,11 +907,11 @@ jobs:
       continueOnError: true
       condition: always()
 
-  # Only upload test results if enabled
+  # Only upload test results when tests ran (skip if Run Tests was skipped, e.g. Build failed)
   - ${{ if eq(parameters.runTests, 'True') }}:
     - task: PublishTestResults@2
       displayName: Publish Test Results
-      condition: succeededOrFailed()
+      condition: and(eq(variables['hasTestResults'], 'true'), succeededOrFailed())
       continueOnError: true
       inputs:
         testRunner: VSTest
