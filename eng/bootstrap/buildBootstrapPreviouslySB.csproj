@@ -100,7 +100,8 @@
 
     <!-- Repack tarball with new bootstrap name -->
     <Message Text="  Repacking tarball to $(NewTarballName)" Importance="High" />
-    <Exec Command="tar --numeric-owner -czf $(NewTarballName) *.nupkg *.props *.xml" WorkingDirectory="$(UnpackedTarPath)" />
+    <!-- pigz is gzip with multiple threads. Use it if it's installed. -->
+    <Exec Command="tar --numeric-owner --use-compress-program=%24(command -v pigz || echo gzip) -cf $(NewTarballName) *.nupkg *.props *.xml" WorkingDirectory="$(UnpackedTarPath)" />
   </Target>
 
   <Target Name="CopyDownloadedPackage">
