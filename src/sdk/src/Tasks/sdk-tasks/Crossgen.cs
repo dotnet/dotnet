@@ -15,14 +15,15 @@ namespace Microsoft.DotNet.Build.Tasks
     /// <remarks>
     /// Assemblies are compiled concurrently into private temporary directories. The results are copied over the
     /// input assemblies only after every compilation has succeeded, so no crossgen2 process reads a reference
-    /// assembly while it is being overwritten.
+    /// assembly while it is being overwritten. Copies of an assembly with the same references are only compiled once.
     /// </remarks>
     public sealed class Crossgen : Task, ICancelableTask
     {
         private readonly CancellationTokenSource _cancellation = new();
 
         /// <summary>
-        /// The assemblies to compile. Each assembly is replaced by its ReadyToRun image.
+        /// The assemblies to compile. Each assembly is replaced by its ReadyToRun image. The optional ReferencePaths metadata
+        /// lists directories with reference assemblies, which take precedence over <see cref="PlatformAssemblyPaths"/>.
         /// </summary>
         [Required]
         public ITaskItem[] Assemblies { get; set; }
@@ -49,9 +50,12 @@ namespace Microsoft.DotNet.Build.Tasks
         public override bool Execute()
         {
             StringComparer pathComparer = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-            string[] assemblies = Assemblies.Select(a => Path.GetFullPath(a.ItemSpec)).Distinct(pathComparer).ToArray();
+            var assemblies = Assemblies
+                .Select(a => (Path: Path.GetFullPath(a.ItemSpec), ReferencePaths: a.GetMetadata("ReferencePaths")))
+                .DistinctBy(a => a.Path, pathComparer)
+                .ToArray();
 
-            foreach (string assembly in assemblies.Where(a => !File.Exists(a)))
+            foreach ((string assembly, _) in assemblies.Where(a => !File.Exists(a.Path)))
             {
                 Log.LogError($"SourceAssembly '{assembly}' does not exist.");
             }
@@ -61,11 +65,18 @@ namespace Microsoft.DotNet.Build.Tasks
                 return false;
             }
 
+            // crossgen2 creates the same image for all copies of an assembly that have the same references.
             // Start the largest assemblies first; they take the longest to compile.
-            assemblies = assemblies.OrderByDescending(a => new FileInfo(a).Length).ToArray();
+            Compilation[] compilations = assemblies
+                .GroupBy(a => (Path.GetFileName(a.Path), a.ReferencePaths, FileHasher.ComputeFileHash(a.Path)), a => a.Path)
+                .Select(g => new Compilation(g.ToArray(), g.Key.ReferencePaths))
+                .OrderByDescending(c => new FileInfo(c.Assembly).Length)
+                .ToArray();
+
+            Log.LogMessage(MessageImportance.Normal, $"Compiling {compilations.Length} different assemblies for {assemblies.Length} files.");
 
             string tempDirPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-            var results = new CompilationResult[assemblies.Length];
+            var results = new CompilationResult[compilations.Length];
 
             try
             {
@@ -78,8 +89,8 @@ namespace Microsoft.DotNet.Build.Tasks
                 try
                 {
                     // ForEachAsync takes the assemblies one at a time and in order, so the largest ones start first.
-                    Parallel.ForEachAsync(Enumerable.Range(0, assemblies.Length), parallelOptions, async (i, cancellationToken) =>
-                        results[i] = await CompileAsync(assemblies[i], Path.Combine(tempDirPath, i.ToString(CultureInfo.InvariantCulture)), cancellationToken).ConfigureAwait(false))
+                    Parallel.ForEachAsync(Enumerable.Range(0, compilations.Length), parallelOptions, async (i, cancellationToken) =>
+                        results[i] = await CompileAsync(compilations[i], Path.Combine(tempDirPath, i.ToString(CultureInfo.InvariantCulture)), cancellationToken).ConfigureAwait(false))
                         .GetAwaiter().GetResult();
                 }
                 catch (OperationCanceledException)
@@ -98,13 +109,15 @@ namespace Microsoft.DotNet.Build.Tasks
                     return false;
                 }
 
-                // Copy both the ReadyToRun image and its symbols next to the input assembly.
+                // Copy both the ReadyToRun image and its symbols next to the input assemblies.
                 foreach (CompilationResult result in results)
                 {
-                    string destination = Path.GetDirectoryName(result.Assembly);
                     foreach (string file in Directory.GetFiles(result.OutputDirectory))
                     {
-                        File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
+                        foreach (string assembly in result.Compilation.Assemblies)
+                        {
+                            File.Copy(file, Path.Combine(Path.GetDirectoryName(assembly), Path.GetFileName(file)), overwrite: true);
+                        }
                     }
                 }
 
@@ -126,7 +139,7 @@ namespace Microsoft.DotNet.Build.Tasks
             }
         }
 
-        private async ValueTask<CompilationResult> CompileAsync(string assembly, string outputDirectory, CancellationToken cancellationToken)
+        private async ValueTask<CompilationResult> CompileAsync(Compilation compilation, string outputDirectory, CancellationToken cancellationToken)
         {
             Directory.CreateDirectory(outputDirectory);
 
@@ -138,7 +151,7 @@ namespace Microsoft.DotNet.Build.Tasks
                 RedirectStandardError = true,
             };
 
-            foreach (string argument in GetArguments(assembly, Path.Combine(outputDirectory, Path.GetFileName(assembly))))
+            foreach (string argument in GetArguments(compilation, Path.Combine(outputDirectory, Path.GetFileName(compilation.Assembly))))
             {
                 startInfo.ArgumentList.Add(argument);
             }
@@ -149,17 +162,17 @@ namespace Microsoft.DotNet.Build.Tasks
             {
                 // Kills crossgen2 when canceled. crossgen2 doesn't start child processes.
                 ProcessTextOutput output = await Process.RunAndCaptureTextAsync(startInfo, cancellationToken).ConfigureAwait(false);
-                return new CompilationResult(assembly, outputDirectory, commandLine, output.ExitStatus.ExitCode, output.StandardOutput, output.StandardError, StartError: null);
+                return new CompilationResult(compilation, outputDirectory, commandLine, output.ExitStatus.ExitCode, output.StandardOutput, output.StandardError, StartError: null);
             }
             catch (Exception e) when (e is Win32Exception or InvalidOperationException)
             {
-                return new CompilationResult(assembly, outputDirectory, commandLine, -1, string.Empty, string.Empty, e.Message);
+                return new CompilationResult(compilation, outputDirectory, commandLine, -1, string.Empty, string.Empty, e.Message);
             }
         }
 
-        private IEnumerable<string> GetArguments(string sourceAssembly, string outputPath)
+        private IEnumerable<string> GetArguments(Compilation compilation, string outputPath)
         {
-            yield return sourceAssembly;
+            yield return compilation.Assembly;
             yield return "-o";
             yield return outputPath;
             yield return "--targetos";
@@ -167,13 +180,11 @@ namespace Microsoft.DotNet.Build.Tasks
             yield return "--targetarch";
             yield return TargetArchitecture;
 
-            if (PlatformAssemblyPaths != null)
+            string[] referencePaths = compilation.ReferencePaths.Split(';', StringSplitOptions.RemoveEmptyEntries);
+            foreach (string referencePath in referencePaths.Concat((PlatformAssemblyPaths ?? []).Select(p => p.ItemSpec)))
             {
-                foreach (ITaskItem platformAssemblyPath in PlatformAssemblyPaths)
-                {
-                    yield return "-r";
-                    yield return $"{platformAssemblyPath.ItemSpec}{Path.DirectorySeparatorChar}*.dll";
-                }
+                yield return "-r";
+                yield return $"{referencePath}{Path.DirectorySeparatorChar}*.dll";
             }
 
             yield return RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "--pdb" : "--perfmap";
@@ -185,7 +196,7 @@ namespace Microsoft.DotNet.Build.Tasks
 
             if (result.StartError != null)
             {
-                Log.LogError($"Failed to start crossgen2 for '{result.Assembly}': {result.StartError}");
+                Log.LogError($"Failed to start crossgen2 for '{result.Compilation.Assembly}': {result.StartError}");
                 return;
             }
 
@@ -205,14 +216,20 @@ namespace Microsoft.DotNet.Build.Tasks
 
             if (result.ExitCode != 0 && !loggedError)
             {
-                Log.LogError($"crossgen2 exited with code {result.ExitCode} while compiling '{result.Assembly}'.");
+                Log.LogError($"crossgen2 exited with code {result.ExitCode} while compiling '{result.Compilation.Assembly}'.");
             }
         }
 
         private static string[] SplitLines(string text) => text.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
 
+        /// <param name="Assemblies">The copies of the assembly. Only the first one is compiled.</param>
+        private sealed record Compilation(string[] Assemblies, string ReferencePaths)
+        {
+            public string Assembly => Assemblies[0];
+        }
+
         private sealed record CompilationResult(
-            string Assembly,
+            Compilation Compilation,
             string OutputDirectory,
             string CommandLine,
             int ExitCode,
