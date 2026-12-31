@@ -193,11 +193,18 @@
     </PropertyGroup>
   </Target>
 
+  <!-- The task host prevents MSBuild processes that outlive the build from locking the live-built task assembly.
+       CI doesn't use node reuse, so all processes end with the build and the task runs in-process there. Only an
+       in-process task can yield its node, which lets other projects build while the linker runs. -->
+  <PropertyGroup>
+    <_ILLinkTaskFactory Condition="'$(ContinuousIntegrationBuild)' != 'true'">TaskHostFactory</_ILLinkTaskFactory>
+  </PropertyGroup>
+
   <!-- Examines the "input assembly" for IL that is unreachable from public API and trims that,
        rewriting the assembly to an "output assembly" -->
   <UsingTask TaskName="ILLink"
              AssemblyFile="$(ILLinkTasksAssembly)"
-             TaskFactory="TaskHostFactory"
+             TaskFactory="$(_ILLinkTaskFactory)"
              Condition="'$(ILLinkTasksAssembly)' != ''" />
   <Target Name="ILLinkTrimAssembly"
           Condition="'$(ILLinkTrimAssembly)' == 'true'"
@@ -268,6 +275,7 @@
             RootAssemblyNames="@(ILLinkTrimInputAssembly)"
             OutputDirectory="$(ILLinkTrimOutputPath)"
             ExtraArgs="$(ILLinkArgs)"
+            YieldDuringToolExecution="true"
             ToolExe="$(_DotNetHostFileName)"
             ToolPath="$(_DotNetHostDirectory)" />
   </Target>
