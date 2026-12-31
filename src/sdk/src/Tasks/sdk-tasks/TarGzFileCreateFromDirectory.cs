@@ -35,11 +35,6 @@ namespace Microsoft.DotNet.Build.Tasks
         public bool NormalizeSourceBuildOwnership { get; set; }
 
         /// <summary>
-        /// Whether to remove the other-write bit from archive entries using GNU tar.
-        /// </summary>
-        public bool RemoveOtherWritePermission { get; set; }
-
-        /// <summary>
         /// An item group of regular expressions for content to exclude from the archive.
         /// </summary>
         public ITaskItem[] ExcludePatterns { get; set; }
@@ -124,9 +119,7 @@ namespace Microsoft.DotNet.Build.Tasks
                 ? "--numeric-owner --owner=2001 --group=2001 "
                 : string.Empty;
 
-            string modeArguments = RemoveOtherWritePermission ? "--mode=o-w " : string.Empty;
-
-            return $"{ownershipArguments}{modeArguments}-czf {DestinationArchive}";
+            return $"{ownershipArguments}-czf {DestinationArchive}";
         }
 
         private string GetExcludes()
