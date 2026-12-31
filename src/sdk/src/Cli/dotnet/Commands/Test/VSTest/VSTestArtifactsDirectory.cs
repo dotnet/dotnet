@@ -73,7 +73,8 @@ internal static class VSTestArtifactsDirectory
     /// vstest.console falls back to choosing the location itself, so the test run still works; only the artifact
     /// post-processing the SDK would have driven is skipped.
     /// </remarks>
-    internal static string? GetOrCreate()
+    /// <param name="candidatePathFactory">A seam for tests that cannot otherwise simulate base directory resolution failures.</param>
+    internal static string? GetOrCreate(Func<string>? candidatePathFactory = null)
     {
         if (Volatile.Read(ref s_path) is { } existing)
         {
@@ -94,11 +95,13 @@ internal static class VSTestArtifactsDirectory
             {
                 try
                 {
-                    s_path = Create(NewCandidatePath);
+                    s_path = Create(candidatePathFactory ?? NewCandidatePath);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                catch (Exception ex)
                 {
-                    // Only worth one attempt per invocation: every caller would hit the same cause.
+                    // Any failure here - not only the I/O ones Create anticipates - must leave the test run to
+                    // vstest.console rather than fail the command: the directory is an optimization, not a
+                    // requirement. Only worth one attempt per invocation: every caller would hit the same cause.
                     s_creationFailed = true;
                     VSTestTrace.SafeWriteTrace(() => $"Could not create an artifacts directory, vstest.console will choose one: \n{ex}");
                 }
@@ -165,7 +168,7 @@ internal static class VSTestArtifactsDirectory
                     return path;
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (IsDirectoryFailure(ex))
             {
                 VSTestTrace.SafeWriteTrace(() => $"Could not create artifacts directory '{path}': \n{ex}");
                 RemoveRejectedDirectory(path, created);
@@ -300,11 +303,20 @@ internal static class VSTestArtifactsDirectory
 
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (IsDirectoryFailure(ex))
         {
             return false;
         }
     }
+
+    /// <summary>
+    /// Besides the usual I/O failures, the Windows ACL APIs report a file system without security support - FAT,
+    /// exFAT, some network shares - as <see cref="NotSupportedException"/>, and unexpected Win32 errors as
+    /// <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>. All of them mean only that this
+    /// candidate cannot be used, so they are handled like an I/O failure: cleaned up, and retried or traced.
+    /// </summary>
+    private static bool IsDirectoryFailure(Exception ex) =>
+        ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException or ArgumentException;
 
     /// <summary>
     /// Verifies that <see cref="NewOwnerOnlySecurity"/>'s rule - and nothing else - is in effect: no inherited
@@ -383,16 +395,13 @@ internal static class VSTestArtifactsDirectory
     /// </remarks>
     /// <exception cref="IOException">
     /// On Linux, when <c>/run/user/&lt;uid&gt;</c> does not exist - for example in a container or a CI agent with
-    /// no systemd-logind session - or geteuid() itself could not be called. Falling back to the shared system
+    /// no systemd-logind session - or geteuid() itself could not be called. On Windows, when the current user's
+    /// local application data folder does not exist or could not be resolved. Falling back to the shared system
     /// temporary directory there would silently defeat the entire point of this class: giving every caller of
     /// <see cref="GetOrCreate"/> a private directory, not the one every other process on the machine can also
     /// read from. Callers already treat a failure to produce a base directory the same as a failure to create
     /// the directory itself: <see cref="GetOrCreate"/> catches it, traces it, and lets vstest.console choose its
     /// own location instead.
-    /// </exception>
-    /// <exception cref="GracefulException">
-    /// On Windows, when the current user's local application data folder does not exist or could not be resolved.
-    /// Unlike Linux this fails the run rather than being traced: <see cref="GetOrCreate"/> does not catch it.
     /// </exception>
     internal /*internal for testing*/ static string GetBaseDirectory()
     {
@@ -440,14 +449,14 @@ internal static class VSTestArtifactsDirectory
     /// <summary>
     /// Environment.GetFolderPath returns an empty string, not an exception, when the folder it resolves does not
     /// exist - for example when USERPROFILE points at a profile without AppData\Local. Falling back to the system
-    /// temporary directory there would silently defeat the purpose of this class, so the run fails with a message
-    /// that names the override instead.
+    /// temporary directory there would silently defeat the purpose of this class, so an IOException with an
+    /// override hint lets GetOrCreate trace the failure and continue without an artifacts directory instead.
     /// </summary>
     internal /*internal for testing*/ static string ResolveWindowsBaseDirectory(string? localApplicationData)
     {
         if (string.IsNullOrEmpty(localApplicationData))
         {
-            throw new GracefulException(
+            throw new IOException(
                 $"Could not determine a private base directory for the test run: the current user's local application data folder does not exist or could not be resolved. Set the {BaseDirectoryEnvironmentVariableName} environment variable to the directory the artifacts directory should be created under.");
         }
 
