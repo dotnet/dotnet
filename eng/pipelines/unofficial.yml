@@ -82,17 +82,29 @@ extends:
       ${{ variables.alpineContainerName }}:
         image: ${{ variables.alpineContainerImage }}
         options: ${{ variables.defaultContainerOptions }}
+      ${{ variables.alpineContainerNamePrevious }}:
+        image: ${{ variables.alpineContainerImagePrevious }}
+        options: ${{ variables.defaultContainerOptions }}
       ${{ variables.centOSStreamContainerName }}:
         image: ${{ variables.centOSStreamContainerImage }}
         options: ${{ variables.defaultContainerOptions }}
       ${{ variables.fedoraContainerName }}:
         image: ${{ variables.fedoraContainerImage }}
         options: ${{ variables.defaultContainerOptions }}
+      ${{ variables.fedoraContainerNamePrevious }}:
+        image: ${{ variables.fedoraContainerImagePrevious }}
+        options: ${{ variables.defaultContainerOptions }}
       ${{ variables.ubuntuContainerName }}:
         image: ${{ variables.ubuntuContainerImage }}
         options: ${{ variables.defaultContainerOptions }}
+      ${{ variables.ubuntuContainerNamePrevious }}:
+        image: ${{ variables.ubuntuContainerImagePrevious }}
+        options: ${{ variables.defaultContainerOptions }}
       ${{ variables.ubuntuArmContainerName }}:
         image: ${{ variables.ubuntuArmContainerImage }}
+        options: ${{ variables.defaultContainerOptions }}
+      ${{ variables.ubuntuArmContainerNamePrevious }}:
+        image: ${{ variables.ubuntuArmContainerImagePrevious }}
         options: ${{ variables.defaultContainerOptions }}
       ${{ variables.azurelinuxBuildContainerName }}:
         image: ${{ variables.azurelinuxBuildContainerImage }}
