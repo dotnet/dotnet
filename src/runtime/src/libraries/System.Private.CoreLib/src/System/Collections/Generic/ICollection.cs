@@ -6,9 +6,9 @@ namespace System.Collections.Generic
 {
     // Base interface for all collections, defining enumerators, size, and
     // synchronization methods.
-    public interface ICollection<T> : IEnumerable<T>
+    public interface ICollection<T> : IReadOnlyCollection<T>
     {
-        int Count
+        new int Count
         {
             get;
         }
@@ -29,5 +29,7 @@ namespace System.Collections.Generic
         void CopyTo(T[] array, int arrayIndex);
 
         bool Remove(T item);
+
+        int IReadOnlyCollection<T>.Count => Count;
     }
 }
