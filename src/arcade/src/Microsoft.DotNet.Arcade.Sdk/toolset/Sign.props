@@ -85,6 +85,9 @@
     <FileExtensionSignInfo Include=".ps1;.psd1;.psm1;.psc1;.py" CertificateName="Microsoft400" />
     <FileExtensionSignInfo Include=".dll;.exe;.mibc;.msi;.cab" CertificateName="Microsoft400" />
     <FileExtensionSignInfo Include=".nupkg" CertificateName="NuGet" />
+    <!-- Symbol packages are published to symbol servers/feeds, not nuget.org, and don't need a NuGet signature.
+         They are still unpacked so that the binaries they contain get signed. -->
+    <FileExtensionSignInfo Include=".symbols.nupkg" CertificateName="None" />
     <FileExtensionSignInfo Include=".vsix" CertificateName="VsixSHA2" />
     <FileExtensionSignInfo Include=".zip" CertificateName="None" />
     <FileExtensionSignInfo Include=".tgz" CertificateName="None" />

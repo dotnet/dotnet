@@ -16,6 +16,7 @@
       DotNetEngDirectory="$(RepositoryEngineeringDir)"
       SignableSourceBuiltAssets="@(SignableSourceBuiltAsset)"
       LogsDirectory="$(ArtifactsLogDir)"
+      IntermediateDirectory="$(BaseIntermediateOutputPath)"
       SignProperties="$(SignProperties)"
       OfficialBuildId="$(OfficialBuildId)" />
   </Target>
@@ -39,15 +40,16 @@
     <ItemGroup>
       <!-- Sdk tarball -->
       <SignableSourceBuiltSdkTarball Include="$(SourceBuiltPublishAssetsDir)/$(SourceBuiltSdkTarballName)-*$(ArchiveExtension)" />
-      <SignableSourceBuiltAsset Include="@(SignableSourceBuiltSdkTarball)" />
+      <SignableSourceBuiltAsset Include="@(SignableSourceBuiltSdkTarball)" SigningGroup="binaries" />
 
       <!-- PSB artifacts -->
       <SignableSourceBuiltArtifactsTarball Include="$(SourceBuiltPublishAssetsDir)/$(SourceBuiltArtifactsTarballName).*$(ArchiveExtension)" />
-      <SignableSourceBuiltAsset Include="@(SignableSourceBuiltArtifactsTarball)" />
+      <SignableSourceBuiltAsset Include="@(SignableSourceBuiltArtifactsTarball)" SigningGroup="binaries" />
 
-      <!-- Source tarball -->
+      <!-- Source tarball. The signing service needs longer for such a large archive than for all the binaries together.
+           Sign it in parallel, as MicroBuild would otherwise only start with it once all the binaries are submitted. -->
       <SignableSourceBuiltSourceArtifact Include="$(SourceBuiltPublishAssetsDir)/$(SourceBuiltSourceArtifactName)-*$(ArchiveExtension)" />
-      <SignableSourceBuiltAsset Include="@(SignableSourceBuiltSourceArtifact)" />
+      <SignableSourceBuiltAsset Include="@(SignableSourceBuiltSourceArtifact)" SigningGroup="source" />
     </ItemGroup>
 
     <Error Text="$(SourceBuiltSdkTarballName) artifact count is @(SignableSourceBuiltSdkTarball->Count()) and should be 1" Condition="@(SignableSourceBuiltSdkTarball->Count()) != 1"/>

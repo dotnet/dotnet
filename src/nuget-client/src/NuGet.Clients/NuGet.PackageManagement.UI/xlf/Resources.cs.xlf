@@ -579,7 +579,7 @@
       </trans-unit>
       <trans-unit id="Label_Installed_DeprecatedWarning_Single">
         <source>You have 1 deprecated package version installed.</source>
-        <target state="new">You have 1 deprecated package version installed.</target>
+        <target state="translated">Máte nainstalovanou 1 zastaralou verzi balíčku.</target>
         <note />
       </trans-unit>
       <trans-unit id="Label_Installed_VulnerableAndDeprecatedWarning">
@@ -589,17 +589,17 @@
       </trans-unit>
       <trans-unit id="Label_Installed_VulnerableAndDeprecatedWarning_SingleBoth">
         <source>You have 1 vulnerable package version and 1 deprecated package version installed.</source>
-        <target state="new">You have 1 vulnerable package version and 1 deprecated package version installed.</target>
+        <target state="translated">Máte nainstalovanou 1 zranitelnou verzi balíčku a 1 zastaralou verzi balíčku.</target>
         <note />
       </trans-unit>
       <trans-unit id="Label_Installed_VulnerableAndDeprecatedWarning_SingleDeprecated">
         <source>You have {0} vulnerable package versions and 1 deprecated package version installed.</source>
-        <target state="new">You have {0} vulnerable package versions and 1 deprecated package version installed.</target>
+        <target state="translated">Máte nainstalované {0} ohrožené verze balíčku a 1 zastaralou verzi balíčku.</target>
         <note>{0} is the number of installed vulnerable package versions (always more than 1)</note>
       </trans-unit>
       <trans-unit id="Label_Installed_VulnerableAndDeprecatedWarning_SingleVulnerable">
         <source>You have 1 vulnerable package version and {0} deprecated package versions installed.</source>
-        <target state="new">You have 1 vulnerable package version and {0} deprecated package versions installed.</target>
+        <target state="translated">Máte 1 ohroženou verzi balíčku a nainstalované {0} zastaralé verze balíčku.</target>
         <note>{0} is the number of installed deprecated package versions (always more than 1)</note>
       </trans-unit>
       <trans-unit id="Label_Installed_VulnerableWarning">

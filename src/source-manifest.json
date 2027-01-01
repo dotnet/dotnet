@@ -1,16 +1,16 @@
 {
   "repositories": [
     {
-      "barId": 346562,
+      "barId": 347397,
       "path": "arcade",
       "remoteUri": "https://github.com/dotnet/arcade",
-      "commitSha": "6a3321b369ab219abd98f7fe7d97282d9591a0a2"
+      "commitSha": "12cc5c359b6fdff42d0df483027fd00ba55fe39c"
     },
     {
-      "barId": 346877,
+      "barId": 347390,
       "path": "aspnetcore",
       "remoteUri": "https://github.com/dotnet/aspnetcore",
-      "commitSha": "09ea8f65fd8448fb02fa479a50306441509b3540"
+      "commitSha": "ab7a737960a4fd90a4aa0a62e27b37be5fd7251a"
     },
     {
       "barId": 345361,
@@ -31,16 +31,16 @@
       "commitSha": "cf671b48b76ea198ea12f8d7d8cf4c042fdbc848"
     },
     {
-      "barId": 346527,
+      "barId": 347402,
       "path": "diagnostics",
       "remoteUri": "https://github.com/dotnet/diagnostics",
-      "commitSha": "5e7c131a6f7106a8e7af756a620db7b58f83267c"
+      "commitSha": "75ffbb6762d798e1f7478516b08235333ce1e5f2"
     },
     {
-      "barId": 346898,
+      "barId": 347216,
       "path": "efcore",
       "remoteUri": "https://github.com/dotnet/efcore",
-      "commitSha": "633708bd15787fa734ec2de7f3ae43b8093b8ea4"
+      "commitSha": "3ee9c3f6a895da5e9888d8c44b5710d9d2761f9e"
     },
     {
       "barId": 347469,
@@ -49,16 +49,16 @@
       "commitSha": "a5da71cff52416e1ca1926640b458c7505115e2d"
     },
     {
-      "barId": 346669,
+      "barId": 346965,
       "path": "msbuild",
       "remoteUri": "https://github.com/dotnet/msbuild",
-      "commitSha": "faa6c3e1164222614ffbf105f6d7e6675d12d6fd"
+      "commitSha": "a7b6af355f101427db71fe56264a6663444654b2"
     },
     {
-      "barId": 346871,
+      "barId": 347299,
       "path": "nuget-client",
       "remoteUri": "https://github.com/nuget/nuget.client",
-      "commitSha": "b9583fa8e2a75ef624c8a351c0e6057012ef7b03"
+      "commitSha": "c818110d3e29217adde422e18795b09f7c8928f6"
     },
     {
       "barId": 346012,
@@ -67,10 +67,10 @@
       "commitSha": "681e4bf000d5aec38c2b321d58e5cb0e73a897b6"
     },
     {
-      "barId": 346895,
+      "barId": 347399,
       "path": "runtime",
       "remoteUri": "https://github.com/dotnet/runtime",
-      "commitSha": "09091c65dd8c7b879706b4136f539ca4269a5658"
+      "commitSha": "a9be5af1236bc6a38625da6b874a910c638d9da4"
     },
     {
       "barId": 345363,
@@ -97,16 +97,16 @@
       "commitSha": "ec081bf5b321455c0778c96ae3d620a03e670dc0"
     },
     {
-      "barId": 346186,
+      "barId": 347328,
       "path": "symreader",
       "remoteUri": "https://github.com/dotnet/symreader",
-      "commitSha": "a3fa735bb77159fc0f9aa4e9eb14c6ba73febbb7"
+      "commitSha": "d453e32adc32e39b2c5d303498f4e68c99e71e1b"
     },
     {
-      "barId": 346314,
+      "barId": 347278,
       "path": "vstest",
       "remoteUri": "https://github.com/microsoft/vstest",
-      "commitSha": "78549286378bab2b150df906e28bde328ce6fd5b"
+      "commitSha": "ca2843df005441d80b07295461e30893e39ddc71"
     },
     {
       "barId": 346468,

@@ -8,6 +8,7 @@ using NuGet.Common;
 using NuGet.Packaging;
 using NuGet.Packaging.Signing;
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
 using System.Diagnostics;
@@ -15,17 +16,25 @@ using System.Linq;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using Microsoft.DotNet.Build.Tasks.Installers;
+using Task = System.Threading.Tasks.Task;
 
 namespace Microsoft.DotNet.SignTool;
 
 internal class VerifySignatures
 {
+    internal const int MaxDownloadAttempts = 7;
+
     private static readonly HttpClient client = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
+    private static readonly object publicKeysLock = new();
+    private static Task publicKeysImport;
+
     internal static SigningStatus IsSignedDeb(TaskLoggingHelper log, string filePath)
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -40,15 +49,13 @@ internal class VerifySignatures
         // https://microsoft.sharepoint.com/teams/prss/esrp/info/SitePages/Linux%20GPG%20Signing.aspx
         try
         {
-            DownloadAndConfigurePublicKeys(tempDir);
-
             string debianBinary = ExtractDebContainerEntry(filePath, "debian-binary", tempDir);
             string controlTar = ExtractDebContainerEntry(filePath, "control.tar", tempDir);
             string dataTar = ExtractDebContainerEntry(filePath, "data.tar", tempDir);
             RunCommand($"cat {debianBinary} {controlTar} {dataTar} > {tempDir}/combined-contents");
 
             string gpgOrigin = ExtractDebContainerEntry(filePath, "_gpgorigin", tempDir);
-            return GPGVerifySignature(gpgOrigin, $"{tempDir}/combined-contents");
+            return GPGVerifySignature(log, filePath, gpgOrigin, $"{tempDir}/combined-contents");
         }
         catch(Exception e)
         {
@@ -74,8 +81,6 @@ internal class VerifySignatures
 
         try
         {
-            DownloadAndConfigurePublicKeys(tempDir);
-
             string signableContent = Path.Combine(tempDir, "signableContent");
             string pgpSignableContent = Path.Combine(tempDir, "pgpSignableContent");
 
@@ -98,7 +103,7 @@ internal class VerifySignatures
                 RpmPackage.GetSignableContent(rpmPackageStream).CopyTo(signableContentStream);
             }
 
-            return GPGVerifySignature(pgpSignableContent, signableContent);
+            return GPGVerifySignature(log, filePath, pgpSignableContent, signableContent);
         }
         catch (Exception e)
         {
@@ -168,6 +173,167 @@ internal class VerifySignatures
         }
     }
 
+    /// <summary>
+    /// Checks if a Mach-O file is already signed by Microsoft and wasn't modified afterwards. Everything else still needs
+    /// to be signed: SignCheck doesn't accept other signers or a wrong timestamp, and the ad-hoc signatures that linkers
+    /// add have no signer.
+    /// </summary>
+    internal static SigningStatus IsSignedMachO(string filePath)
+    {
+        try
+        {
+            return IsSignedMachO(File.ReadAllBytes(filePath)) ? SigningStatus.Signed : SigningStatus.NotSigned;
+        }
+        catch (Exception e) when (e is ArgumentException or CryptographicException)
+        {
+            // The file has invalid offsets or lengths, or an invalid signature.
+            return SigningStatus.Unknown;
+        }
+    }
+
+    private static bool IsSignedMachO(ReadOnlySpan<byte> file)
+    {
+        const uint MachO64Magic = 0xFEEDFACF;
+        const uint LC_CODE_SIGNATURE = 0x1D;
+        const uint CSMAGIC_EMBEDDED_SIGNATURE = 0xFADE0CC0;
+        const uint CSSLOT_CODEDIRECTORY = 0;
+        const uint CSSLOT_INFOSLOT = 1;
+        const uint CSSLOT_SIGNATURESLOT = 0x10000;
+        const int BlobHeaderSize = 8;
+
+        // The load commands follow the header. One of them points to the code signature.
+        ReadOnlySpan<byte> command = file.Slice(BinaryPrimitives.ReadUInt32LittleEndian(file) == MachO64Magic ? 32 : 28);
+        uint remainingCommands = BinaryPrimitives.ReadUInt32LittleEndian(file.Slice(16));
+        while (remainingCommands > 0 && BinaryPrimitives.ReadUInt32LittleEndian(command) != LC_CODE_SIGNATURE)
+        {
+            command = command.Slice(BinaryPrimitives.ReadInt32LittleEndian(command.Slice(4)));
+            remainingCommands--;
+        }
+
+        if (remainingCommands == 0)
+        {
+            return false;
+        }
+
+        // The code signature is big-endian and contains several blobs.
+        ReadOnlySpan<byte> signature = file.Slice(
+            BinaryPrimitives.ReadInt32LittleEndian(command.Slice(8)),
+            BinaryPrimitives.ReadInt32LittleEndian(command.Slice(12)));
+        if (BinaryPrimitives.ReadUInt32BigEndian(signature) != CSMAGIC_EMBEDDED_SIGNATURE)
+        {
+            return false;
+        }
+
+        signature = signature.Slice(0, BinaryPrimitives.ReadInt32BigEndian(signature.Slice(4)));
+        ReadOnlySpan<byte> codeDirectory = FindMachOSignatureBlob(signature, CSSLOT_CODEDIRECTORY);
+        ReadOnlySpan<byte> cms = FindMachOSignatureBlob(signature, CSSLOT_SIGNATURESLOT);
+        if (cms.Length == 0 || cms.Length == BlobHeaderSize)
+        {
+            return false;
+        }
+
+        // The CMS signature covers the code directory. Throws if they don't match.
+        var signedCms = new SignedCms(new ContentInfo(codeDirectory.ToArray()), detached: true);
+        signedCms.Decode(cms.Slice(BlobHeaderSize).ToArray());
+        signedCms.CheckSignature(verifySignatureOnly: true);
+
+        string signer = signedCms.SignerInfos[0].Certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false);
+        if (!signer.StartsWith("Developer ID Application: Microsoft Corporation", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!HasMatchingTimestamp(signedCms.SignerInfos[0]))
+        {
+            return false;
+        }
+
+        // The code directory contains the hashes of all pages in front of the code signature.
+        int hashOffset = BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(16));
+        int pageCount = BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(28));
+        ReadOnlySpan<byte> code = file.Slice(0, BinaryPrimitives.ReadInt32BigEndian(codeDirectory.Slice(32)));
+        int pageSize = 1 << codeDirectory.Slice(39, 1)[0];
+        for (int i = 0; i < pageCount; i++)
+        {
+            ReadOnlySpan<byte> page = code.Slice(i * pageSize, Math.Min(pageSize, code.Length - i * pageSize));
+            if (!GetHash(codeDirectory, hashOffset, i).SequenceEqual(SHA256.HashData(page)))
+            {
+                return false;
+            }
+        }
+
+        // The hashes of the other blobs, for example the entitlements, are in front of the page hashes in reverse order.
+        uint otherBlobCount = BinaryPrimitives.ReadUInt32BigEndian(codeDirectory.Slice(24));
+        for (uint slot = 1; slot <= otherBlobCount; slot++)
+        {
+            ReadOnlySpan<byte> expectedHash = GetHash(codeDirectory, hashOffset, -(int)slot);
+            ReadOnlySpan<byte> blob = FindMachOSignatureBlob(signature, slot);
+
+            // An embedded Info.plist has a hash but no blob, because it's part of the code.
+            bool isValid = blob.IsEmpty
+                ? slot == CSSLOT_INFOSLOT || expectedHash.IndexOfAnyExcept((byte)0) < 0
+                : expectedHash.SequenceEqual(SHA256.HashData(blob));
+            if (!isValid)
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        static ReadOnlySpan<byte> GetHash(ReadOnlySpan<byte> codeDirectory, int hashOffset, int index)
+            => codeDirectory.Slice(hashOffset + index * SHA256.HashSizeInBytes, SHA256.HashSizeInBytes);
+    }
+
+    /// <summary>
+    /// Checks if the timestamp of a Mach-O signature is at most three minutes apart from the signing time. codesign reports
+    /// a larger difference as an error, also when it replaces the signature on a user's machine.
+    /// </summary>
+    private static bool HasMatchingTimestamp(SignerInfo signer)
+    {
+        const string TimestampTokenOid = "1.2.840.113549.1.9.16.2.14";
+
+        DateTimeOffset? signingTime = null;
+        foreach (CryptographicAttributeObject attribute in signer.SignedAttributes)
+        {
+            if (attribute.Values[0] is Pkcs9SigningTime value)
+            {
+                signingTime = value.SigningTime;
+            }
+        }
+
+        DateTimeOffset? timestamp = null;
+        foreach (CryptographicAttributeObject attribute in signer.UnsignedAttributes)
+        {
+            if (attribute.Oid.Value == TimestampTokenOid &&
+                Rfc3161TimestampToken.TryDecode(attribute.Values[0].RawData, out Rfc3161TimestampToken token, out _))
+            {
+                timestamp = token.TokenInfo.Timestamp;
+            }
+        }
+
+        return (signingTime - timestamp)?.Duration() <= TimeSpan.FromMinutes(3);
+    }
+
+    /// <summary>
+    /// Finds a blob in the index of a Mach-O code signature, which contains a slot and an offset for each blob.
+    /// </summary>
+    private static ReadOnlySpan<byte> FindMachOSignatureBlob(ReadOnlySpan<byte> signature, uint slot)
+    {
+        int blobCount = BinaryPrimitives.ReadInt32BigEndian(signature.Slice(8));
+        for (int i = 0; i < blobCount; i++)
+        {
+            ReadOnlySpan<byte> entry = signature.Slice(12 + i * 8);
+            if (BinaryPrimitives.ReadUInt32BigEndian(entry) == slot)
+            {
+                ReadOnlySpan<byte> blob = signature.Slice(BinaryPrimitives.ReadInt32BigEndian(entry.Slice(4)));
+                return blob.Slice(0, BinaryPrimitives.ReadInt32BigEndian(blob.Slice(4)));
+            }
+        }
+
+        return default;
+    }
+
     internal static SigningStatus IsWixSigned(string fullPath)
     {
         X509Certificate2 certificate;
@@ -221,31 +387,78 @@ internal class VerifySignatures
         }
     }
 
-    private static void DownloadAndConfigurePublicKeys(string tempDir)
+    /// <summary>
+    /// Imports the public keys once per process. Builds verify many packages, so downloading the keys
+    /// for each of them makes it likely that a request fails.
+    /// </summary>
+    private static void ImportPublicKeys(TaskLoggingHelper log)
+    {
+        lock (publicKeysLock)
+        {
+            publicKeysImport ??= Task.Run(() => DownloadAndImportPublicKeysAsync(log));
+        }
+
+        publicKeysImport.GetAwaiter().GetResult();
+    }
+
+    private static async Task DownloadAndImportPublicKeysAsync(TaskLoggingHelper log)
     {
         string[] keyUrls = new string[]
         {
             "https://packages.microsoft.com/keys/microsoft.asc", // SHA-1 Microsoft public key
             "https://packages.microsoft.com/keys/microsoft-2025.asc", // Microsoft public key for new repos not compatible with SHA-1
             "https://packages.microsoft.com/keys/microsoft-rolling.asc", // Non-SHA1 Microsoft public keys for non-Azure Linux distributions
-            "https://raw.githubusercontent.com/microsoft/azurelinux/3.0/SPECS/azurelinux-repos/MICROSOFT-RPM-GPG-KEY" // Azure linux public key
+            "https://packages.microsoft.com/azurelinux/3.0/prod/base/x86_64/repodata/repomd.xml.key" // Azure linux public key
         };
-        foreach (string keyUrl in keyUrls)
+
+        string tempDir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(tempDir);
+        try
         {
-            string keyPath = Path.Combine(tempDir, Path.GetFileName(keyUrl));
-            using (Stream stream = client.GetStreamAsync(keyUrl).Result)
+            foreach (string keyUrl in keyUrls)
             {
-                using (FileStream fileStream = File.Create(keyPath))
-                {
-                    stream.CopyTo(fileStream);
-                }
+                string keyPath = Path.Combine(tempDir, Path.GetFileName(keyUrl));
+                File.WriteAllBytes(keyPath, await DownloadWithRetryAsync(client, keyUrl, TimeSpan.FromSeconds(1), log));
+                RunCommand($"gpg --import {keyPath}");
             }
-            RunCommand($"gpg --import {keyPath}");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
         }
     }
 
-    private static SigningStatus GPGVerifySignature(string signatureFile, string contentFile)
+    internal static async Task<byte[]> DownloadWithRetryAsync(HttpClient client, string url, TimeSpan initialDelay, TaskLoggingHelper log)
     {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await client.GetByteArrayAsync(url);
+            }
+            catch (Exception e) when (IsDownloadError(e) && attempt < MaxDownloadAttempts)
+            {
+                TimeSpan delay = initialDelay * Math.Pow(2, attempt - 1);
+                log.LogMessage(MessageImportance.High, $"Failed to download {url}, trying again in {delay.TotalSeconds} s: {e.Message}");
+                await Task.Delay(delay);
+            }
+        }
+    }
+
+    private static bool IsDownloadError(Exception e) => e is HttpRequestException or TaskCanceledException;
+
+    private static SigningStatus GPGVerifySignature(TaskLoggingHelper log, string filePath, string signatureFile, string contentFile)
+    {
+        try
+        {
+            ImportPublicKeys(log);
+        }
+        catch (Exception e) when (IsDownloadError(e))
+        {
+            log.LogError($"The signature of {filePath} can't be verified, because the public keys can't be downloaded: {e.Message}");
+            return SigningStatus.Unknown;
+        }
+
         // 'gpg --verify' will return a non-zero exit code if the signature is invalid
         // We don't want to throw an exception in that case, so we pass throwOnError: false
         string output = RunCommand($"gpg --verify {signatureFile} {contentFile}", throwOnError: false);

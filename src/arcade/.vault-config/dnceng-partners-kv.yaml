@@ -50,17 +50,3 @@ secrets:
         name: BotAccount-dotnet-renovate-bot
         location: EngKeyVault
       gitHubBotAccountName: dotnet-renovate-bot
-
-  # Fine-grained pat with "issue read and write" permission
-  # Restricted to the following repositories:
-  # - dotnet/roslyn
-  # - dotnet/razor
-  # - dotnet/fsharp
-  roslyn-dotnet-bot-issue-w-pat:
-    type: github-access-token
-    parameters:
-      description: Created for roslyn-tools pr-tagger
-      gitHubBotAccountSecret:
-        name: BotAccount-dotnet-bot
-        location: EngKeyVault
-      gitHubBotAccountName: BotAccount-dotnet-bot

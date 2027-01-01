@@ -18,6 +18,16 @@ internal static class WorkItemExtensions
             || !workItem.State.Equals("Finished", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
+        /// True when the work item failed without completing normally: it did not reach the
+        /// "Finished" state with an exit code (for example "Failed", "TimedOut", or still in
+        /// flight). A "Finished" work item with a non-zero exit code is an ordinary test
+        /// failure, not an infrastructure failure.
+        /// </summary>
+        public bool IsInfrastructureFailure => workItem.IsFailed
+            && !(workItem.ExitCode.HasValue
+                && workItem.State.Equals("Finished", StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
         /// True while the work item is still in flight (no exit code yet and no
         /// terminal Helix state).
         /// </summary>

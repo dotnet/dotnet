@@ -44,6 +44,39 @@ try {
             }
         }
         'Timeline overlay tests passed.'
+
+        # Two projects that wait at the same time, so the wall-clock time has to be shorter than the total.
+        Set-Content -Path (Join-Path $temp 'wait.proj') -Value @"
+<Project>
+  <Target Name="Build">
+    <Exec Command="ping -n 6 127.0.0.1 > nul" Condition="'`$(OS)' == 'Windows_NT'" />
+    <Exec Command="sleep 5" Condition="'`$(OS)' != 'Windows_NT'" />
+    <Message Text="waited in `$(Id)" />
+  </Target>
+</Project>
+"@
+        Set-Content -Path (Join-Path $temp 'parallel.proj') -Value @"
+<Project>
+  <ItemGroup>
+    <Wait Include="wait.proj" AdditionalProperties="Id=1" />
+    <Wait Include="wait.proj" AdditionalProperties="Id=2" />
+  </ItemGroup>
+  <Target Name="Build"><MSBuild Projects="@(Wait)" BuildInParallel="true" /></Target>
+</Project>
+"@
+        & dotnet msbuild parallel.proj -t:Build -m:2 -bl:parallel.binlog -nologo -nodeReuse:false
+        if ($LASTEXITCODE -ne 0) { throw 'Failed to create the parallel binlog fixture.' }
+        $output = & dotnet run --file binlog-timeline.cs -- parallel.binlog --task-totals exec,Csc --messages 'WAITED in \d'
+        if ($LASTEXITCODE -ne 0) { throw 'Failed to read the parallel binlog fixture.' }
+        $totals = $output | Where-Object { $_ -match '^\s*2\s+(\d+)\s+(\d+)\s+exec$' }
+        if (-not $totals) { throw "Missing task totals: $($output -join "`n")" }
+        $null = $totals -match '^\s*2\s+(\d+)\s+(\d+)\s+exec$'
+        if ([int]$Matches[1] -lt 9 -or [int]$Matches[2] -ge [int]$Matches[1]) { throw "Unexpected task totals: $totals" }
+        if (-not ($output -match '^\s*0\s+0\s+0\s+Csc$')) { throw 'A task that never ran should have zero runs.' }
+        foreach ($id in 1, 2) {
+            if (@($output -match "^\s*\d+\s+waited in $id$").Count -ne 1) { throw "Missing message of project ${id}: $($output -join "`n")" }
+        }
+        'Task total and message tests passed.'
     }
     finally { Pop-Location }
 }

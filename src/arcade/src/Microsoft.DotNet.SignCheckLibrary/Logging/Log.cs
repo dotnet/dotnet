@@ -11,6 +11,9 @@ public class Log : ILogger
 {
     private List<ILogger> _loggers;
 
+    // Files are verified concurrently and the loggers aren't thread-safe.
+    private readonly object _syncRoot = new object();
+
     public bool HasLoggedErrors
     {
         get
@@ -43,37 +46,58 @@ public class Log : ILogger
 
     public void WriteMessage(string message)
     {
-        _loggers.ForEach(p => p.WriteMessage(message));
+        lock (_syncRoot)
+        {
+            _loggers.ForEach(p => p.WriteMessage(message));
+        }
     }
 
     public void WriteMessage(LogVerbosity verbosity, string message)
     {
-        _loggers.ForEach(p => p.WriteMessage(verbosity, message));
+        lock (_syncRoot)
+        {
+            _loggers.ForEach(p => p.WriteMessage(verbosity, message));
+        }
     }
 
     public void WriteMessage(LogVerbosity verbosity, string message, params object[] values)
     {
-        _loggers.ForEach(p => p.WriteMessage(verbosity, message, values));
+        lock (_syncRoot)
+        {
+            _loggers.ForEach(p => p.WriteMessage(verbosity, message, values));
+        }
     }
 
     public void WriteError(string message)
     {
-        _loggers.ForEach(p => p.WriteError(message));
+        lock (_syncRoot)
+        {
+            _loggers.ForEach(p => p.WriteError(message));
+        }
     }
 
     public void WriteError(LogVerbosity verbosity, string message)
     {
-        _loggers.ForEach(p => p.WriteError(verbosity, message));
+        lock (_syncRoot)
+        {
+            _loggers.ForEach(p => p.WriteError(verbosity, message));
+        }
     }
 
     public void WriteError(LogVerbosity verbosity, string message, params object[] values)
     {
-        _loggers.ForEach(p => p.WriteError(verbosity, message, values));
+        lock (_syncRoot)
+        {
+            _loggers.ForEach(p => p.WriteError(verbosity, message, values));
+        }
     }
 
     public void WriteLine()
     {
-        _loggers.ForEach(p => p.WriteLine());
+        lock (_syncRoot)
+        {
+            _loggers.ForEach(p => p.WriteLine());
+        }
     }
 
     public void WriteStartResult(SignatureVerificationResult result, string outcome)

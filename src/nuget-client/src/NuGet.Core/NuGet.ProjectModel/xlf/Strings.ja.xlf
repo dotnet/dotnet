@@ -71,12 +71,12 @@
       </trans-unit>
       <trans-unit id="PackagesLockFile_DuplicatePropertyName">
         <source>Duplicate JSON property name '{0}' in packages lock file.</source>
-        <target state="new">Duplicate JSON property name '{0}' in packages lock file.</target>
+        <target state="translated">パッケージ ロック ファイルで JSON プロパティ名 '{0}' が重複しています。</target>
         <note>{0} is the duplicate JSON property name.</note>
       </trans-unit>
       <trans-unit id="PackagesLockFile_ExpectedVersionFirst">
         <source>Expected 'version' as the first property in the package lock file.</source>
-        <target state="new">Expected 'version' as the first property in the package lock file.</target>
+        <target state="translated">パッケージ ロック ファイルでは、最初のプロパティとして 'version' が必要です。</target>
         <note>{Locked="version"} 'version' is a JSON property name.</note>
       </trans-unit>
       <trans-unit id="PackagesLockFile_IncompatibleLockFileVersion">
@@ -96,7 +96,7 @@
       </trans-unit>
       <trans-unit id="PackagesLockFile_NullPropertyName">
         <source>JSON property names cannot be null in packages lock file.</source>
-        <target state="new">JSON property names cannot be null in packages lock file.</target>
+        <target state="translated">パッケージ ロック ファイルでは、JSON プロパティ名を null にすることはできません。</target>
         <note />
       </trans-unit>
       <trans-unit id="PackagesLockFile_PackageReferenceAdded">

@@ -68,7 +68,7 @@ namespace NuGet.Configuration
             List<PackageSource> sources = new();
             foreach (var source in sourceItems)
             {
-                bool isEnabled = !disabledPackageSources.Any(p => p.Key.Equals(source.Key, StringComparison.OrdinalIgnoreCase));
+                bool isEnabled = !disabledPackageSources.Any(p => p.Key.Equals(source.Key, StringComparison.OrdinalIgnoreCase) && PackageSourceProvider.IsPackageSourceDisabled(p));
                 PackageSource packageSource = PackageSourceProvider.ReadPackageSource(source, isEnabled, _settingsManager, EnvironmentVariableWrapper.Instance);
                 packageSource.IsOfficial = true;
                 sources.Add(packageSource);

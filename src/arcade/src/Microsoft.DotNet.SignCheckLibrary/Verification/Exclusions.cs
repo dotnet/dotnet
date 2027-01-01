@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -15,12 +16,11 @@ public class Exclusions
     /// Cache for regex exclusions.
     /// Helps avoid recompiling the regex for the same pattern multiple times.
     /// </summary>
-    private Dictionary<string, Regex> _regexCache = new Dictionary<string, Regex>();
+    private readonly ConcurrentDictionary<string, Regex> _regexCache = new ConcurrentDictionary<string, Regex>();
     private static readonly char[] _wildCards = new char[] { '*', '?' };
     private List<Exclusion> _exclusions = new List<Exclusion>();
 
     private const string DoNotSign = "DO-NOT-SIGN";
-    private const string General = "GENERAL";
     private const string IgnoreStrongName = "IGNORE-STRONG-NAME";
     private const string DoNotUnpack = "DO-NOT-UNPACK";
 
@@ -91,7 +91,7 @@ public class Exclusions
         return _exclusions.Contains(exclusion);
     }
 
-    private bool IsExcluded(string path, string parent, string virtualPath, string containerPath, string exclusionClassification, IEnumerable<Exclusion> exclusions)
+    private bool IsExcluded(string path, string parent, string virtualPath, string containerPath, IEnumerable<Exclusion> exclusions)
     {
         foreach (var exclusion in exclusions)
         {
@@ -99,15 +99,15 @@ public class Exclusions
             //    Example: bar.dll;*.zip --> Exclude any occurence of bar.dll that is in a zip file
             //             bar.dll;foo.zip --> Exclude bar.dll only if it is contained inside foo.zip
             //             foo.exe;; --> Exclude any occurance of foo.exe and ignore the parent
-            if (IsFileExcluded(exclusion, path, containerPath, virtualPath, exclusionClassification) &&
-                (!exclusion.HasParentFiles || IsParentExcluded(exclusion, parent, exclusionClassification)))
+            if (IsFileExcluded(exclusion, path, containerPath, virtualPath) &&
+                (!exclusion.HasParentFiles || IsParentExcluded(exclusion, parent)))
             {
                 return true;
             }
 
             // 2. There is no file exclusion, but a parent exclusion matches.
             //    Example: ;foo.zip; --> Exclude any file in foo.zip. This is similar to using *;foo.zip;
-            if (!exclusion.HasFilePatterns && IsParentExcluded(exclusion, parent, exclusionClassification))
+            if (!exclusion.HasFilePatterns && IsParentExcluded(exclusion, parent))
             {
                 return true;
             }
@@ -127,7 +127,7 @@ public class Exclusions
     public bool IsExcluded(string path, string parent, string virtualPath, string containerPath)
     {
         IEnumerable<Exclusion> exclusions = _exclusions.Where(e => !e.Comment.Contains(IgnoreStrongName) && !e.Comment.Contains(DoNotUnpack));
-        return IsExcluded(path, parent, virtualPath, containerPath, General, exclusions);
+        return IsExcluded(path, parent, virtualPath, containerPath, exclusions);
     }
 
     /// <summary>
@@ -140,7 +140,7 @@ public class Exclusions
         // Get all the exclusions with DO-NOT-SIGN markers and check only against those
         IEnumerable<Exclusion> doNotSignExclusions = _exclusions.Where(e => e.Comment.Contains(DoNotSign)).ToArray();
 
-        return (doNotSignExclusions.Count() > 0) && (IsExcluded(path, parent, virtualPath, containerPath, DoNotSign, doNotSignExclusions));
+        return (doNotSignExclusions.Count() > 0) && (IsExcluded(path, parent, virtualPath, containerPath, doNotSignExclusions));
     }
 
     public bool IsIgnoreStrongName(string path, string parent, string virtualPath, string containerPath)
@@ -148,7 +148,7 @@ public class Exclusions
         // Get all the exclusions with NO-STRONG-NAME markers and check only against those
         IEnumerable<Exclusion> noStrongNameExclusions = _exclusions.Where(e => e.Comment.Contains(IgnoreStrongName));
 
-        return (noStrongNameExclusions.Count() > 0) && (IsExcluded(path, parent, virtualPath, containerPath, IgnoreStrongName, noStrongNameExclusions));
+        return (noStrongNameExclusions.Count() > 0) && (IsExcluded(path, parent, virtualPath, containerPath, noStrongNameExclusions));
     }
 
     public bool IsDoNotUnpack(string path, string parent, string virtualPath, string containerPath)
@@ -156,7 +156,7 @@ public class Exclusions
         // Get all the exclusions with DO-NOT-UNPACK markers and check only against those
         IEnumerable<Exclusion> doNotUnpackExclusions = _exclusions.Where(e => e.Comment.Contains(DoNotUnpack));
 
-        return (doNotUnpackExclusions.Count() > 0) && (IsExcluded(path, parent, virtualPath, containerPath, DoNotUnpack, doNotUnpackExclusions));
+        return (doNotUnpackExclusions.Count() > 0) && (IsExcluded(path, parent, virtualPath, containerPath, doNotUnpackExclusions));
     }
 
     /// <summary>
@@ -168,23 +168,12 @@ public class Exclusions
     /// <param name="containerPath">The value to match against <see cref="Exclusion.FilePatterns"/>.</param>
     /// <param name="virtualPath">The value to match against <see cref="Exclusion.FilePatterns"/>.</param>
     /// <returns></returns>
-    public bool IsFileExcluded(Exclusion exclusion, string path, string containerPath, string virtualPath, string exclusionsClassification)
+    public bool IsFileExcluded(Exclusion exclusion, string path, string containerPath, string virtualPath)
     {
         var values = new[] { path, containerPath, virtualPath, Path.GetFileName(path), Path.GetFileName(containerPath), Path.GetFileName(virtualPath) };
 
-        if (exclusion.HasFilePatternExceptions)
-        {
-            return values.Any(v => IsMatch(exclusion.FilePatternsForMatching, v)) &&
-                !values.Any(v => IsMatch(exclusion.FilePatternExceptionsForMatching, v));
-        }
-
-        if (!exclusion.TryGetIsFileExcluded(exclusionsClassification, values, out bool isExcluded))
-        {
-            isExcluded = values.Any(v => IsMatch(exclusion.FilePatternsForMatching, v));
-            exclusion.AddToFileCache(exclusionsClassification, values, isExcluded);
-        }
-
-        return isExcluded;
+        return values.Any(v => IsMatch(exclusion.FilePatternsForMatching, v)) &&
+            !values.Any(v => IsMatch(exclusion.FilePatternExceptionsForMatching, v));
     }
 
     /// <summary>
@@ -192,16 +181,8 @@ public class Exclusions
     /// </summary>
     /// <param name="parent">The value to match against <see cref="Exclusion.ParentFiles"/>.</param>
     /// <returns></returns>
-    public bool IsParentExcluded(Exclusion exclusion, string parent, string exclusionsClassification)
-    {
-        if(!exclusion.TryGetIsParentExcluded(exclusionsClassification, parent, out bool isExcluded))
-        {
-            isExcluded = IsMatch(exclusion.ParentFiles, parent);
-            exclusion.AddToParentCache(exclusionsClassification, parent, isExcluded);
-        }
-
-        return isExcluded;
-    }
+    public bool IsParentExcluded(Exclusion exclusion, string parent)
+        => IsMatch(exclusion.ParentFilesForMatching, parent);
 
     private bool IsMatch(string[] patterns, string value)
     {
@@ -233,11 +214,8 @@ public class Exclusions
 
     private Regex GetRegex(string pattern)
     {
-        if (!_regexCache.ContainsKey(pattern))
-        {
-            string regexPattern = Utils.ConvertToRegexPattern(pattern);
-            _regexCache[pattern] = new Regex(regexPattern, RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        }
-        return _regexCache[pattern];
+        return _regexCache.GetOrAdd(
+            pattern,
+            static p => new Regex(Utils.ConvertToRegexPattern(p), RegexOptions.Compiled | RegexOptions.IgnoreCase));
     }
 }

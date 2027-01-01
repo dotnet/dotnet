@@ -52,6 +52,19 @@ public class ExclusionsTests
     }
 
     [Theory]
+    [InlineData("/repo/tools/signed.js", "/repo/other/signed.js")]
+    [InlineData("/repo/other/signed.js", "/repo/tools/signed.js")]
+    public void MatchDoesNotDependOnPreviouslyCheckedFiles(string first, string second)
+    {
+        Exclusions exclusions = CreateDoNotSignExclusions("*tools/signed.js");
+
+        foreach (string path in new[] { first, second, first })
+        {
+            Assert.Equal(path.Contains("tools"), IsDoNotSign(exclusions, path));
+        }
+    }
+
+    [Theory]
     [InlineData("!signed.js")]
     [InlineData("!")]
     public void PatternExceptionRequiresPositivePattern(string patterns)

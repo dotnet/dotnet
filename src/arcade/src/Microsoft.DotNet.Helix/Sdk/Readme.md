@@ -91,6 +91,7 @@ Useful parameters:
 - `pollingIntervalSeconds`: how often the job monitor checks for new completed jobs.
 - `timeoutInMinutes`: overall timeout for the job monitor.
 - `continueOnError`: allow the pipeline to continue when the monitor job fails. Defaults to `false`.
+- `testFailuresAsWarnings`: report ordinary test failures as warnings instead of failing the monitor. This covers work items that finished with a non-zero exit code and work items with failed test results. The monitor step completes as succeeded with issues, so its GitHub check stays green. Infrastructure failures still fail the monitor: work items that didn't finish normally (for example `Failed` or `TimedOut`), work that couldn't be resubmitted, monitor timeouts, and failed pipeline jobs. Use for non-blocking test runs such as quarantined tests. Defaults to `false`.
 - `useFullyQualifiedTestName`: report fully qualified test names to Azure DevOps (see [Fully qualified test names](#fully-qualified-test-names)). Defaults to `true`.
 
 Implementation and semantic design documents are indexed at
