@@ -116,18 +116,6 @@ parameters:
   default: ''
 
 stages:
-- template: vmr-verticals.yml
-  parameters:
-    desiredSigning: ${{ parameters.desiredSigning }}
-    isOfficialBuild: ${{ parameters.isOfficialBuild }}
-    desiredFinalVersionKind: ${{ parameters.desiredFinalVersionKind }}
-    isBuiltFromVmr: ${{ parameters.isBuiltFromVmr }}
-    isCodeqlActive: ${{ parameters.isCodeqlActive }}
-    scope: ${{ parameters.scope }}
-    verifications: ${{ parameters.verifications }}
-    excludeRuntimeDependentJobs: ${{ parameters.excludeRuntimeDependentJobs }}
-    pool_Mac: ${{ parameters.pool_Mac }}
-
 - ${{ if and(parameters.isBuiltFromVmr, eq(parameters.isOfficialBuild, true), not(parameters.isCodeqlActive)) }}:
   - stage: Publish_Build_Assets
     displayName: Publish Assets

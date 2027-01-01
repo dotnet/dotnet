@@ -269,7 +269,7 @@ variables:
   - name: poolImage_LinuxArm64
     value: build.azurelinux.3.arm64.open
   - name: poolName_LinuxArm64
-    value: Docker-Linux-Arm-Public
+    value: NetCore-Public-Arm64
   - ${{ if eq(parameters.isScoutingJob, true) }}:
     - name: poolImage_Windows
       value: windows.vs2026preview.scout.amd64.open
@@ -296,6 +296,6 @@ variables:
   - name: poolImage_LinuxArm64
     value: build.azurelinux.3.arm64
   - name: poolName_LinuxArm64
-    value: Docker-Linux-Arm-Internal
+    value: NetCore1ESPool-Internal-Arm64
   - name: poolImage_Windows
     value: windows.vs2026.amd64
