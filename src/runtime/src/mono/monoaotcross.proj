@@ -35,10 +35,20 @@
     <MSBuild Targets="Restore"
              Projects="$(MSBuildThisFileDirectory)mono.proj"
              Properties="MonoUseCrossTool=true;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" /> <!-- Pass this property to make the evaluation of mono.proj during the "BuildMono" target below use an evaluation that picks up NuGet-generated MSBuild targets from this restore. -->
+
+    <!-- All cross compilers use these files. Create them only once, because the cross compilers build in parallel. -->
+    <MSBuild Targets="GenerateRuntimeVersionFile;GenerateNativeSourcelinkFile"
+             Projects="$(MSBuildThisFileDirectory)mono.proj"
+             Properties="MonoUseCrossTool=true" />
+
+    <!-- Pass all projects to a single task call. Task batches (one per RID) would run one after another. -->
+    <ItemGroup>
+      <_MonoAotCrossProject Include="$(MSBuildThisFileFullPath)"
+                            AdditionalProperties="MonoAotTargetRid=%(MonoAotTargetRids.Identity);RealRuntimeBinDir=$(RuntimeBinDir)" />
+    </ItemGroup>
     <MSBuild Targets="BuildMonoCrossTarget"
-             Projects="$(MSBuildThisFileFullPath)"
-             BuildInParallel="true"
-             Properties="MonoAotTargetRid=%(MonoAotTargetRids.Identity);RealRuntimeBinDir=$(RuntimeBinDir)" />
+             Projects="@(_MonoAotCrossProject)"
+             BuildInParallel="true" />
 
     <ItemGroup Condition="'$(ValidateMonoOffsets)' == 'true'">
       <NewOffsetsFiles Include="$(MonoProjectRoot)mono/offsets/*.h.new" />
