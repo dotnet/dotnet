@@ -215,7 +215,8 @@
           Inputs="@(IntermediateSymbol)"
           Outputs="$(UnifiedSymbolsTarball)">
     <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(UnifiedSymbolsTarball)'))" />
-    <Exec Command="tar --numeric-owner --owner=2001 --group=2001 -czf $(UnifiedSymbolsTarball) *"
+    <!-- pigz is gzip with multiple threads. Use it if it's installed. -->
+    <Exec Command="tar --numeric-owner --owner=2001 --group=2001 --use-compress-program=%24(command -v pigz || echo gzip) -cf $(UnifiedSymbolsTarball) *"
           WorkingDirectory="$(IntermediateSymbolsRootDir)" />
 
     <Message Importance="High" Text="Packaged all symbols in '$(UnifiedSymbolsTarball)'" />
