@@ -424,6 +424,10 @@ stages:
           targetArchitecture: x64
           extraProperties: /p:PgoInstrument=true /p:TargetCxxStandardLibrary=libc++ /p:TargetCxxStandardLibraryStatic=true /p:TargetCxxAbiLibrary=libstdc++
           brandingType: ${{ variables.brandingType }}
+          # The internal-only source index steps run in this leg as it compiles the same projects as the regular Linux x64 leg,
+          # but isn't signed and no other leg waits for it. The excluded repos are indexed in the Windows_Pgo leg below.
+          sourceIndexName: dotnet-dotnet
+          sourceIndexExcludeRepos: 'winforms wpf windowsdesktop aspnetcore'
 
       - ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
         - template: ../jobs/vmr-build.yml
