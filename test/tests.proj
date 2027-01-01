@@ -20,7 +20,15 @@
     <_RunScenarioTests Condition="'$(DotNetBuildPass)' != '' and '$(DotNetBuildPass)' != '1'">false</_RunScenarioTests>
   </PropertyGroup>
 
+  <!-- Make sure that the sdk archive is extracted before running the scenario-tests. Need to do this here as it's hard
+       to define the dependency directly in scenario-tests.proj. This has to be the first item: the batches for
+       BuildInParallel=false and true run one after the other, starting with the first item's batch. -->
   <ItemGroup>
+    <ProjectReference Include="$(RepositoryEngineeringDir)extract-sdk-archive.proj" BuildInParallel="false" Condition="'$(_RunScenarioTests)' == 'true' and '$(SkipPrepareSdkArchive)' != 'true'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(RepoProjectsDir)scenario-tests.proj" Condition="'$(_RunScenarioTests)' == 'true'" />
     <!-- Shared tests - applicable to unified-build and source-build. -->
     <ProjectReference Include="Microsoft.DotNet.Tests\Microsoft.DotNet.Tests.csproj" />
     <ProjectReference Include="Microsoft.DotNet.VmrTools.Tests\Microsoft.DotNet.VmrTools.Tests.csproj"
@@ -35,13 +43,6 @@
                corresponding msft build. https://github.com/dotnet/source-build/issues/4763 -->
     <!-- <ProjectReference Include="Microsoft.DotNet.UnifiedBuild.Tests\Microsoft.DotNet.UnifiedBuild.Tests.csproj"
                       Condition="'$(ShortStack)' != 'true' and '$(PortableBuild)' == 'true' and '$(PgoInstrument)' != 'true'" /> -->
-  </ItemGroup>
-
-  <!-- Make sure that the sdk archive is extracted before running the scenario-tests. Need to do this here as it's hard
-       to define the dependency directly in scenario-tests.proj. -->
-  <ItemGroup>
-    <ProjectReference Include="$(RepositoryEngineeringDir)extract-sdk-archive.proj" BuildInParallel="false" Condition="'$(_RunScenarioTests)' == 'true' and '$(SkipPrepareSdkArchive)' != 'true'" />
-    <ProjectReference Include="$(RepoProjectsDir)scenario-tests.proj" Condition="'$(_RunScenarioTests)' == 'true'" BuildInParallel="false" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -69,6 +70,12 @@
     <Copy SourceFiles="@(_DownloadedNupkgs)"
           DestinationFolder="$(ExtraTestDependenciesRestoreSourcePath)" 
           Condition="@(_DownloadedNupkgs->Count()) > 0" />
+  </Target>
+
+  <Target Name="SetAzureDevOpsVariableForTestResults"
+          Condition="'$(ContinuousIntegrationBuild)' == 'true'"
+          BeforeTargets="Test">
+    <Message Importance="High" Text="##vso[task.setvariable variable=hasTestResults]true" />
   </Target>
 
 </Project>
