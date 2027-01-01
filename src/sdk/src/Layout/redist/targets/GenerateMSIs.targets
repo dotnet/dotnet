@@ -1,7 +1,7 @@
 <Project>
 
   <PropertyGroup>
-    <GenerateMsisDependsOn Condition="'$(GenerateSdkBundleOnly)' != 'true'">
+    <GenerateMsisDependsOn>
       GenerateSdkMsi;
       GenerateTemplatesMsis;
       GenerateSdkPlaceholderMsi
@@ -12,10 +12,10 @@
       DownloadBundledComponents;
       AcquireWix;
       MsiTargetsSetupInputOutputs;
-      GenerateWorkloadManifestsWxs
+      GenerateWorkloadManifestsWxs;
+      GenerateSdkMsi;
+      GenerateTemplatesMsis
     </GenerateSdkBundleDependsOn>
-    <!-- When building the sdk bundle only, the sdk and template msis are acquired via DownloadBundledComponents. -->
-    <GenerateSdkBundleDependsOn Condition="'$(GenerateSdkBundleOnly)' != 'true'">$(GenerateSdkBundleDependsOn);GenerateSdkMsi;GenerateTemplatesMsis</GenerateSdkBundleDependsOn>
     <_IncrementalLayoutStateDirectory Condition="'$(_IncrementalLayoutStateDirectory)' == ''">$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'incremental-layout'))</_IncrementalLayoutStateDirectory>
     <_TemplatesMsiGenerationInProgressFile>$(_IncrementalLayoutStateDirectory)templates-msi-generation-$(ProductMonikerRid).inprogress</_TemplatesMsiGenerationInProgressFile>
   </PropertyGroup>
@@ -180,7 +180,6 @@
     <PropertyGroup>
       <BuiltinManifestMsiPackageSourceDirectory>$(ArtifactsShippingPackagesDir)</BuiltinManifestMsiPackageSourceDirectory>
       <BuiltinManifestMsiPackageSourceDirectory Condition="'$(DotNetBuild)' != 'true' and '$(BuildWorkloads)' != 'true' and '$(OfficialBuild)' == 'true'">$(ArtifactsDir)downloaded-manifest-msi-packages\PackageArtifacts</BuiltinManifestMsiPackageSourceDirectory>
-      <BuiltinManifestMsiPackageSourceDirectory Condition="'$(DotNetBuild)' == 'true' and '$(DotNetBuildPass)' == '3'">$(SourceBuiltShippingPackagesDir)</BuiltinManifestMsiPackageSourceDirectory>
     </PropertyGroup>
 
     <ItemGroup>
@@ -237,7 +236,7 @@
 
   <Target Name="GenerateSdkBundle"
           DependsOnTargets="$(GenerateSdkBundleDependsOn)"
-          Condition="'$(DotNetBuild)' != 'true' or '$(GenerateSdkBundleOnly)' == 'true'"
+          Condition="'$(DotNetBuild)' != 'true' or '$(WorkloadBuildMode)' == 'Vertical'"
           Inputs="$(SdkMSIInstallerFile);
                   $(DownloadedSharedFrameworkInstallerFile);
                   $(DownloadedHostFxrInstallerFile);
@@ -250,8 +249,6 @@
 
     <PropertyGroup>
       <LatestTemplateMsiInstallerFile>@(LatestTemplateInstallerComponent->'%(MSIInstallerFile)')</LatestTemplateMsiInstallerFile>
-      <!-- When building the sdk bundle only, the template msi is acquired via DownloadBundledComponents. -->
-      <LatestTemplateMsiInstallerFile Condition="'$(GenerateSdkBundleOnly)' == 'true'">$(DownloadsFolder)$(SdkTemplatesMSIInstallerFileName)</LatestTemplateMsiInstallerFile>
 
       <UpgradePoliciesSrcPath>$(PkgMicrosoft_DotNet_Build_Tasks_Installers)\build\wix\bundle\upgradePolicies.wxs</UpgradePoliciesSrcPath>
     </PropertyGroup>

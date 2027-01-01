@@ -32,17 +32,37 @@ high-level flow is:
 
 ## How the Pipeline Artifact Flow Works
 
-The workloads build runs as a separate build pass (pass 2) in the VMR pipeline, defined in
-`eng/pipelines/templates/stages/vmr-verticals.yml`. It needs access to packages produced by
-other build jobs (short-stack builds, full SDK builds) via the `reuseBuildArtifactsFrom` mechanism.
+The VMR splits the workload build across jobs (defined in
+`eng/pipelines/templates/stages/vmr-verticals.yml`) with the `WorkloadBuildMode` property:
 
-The `Windows_Workloads` job (build pass 2) declares which prior jobs' artifacts it needs:
-- `Windows_x64`, `Windows_x86`, `Windows_arm64` — Full SDK build outputs
-- Various short-stack jobs — Mobile and WASM runtime builds (e.g., `Browser_Shortstack_wasm`,
-  `Android_Shortstack_arm64`, `iOS_Shortstack_arm64`)
+- **`Vertical`** (`Windows_x64`, `Windows_arm64`, build pass 1): each Windows vertical builds the
+  workload manifest MSIs for its own architecture, its VS drop (using the emsdk pack MSIs published
+  by dotnet/emsdk) and its SDK bundle. These jobs don't build any runtime pack MSIs.
+- **`Packs`** (`Windows_Shortstack_Workloads`, build pass 2): builds the pack MSIs for the packs in
+  `RuntimeWorkloadPacksToDownload`. Packs marked `ExcludeAsMsi="true"` are skipped. This job only
+  depends on the short-stack jobs, so it doesn't wait for the Windows verticals.
 
-The `reuseBuildArtifactsFrom` list makes packages from those jobs available as if they were
-built locally, so `workloads.csproj` can find and wrap them.
+No other VMR job sets `WorkloadBuildMode`, and those jobs don't build workloads. When the property is
+unset, `workloads.csproj` keeps its original all-in-one behavior and builds the manifest MSIs, pack
+MSIs and VS components for all architectures in a single invocation. The dotnet/sdk official build
+and local VMR builds with `/p:BuildWorkloads=true` use that mode.
+
+The `Windows_Shortstack_Workloads` job declares the short-stack jobs it needs in
+`reuseBuildArtifactsFrom` (e.g., `Browser_Shortstack_wasm`, `Android_Shortstack_arm64`,
+`iOS_Shortstack_arm64`). This makes their packages available as if they were built locally, so
+`workloads.csproj` can find and wrap them. Packages from the Windows verticals are **not**
+available to this job.
+
+### Non-1xx SDK bands
+
+Non-1xx bands (2xx, 3xx, ...) don't build the runtime or the short-stack jobs
+(`excludeRuntimeDependentJobs`), so they have no `Windows_Shortstack_Workloads` job. Their Windows
+verticals still use `WorkloadBuildMode=Vertical`, and `repo-projects/sdk.proj` adds
+`DownloadWorkloadMsis=true` because they don't build the shared components. These verticals
+download the workload manifest MSI packages for their own architecture from the 1xx build
+(`DotNet1xxWorkloadManifestVersion`, `DotNet1xxWorkloadManifestPackageIdSuffix`) and chain them
+into their SDK bundle in build pass 1. They don't build pack MSIs or VS drops, and they don't
+republish the downloaded MSI packages.
 
 ## Short-Stack Builds
 
@@ -82,25 +102,24 @@ add `ExcludeAsMsi="true"`.
 
 **File:** `eng/pipelines/templates/stages/vmr-verticals.yml`
 
-If the new pack is produced by a short-stack build job, that job must be listed in the
-`reuseBuildArtifactsFrom` section of the `Windows_Workloads` job (build pass 2).
+The job that produces the new pack must be listed in the `reuseBuildArtifactsFrom` section of the
+`Windows_Shortstack_Workloads` job (build pass 2).
 
-Look for the `Windows_Workloads` job definition (search for `buildName: Windows_Workloads`)
+Look for the `Windows_Shortstack_Workloads` job definition (search for `buildName: Windows_Shortstack_Workloads`)
 and add the producing job to `reuseBuildArtifactsFrom`:
 
 ```yaml
 reuseBuildArtifactsFrom:
-- Windows_x64
-- Windows_x86
-- Windows_arm64
-- ${{ if not(parameters.excludeRuntimeDependentJobs) }}:
-  - Browser_Shortstack_wasm
-  - Wasi_Shortstack_wasm
-  # ... other short-stack jobs
+- Browser_Shortstack_wasm
+- Wasi_Shortstack_wasm
+# ... other short-stack jobs
 ```
 
-> **Note:** Packs built by the main `Windows_x64` job (or other full SDK jobs already in the
-> list) do NOT need a separate entry — their artifacts are already available.
+> **Note:** Don't add the Windows verticals (`Windows_x64`, `Windows_x86`, `Windows_arm64`) or
+> other full SDK jobs to this list. That would make the job wait for them and put it back on the
+> build's critical path. A pack that needs an MSI must come from a short-stack job. Packs produced
+> only by the Windows verticals (e.g., the `win-*` runtime packs) must be marked
+> `ExcludeAsMsi="true"`.
 
 ### 3. Verify the workload manifest includes the pack
 
@@ -115,7 +134,7 @@ the workload in their upstream repo.
 
 **Diagnosis:**
 1. Check if the pack is listed in `workloads.csproj` — if not, that's your problem.
-2. Check the VMR build logs for the `Windows_Workloads` job to see if the NuGet package is
+2. Check the VMR build logs for the `Windows_Shortstack_Workloads` job to see if the NuGet package is
    available during the workloads build pass.
 3. If the pack IS listed but not found during build, check that the producing job is in
    `reuseBuildArtifactsFrom`.

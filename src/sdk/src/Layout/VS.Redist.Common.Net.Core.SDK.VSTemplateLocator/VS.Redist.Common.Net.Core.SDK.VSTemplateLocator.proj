@@ -3,9 +3,9 @@
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <CopyBuildOutputToOutputDirectory>false</CopyBuildOutputToOutputDirectory>
-    <!-- For product build, this project only builds in the second build pass as it depends on assets from other
-         verticals that are built in the first build pass. -->
-    <ExcludeFromDotNetBuild Condition="'$(DotNetBuildPass)' != '2'">true</ExcludeFromDotNetBuild>
+    <!-- For product build, this project only builds in the vertical that builds the Visual Studio components
+         (BuildVSComponents), as it needs hostfxr for every Windows architecture. -->
+    <ExcludeFromDotNetBuild Condition="'$(BuildVSComponents)' != 'true'">true</ExcludeFromDotNetBuild>
     <IsPackable Condition="'$(OS)' == 'Windows_NT' and
                            '$(TargetArchitecture)' == 'x64' and
                            '$(PgoInstrument)' != 'true'">true</IsPackable>

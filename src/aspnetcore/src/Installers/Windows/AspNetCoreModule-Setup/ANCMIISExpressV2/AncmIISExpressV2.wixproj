@@ -88,7 +88,7 @@
                       '$(DotNetTool)' " />
   </Target>
 
-  <Target Name="BeforeBuild" Condition="'$(Platform)' == 'arm64'" >
+  <Target Name="BuildArm64Forwarders" BeforeTargets="CoreCompile" Condition="'$(Platform)' == 'arm64'">
     <MSBuild Projects="..\Forwarders\build.proj" />
   </Target>
 </Project>

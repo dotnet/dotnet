@@ -38,6 +38,32 @@
               IsShipping="false" />
   </ItemGroup>
 
+  <!--
+    The cross-built host transport package (src/installer/pkg/Microsoft.DotNet.HostFxr.Transport) is non-shipping and only
+    consumed by the sdk and aspnetcore within the same vertical.
+    Its symbol package keeps the default visibility so that the cross-built hostfxr's symbols are published.
+  -->
+  <ItemGroup Condition="'$(DotNetBuildFromVMR)' == 'true'">
+    <_HostFxrTransportArtifact Include="$(ArtifactsPackagesDir)**\Microsoft.DotNet.HostFxr.Transport.Runtime.*.nupkg"
+                               Exclude="$(ArtifactsPackagesDir)**\Microsoft.DotNet.HostFxr.Transport.Runtime.*.symbols.nupkg" />
+    <Artifact Update="@(_HostFxrTransportArtifact)"
+              Visibility="Vertical"
+              IsShipping="false" />
+  </ItemGroup>
+
+  <!--
+    The VMR Workloads job builds the Mono toolchain workload pack MSIs and only depends on the short-stack verticals.
+    The RID-agnostic workload packs it needs are already published by those verticals (see Signing.props), but the ref pack
+    is only published by the Windows x64 vertical. The Workloads job needs the ref pack itself: the sdk projects it builds
+    target the live framework, so restore needs Microsoft.NETCore.App.Ref as their targeting pack (and its version is the
+    runtime version used to download the workload packs). Publish the browser-wasm copy with Internal visibility so that
+    the Workloads job doesn't need to wait for the Windows verticals.
+  -->
+  <ItemGroup Condition="'$(EnableDefaultRidSpecificArtifacts)' == 'true' and '$(DotNetBuildFromVMR)' == 'true' and '$(TargetRid)' == 'browser-wasm'">
+    <Artifact Update="$(ArtifactsPackagesDir)**\Microsoft.NETCore.App.Ref.*.nupkg"
+              Visibility="Internal" />
+  </ItemGroup>
+
   <Target Name="GetNonStableProductVersion">
     <!-- Retrieve the non-stable runtime pack product version.
          Don't stabilize the package version in order to retrieve the VersionSuffix. -->

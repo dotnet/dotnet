@@ -34,6 +34,14 @@
     <PortableTargetRid Condition="'$(PortableTargetRid)' == ''">$(OSName)-$(TargetArchitecture)</PortableTargetRid>
   </PropertyGroup>
 
+  <!--
+    For product build, the win-x64 build produces the Visual Studio components (MSBuildSdkResolver, TemplateLocator,
+    MSBuildExtensions, VSTemplateLocator), which carry hostfxr for every Windows architecture.
+  -->
+  <PropertyGroup>
+    <BuildVSComponents Condition="'$(BuildVSComponents)' == '' and '$(DotNetBuild)' == 'true' and '$(PgoInstrument)' != 'true' and '$(TargetOS)' == 'windows' and '$(TargetArchitecture)' == 'x64'">true</BuildVSComponents>
+  </PropertyGroup>
+
   <PropertyGroup>
     <Nullable>enable</Nullable>
   </PropertyGroup>
