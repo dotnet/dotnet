@@ -195,9 +195,6 @@ stages:
             withPreviousSDK: true              # ✅
             disableSigning: true               # ✅
             createSourceArtifact: false        # 🚫
-            # The internal-only source index steps run in this leg as no other leg waits for it.
-            sourceIndexName: dotnet-dotnet
-            sourceIndexExcludeRepos: 'winforms wpf windowsdesktop aspnetcore source-build-assets'
 
           - buildNameFormat: 'SB_{0}_Offline_MsftSdk'
             distro: fedora
