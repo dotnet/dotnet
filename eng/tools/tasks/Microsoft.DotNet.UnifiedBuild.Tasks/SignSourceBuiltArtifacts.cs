@@ -17,7 +17,8 @@ namespace Microsoft.DotNet.UnifiedBuild.Tasks;
 public class SignSourceBuiltArtifacts : BuildTask
 {
     /// <summary>
-    /// List of source-built assets to sign
+    /// List of source-built assets to sign. Assets with the same SigningGroup metadata are signed together
+    /// and the groups are signed in parallel.
     /// </summary>
     [Required]
     public required ITaskItem[] SignableSourceBuiltAssets { get; init; }
@@ -35,6 +36,12 @@ public class SignSourceBuiltArtifacts : BuildTask
     public required string LogsDirectory { get; init; }
 
     /// <summary>
+    /// Path to the directory for the intermediate files of the signing processes
+    /// </summary>
+    [Required]
+    public required string IntermediateDirectory { get; init; }
+
+    /// <summary>
     /// Sign-specific properties to pass to the signing process
     /// </summary>
     public string SignProperties { get; init; } = string.Empty;
@@ -45,7 +52,7 @@ public class SignSourceBuiltArtifacts : BuildTask
     public string OfficialBuildId { get; init; } = string.Empty;
 
     private string SigningPropsTargetPath => Path.Combine(DotNetEngDirectory, Config.SigningPropsFileName);
-    private const string SignBinlogFileName = "sign-source-built-artifacts.binlog";
+    private const string SigningGroupMetadataName = "SigningGroup";
     private const int SigningTimeout = 60 * 60 * 1000 * 2; // 2 hours
 
     public override bool Execute() => ExecuteAsync().GetAwaiter().GetResult();
@@ -97,11 +104,19 @@ public class SignSourceBuiltArtifacts : BuildTask
     }
 
     /// <summary>
-    /// Runs the signing process
+    /// Runs a signing process per group in parallel
     /// </summary>
-    private async Task RunSigningAsync()
+    private Task RunSigningAsync() =>
+        Task.WhenAll(SignableSourceBuiltAssets
+            .GroupBy(asset => asset.GetMetadata(SigningGroupMetadataName))
+            .Select(group => RunSigningAsync(group.Key, group)));
+
+    /// <summary>
+    /// Runs the signing process for a group of assets
+    /// </summary>
+    private async Task RunSigningAsync(string signingGroup, IEnumerable<ITaskItem> assets)
     {
-        (string command, string arguments) = GetSigningCommandAndArguments();
+        (string command, string arguments) = GetSigningCommandAndArguments(signingGroup, assets);
         Log.LogMessage(MessageImportance.High, $"Running signing command: {command} {arguments}");
 
         var processService = new ProcessService(Log, timeout: SigningTimeout);
@@ -113,18 +128,21 @@ public class SignSourceBuiltArtifacts : BuildTask
 
         if (result.ExitCode != 0)
         {
-            Log.LogError($"Signing failed with exit code {result.ExitCode}");
+            Log.LogError($"Signing of '{signingGroup}' failed with exit code {result.ExitCode}");
         }
     }
 
     /// <summary>
     /// Gets the command and arguments to run signing
     /// </summary>
-    private (string command, string arguments) GetSigningCommandAndArguments()
+    private (string command, string arguments) GetSigningCommandAndArguments(string signingGroup, IEnumerable<ITaskItem> assets)
     {
         string buildScript = Path.Combine(DotNetEngDirectory, "common", "build.sh");
-        string binlog = Path.Combine(LogsDirectory, SignBinlogFileName);
-        string signableAssets = string.Join(';', SignableSourceBuiltAssets.Select(a => a.ItemSpec));
+        string signableAssets = string.Join(';', assets.Select(a => a.ItemSpec));
+
+        // The signing processes run at the same time and must not share their intermediate files and logs.
+        string artifactsDirectory = Path.Combine(IntermediateDirectory, signingGroup);
+        string logsDirectory = Path.Combine(LogsDirectory, "sign-source-built-artifacts", signingGroup);
 
         string arguments =
             $"--ci " +
@@ -133,7 +151,9 @@ public class SignSourceBuiltArtifacts : BuildTask
             $"--projects {Config.EmptyProjectPath} " +
             $"--sign " +
             $"--excludecibinarylog " +
-            $"/bl:{binlog} " +
+            $"/bl:{Path.Combine(logsDirectory, "Sign.binlog")} " +
+            $"/p:ArtifactsDir={artifactsDirectory}/ " +
+            $"/p:ArtifactsLogDir={logsDirectory}/ " +
             $"/p:OfficialBuildId={OfficialBuildId} " +
             $"/p:SignableSourceBuiltAssets=\\\"{signableAssets}\\\" " +
             $"{SignProperties}";
