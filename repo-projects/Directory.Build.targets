@@ -62,7 +62,8 @@
     <BuildEnvironmentVariable Include="NUGET_PLUGIN_HANDSHAKE_TIMEOUT_IN_SECONDS=240" Condition="'$(NUGET_PLUGIN_HANDSHAKE_TIMEOUT_IN_SECONDS)' == ''" />
     <BuildEnvironmentVariable Include="NUGET_PLUGIN_IDLE_TIMEOUT_IN_SECONDS=240" Condition="'$(NUGET_PLUGIN_IDLE_TIMEOUT_IN_SECONDS)' == ''" />
     <BuildEnvironmentVariable Include="NUGET_PLUGIN_REQUEST_TIMEOUT_IN_SECONDS=120" Condition="'$(NUGET_PLUGIN_REQUEST_TIMEOUT_IN_SECONDS)' == ''" />
-    <!-- Without a check for existing values, because Arcade's script sets both to NuGet's defaults in CI. -->
+    <!-- Without a check for existing values, because the Arcade script in the root's eng/common still sets both to
+         NuGet's defaults in CI. -->
     <BuildEnvironmentVariable Include="NUGET_ENHANCED_MAX_NETWORK_TRY_COUNT=20" />
     <BuildEnvironmentVariable Include="NUGET_ENHANCED_NETWORK_RETRY_DELAY_MILLISECONDS=30000" />
   </ItemGroup>
