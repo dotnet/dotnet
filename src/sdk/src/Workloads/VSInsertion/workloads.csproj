@@ -140,11 +140,11 @@
 
       <!-- MSI packages for ManifestPackagesToDownload -->
       <!-- Manifest packages are not RID-specific, add MSI packages for all three architectures -->
-      <PackageDownload Include="%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand).Msi.x86" 
+      <PackageDownload Include="%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand)$(DotNet1xxWorkloadManifestPackageIdSuffix).Msi.x86"
                        Version="[$(DotNet1xxWorkloadManifestVersion)]" />
-      <PackageDownload Include="%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand).Msi.x64" 
+      <PackageDownload Include="%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand)$(DotNet1xxWorkloadManifestPackageIdSuffix).Msi.x64"
                        Version="[$(DotNet1xxWorkloadManifestVersion)]" />
-      <PackageDownload Include="%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand).Msi.arm64" 
+      <PackageDownload Include="%(ManifestPackagesToDownload.Identity)-$(BuiltInWorkloadFeatureBand)$(DotNet1xxWorkloadManifestPackageIdSuffix).Msi.arm64"
                        Version="[$(DotNet1xxWorkloadManifestVersion)]" />
     </ItemGroup>
   </Target>
