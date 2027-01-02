@@ -95,7 +95,11 @@ if ($projects) { $arguments += "/p:Projects=$projects" }
 if ($targetRid) { $arguments += "/p:TargetRid=$targetRid" }
 if ($targetOS) {  $arguments += "/p:TargetOS=$targetOS" }
 if ($targetArch) { $arguments += "/p:TargetArchitecture=$targetArch" }
-if ($sign) { $arguments += "/p:DotNetBuildSign=true" }
+if ($sign) {
+  $arguments += "/p:DotNetBuildSign=true"
+  # Repositories get signed while others build. Signing mostly waits, so do that in addition to the usual number of builds.
+  $arguments += "/m:$([Environment]::ProcessorCount + 8)"
+}
 if ($buildRepoTests) { $arguments += "/p:DotNetBuildTests=true" }
 if ($cleanWhileBuilding) { $arguments += "/p:CleanWhileBuilding=true" }
 if ($branding) { $arguments += "/p:RepoDotNetFinalVersionKind=$branding" }

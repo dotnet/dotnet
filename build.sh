@@ -204,6 +204,8 @@ while [[ $# > 0 ]]; do
       ;;
     -sign)
       properties+=( "/p:DotNetBuildSign=true" )
+      # Repositories get signed while others build. Signing mostly waits, so do that in addition to the usual number of builds.
+      properties+=( "/m:$(( $(getconf _NPROCESSORS_ONLN) + 8 ))" )
       ;;
 
     # Source-only settings

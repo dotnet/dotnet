@@ -40,6 +40,29 @@
     <RepositoryReference Include="sdk" DotNetBuildPass="3" />
   </ItemGroup>
 
+  <!-- Build and sign every repository in its own project instance, so that each one is signed as soon as it's built. Building and signing are
+       separate requests, because the repositories that depend on this one wait until the whole request that builds it is done. -->
+  <Target Name="BuildAndSignRepositories"
+          BeforeTargets="ResolveProjectReferences"
+          DependsOnTargets="PrepareRepositoryReferences"
+          Condition="'$(SignInParallel)' == 'true'">
+    <RemoveDir Directories="$(SignedFilesDir)" />
+    <MakeDir Directories="$(SignedFilesDir)" />
+
+    <ItemGroup>
+      <_BuildAndSignRequest Include="$(MSBuildProjectFullPath)"
+                            AdditionalProperties="RepositoryToSign=%(TransitiveRepositoryReference.Identity)"
+                            Condition="'%(TransitiveRepositoryReference.BuildReference)' == 'true'" />
+    </ItemGroup>
+
+    <MSBuild Projects="@(_BuildAndSignRequest)" Targets="BuildAndSignRepository" BuildInParallel="$(BuildInParallel)" />
+  </Target>
+
+  <Target Name="BuildAndSignRepository">
+    <MSBuild Projects="$(RepositoryToSign).proj" Targets="Build" RemoveProperties="RepositoryToSign" />
+    <MSBuild Projects="$(RepositoryToSign).proj" Targets="SignRepo" RemoveProperties="RepositoryToSign" />
+  </Target>
+
   <Target Name="ValidateShortStackBuild"
           Condition="'$(ShortStack)' == 'true'"
           BeforeTargets="PrepareProjectReferences" >

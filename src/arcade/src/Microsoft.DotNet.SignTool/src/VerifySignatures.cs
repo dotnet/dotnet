@@ -124,6 +124,11 @@ internal class VerifySignatures
 
     internal static SigningStatus IsSignedNupkg(string filePath)
     {
+        if (SimulatedSignTool.IsEnabled && SimulatedSignTool.HasSimulatedNuGetSignature(filePath))
+        {
+            return SigningStatus.Signed;
+        }
+
         bool isSigned = false;
         using (BinaryReader binaryReader = new BinaryReader(File.OpenRead(filePath)))
         {
@@ -336,6 +341,11 @@ internal class VerifySignatures
 
     internal static SigningStatus IsWixSigned(string fullPath)
     {
+        if (SimulatedSignTool.IsEnabled && SimulatedSignTool.EndsWithSimulatedSignature(fullPath))
+        {
+            return SigningStatus.Signed;
+        }
+
         X509Certificate2 certificate;
         try
         {

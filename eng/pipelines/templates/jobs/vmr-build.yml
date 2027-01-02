@@ -244,6 +244,12 @@ jobs:
     value: N/A
   - name: additionalBuildArgs
     value: ''
+  # NOT FOR MERGING: Take about as long as real signing on Windows. The other jobs only check that signing works.
+  - name: SIGNTOOL_SIMULATION
+    value: 'true'
+  - ${{ if ne(parameters.targetOS, 'windows') }}:
+    - name: SIGNTOOL_SIMULATION_SPEED
+      value: '5'
   - name: runTestsTimeout
     value: 30
 
@@ -767,6 +773,21 @@ jobs:
         workingDirectory: ${{ variables.sourcesPath }}
         timeoutInMinutes: ${{ variables.runTestsTimeout }}
 
+    # NOT FOR MERGING: Check that every file was signed exactly once.
+    - ${{ if eq(parameters.sign, 'True') }}:
+      - pwsh: |
+          $temp = "$(Agent.TempDirectory)\chk"
+          New-Item -ItemType Directory -Force $temp, "$(Build.ArtifactStagingDirectory)\BuildLogs" | Out-Null
+          Copy-Item "$(sourcesPath)\eng\check-simulated-signing.cs" $temp
+          Invoke-WebRequest https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-eng/nuget/v3/flat2/microsoft.wixtoolset.sdk/7.0.2-dotnet.15/microsoft.wixtoolset.sdk.7.0.2-dotnet.15.nupkg -OutFile "$temp\wix.zip"
+          Expand-Archive "$temp\wix.zip" "$temp\wix"
+          $env:WIX_EXE = "$temp\wix\tools\net472\x64\wix.exe"
+          Set-Location $temp
+          & "$(sourcesPath)\.dotnet\dotnet.exe" run check-simulated-signing.cs -- "$(Build.ArtifactStagingDirectory)\BuildLogs\simulated-signing.txt" "$(sourcesPath)\artifacts\packages\Release" "$(sourcesPath)\artifacts\assets\Release"
+        displayName: Check simulated signing
+        condition: succeededOrFailed()
+        continueOnError: true
+
   - ${{ else }}:
     - ${{ if or(eq(parameters.targetOS, 'osx'), eq(parameters.targetOS, 'ios'), eq(parameters.targetOS, 'iossimulator'), eq(parameters.targetOS, 'tvos'), eq(parameters.targetOS, 'tvossimulator'), eq(parameters.targetOS, 'maccatalyst')) }}:
       - script: |
@@ -1041,6 +1062,19 @@ jobs:
 
         displayName: Run Tests
         timeoutInMinutes: ${{ variables.runTestsTimeout }}
+
+    # NOT FOR MERGING: Check that every file was signed exactly once.
+    - ${{ if and(eq(parameters.sign, 'True'), ne(parameters.buildSourceOnly, 'true')) }}:
+      - script: |
+          set -e
+          temp="$(Agent.TempDirectory)/chk"
+          mkdir -p "$temp" "$(Build.ArtifactStagingDirectory)/BuildLogs"
+          cp "$(sourcesPath)/eng/check-simulated-signing.cs" "$temp"
+          cd "$temp"
+          "$(sourcesPath)/.dotnet/dotnet" run check-simulated-signing.cs -- "$(Build.ArtifactStagingDirectory)/BuildLogs/simulated-signing.txt" "$(sourcesPath)/artifacts/packages/Release" "$(sourcesPath)/artifacts/assets/Release"
+        displayName: Check simulated signing
+        condition: succeededOrFailed()
+        continueOnError: true
 
   - ${{ if eq(parameters.sign, 'True') }}:
     - ${{ if eq(parameters.buildSourceOnly, 'true') }}:

@@ -131,7 +131,12 @@ internal readonly struct FileSignInfo
 
     internal bool ShouldTrack => SignInfo.ShouldSign || ShouldRepack;
 
-    internal FileSignInfo(PathWithHash pathWithHash, SignInfo signInfo, string targetFramework = null, string wixContentFilePath = null, bool hasSignableParts = false)
+    /// <summary>
+    /// True if this file gets signed by the SignTool run of a dependency instead of this one. See <see cref="SignedFileStore"/>.
+    /// </summary>
+    internal bool IsSignedByDependency { get; }
+
+    internal FileSignInfo(PathWithHash pathWithHash, SignInfo signInfo, string targetFramework = null, string wixContentFilePath = null, bool hasSignableParts = false, bool isSignedByDependency = false)
     {
         Debug.Assert(pathWithHash.FullPath != null);
         Debug.Assert(!pathWithHash.ContentHash.IsDefault && pathWithHash.ContentHash.Length == 256 / 8);
@@ -143,6 +148,7 @@ internal readonly struct FileSignInfo
         TargetFramework = targetFramework;
         WixContentFilePath = wixContentFilePath;
         HasSignableParts = hasSignableParts;
+        IsSignedByDependency = isSignedByDependency;
     }
 
     public override string ToString()

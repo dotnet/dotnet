@@ -162,6 +162,22 @@ public class SignToolTask : Task
     /// </summary>
     public int DotNetTimeout { get; set; } = -1;
 
+    /// <summary>
+    /// Directory in which SignTool runs that are active at the same time share the files that they sign, so that a run doesn't
+    /// have to sign the files of its dependencies again. By default, runs don't share files. See <see cref="SignedFileStore"/>.
+    /// </summary>
+    public string SignedFileStoreDirectory { get; set; }
+
+    /// <summary>
+    /// Name of this run in <see cref="SignedFileStoreDirectory"/>. Must be unique.
+    /// </summary>
+    public string SignedFileStoreRunName { get; set; }
+
+    /// <summary>
+    /// Names of the runs that sign the inputs of this run, including the ones of indirect dependencies.
+    /// </summary>
+    public string[] SignedFileStoreDependencies { get; set; }
+
     // This property can be removed if https://github.com/dotnet/arcade/issues/6747 is implemented
     internal BatchSignInput ParsedSigningInput { get; private set; }
 
@@ -234,13 +250,23 @@ public class SignToolTask : Task
         if (Log.HasLoggedErrors) return;
 
         var signToolArgs = new SignToolArgs(TempDir, MicroBuildCorePath, TestSign, DotNetPath, MSBuildVerbosity, LogDir, enclosingDir, SNBinaryPath, Wix3ToolsPath, WixToolsPath, PkgToolPath, DotNetTimeout);
-        var signTool = DryRun ? new ValidationOnlySignTool(signToolArgs, Log) : (SignTool)new RealSignTool(signToolArgs, Log);
+        SignTool signTool = SimulatedSignTool.IsEnabled ? new SimulatedSignTool(signToolArgs, Log) : DryRun ? new ValidationOnlySignTool(signToolArgs, Log) : new RealSignTool(signToolArgs, Log);
 
         var itemsToSign = ItemsToSign.Select(i => new ItemToSign(i.ItemSpec, i.GetMetadata(SignToolConstants.CollisionPriorityId))).OrderBy(i => i.CollisionPriorityId).ToList();
 
+        if (!string.IsNullOrEmpty(SignedFileStoreDirectory) && string.IsNullOrEmpty(SignedFileStoreRunName))
+        {
+            Log.LogError($"{nameof(SignedFileStoreRunName)} is required when {nameof(SignedFileStoreDirectory)} is set.");
+            return;
+        }
+
+        SignedFileStore signedFileStore = string.IsNullOrEmpty(SignedFileStoreDirectory) ? null :
+            new SignedFileStore(SignedFileStoreDirectory, SignedFileStoreRunName, SignedFileStoreDependencies ?? []);
         Telemetry telemetry = new Telemetry();
         try
         {
+            signedFileStore?.LoadFilesOfDependencies();
+
             Configuration configuration = new Configuration(
                 TempDir,
                 itemsToSign,
@@ -253,7 +279,8 @@ public class SignToolTask : Task
                 snPath: SNBinaryPath,
                 Log,
                 useHashInExtractionPath: UseHashInExtractionPath,
-                telemetry: telemetry);
+                telemetry: telemetry,
+                signedFileStore: signedFileStore);
 
             if (ReadExistingContainerSigningCache)
             {
@@ -265,6 +292,8 @@ public class SignToolTask : Task
 
             if (Log.HasLoggedErrors) return;
 
+            signedFileStore?.SetFilesToSign(ParsedSigningInput.FilesToSign);
+
             var util = new BatchSignUtil(
                 BuildEngine,
                 Log,
@@ -274,11 +303,16 @@ public class SignToolTask : Task
                 configuration._hashToCollisionIdMap,
                 repackParallelism: RepackParallelism,
                 maximumParallelFileSizeInBytes: MaximumParallelFileSize * 1024L * 1024,
-                telemetry: telemetry);
+                telemetry: telemetry,
+                signedFileStore: signedFileStore);
 
             if (Log.HasLoggedErrors) return;
 
             util.Go(DoStrongNameCheck);
+
+            if (Log.HasLoggedErrors) return;
+
+            signedFileStore?.VerifyComplete();
         }
         finally
         {

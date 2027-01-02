@@ -13,15 +13,15 @@
     <BuildActions Condition="'$(BuildOS)' == 'windows'">$(FlagParameterPrefix)restore</BuildActions>
     <BuildActions Condition="'$(BuildOS)' == 'windows'">$(BuildActions) $(FlagParameterPrefix)pack</BuildActions>
     <BuildActions Condition="'$(BuildOS)' == 'windows'">$(BuildActions) $(FlagParameterPrefix)publish</BuildActions>
-    <BuildActions Condition="'$(BuildOS)' == 'windows' and '$(DotNetBuildSign)' == 'true'">$(BuildActions) $(FlagParameterPrefix)sign</BuildActions>
+    <BuildActions Condition="'$(BuildOS)' == 'windows' and '$(SignDuringBuild)' == 'true'">$(BuildActions) $(FlagParameterPrefix)sign</BuildActions>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(BuildOS)' == 'windows' and '$(OfficialBuildId)' != ''">
-    <BuildArgs>$(BuildArgs) $(FlagParameterPrefix)officialBuildId $(OfficialBuildId)</BuildArgs>
+    <BuildActions>$(BuildActions) $(FlagParameterPrefix)officialBuildId $(OfficialBuildId)</BuildActions>
     <BuildArgs>$(BuildArgs) /p:DotNetBuildTests=false</BuildArgs>
-    <BuildArgs>$(BuildArgs) $(FlagParameterPrefix)officialSourceBranchName placeholder</BuildArgs>
-    <BuildArgs>$(BuildArgs) $(FlagParameterPrefix)officialVisualStudioDropAccessToken placeholder</BuildArgs>
-    <BuildArgs>$(BuildArgs) $(FlagParameterPrefix)officialSkipApplyOptimizationData true</BuildArgs>
+    <BuildActions>$(BuildActions) $(FlagParameterPrefix)officialSourceBranchName placeholder</BuildActions>
+    <BuildActions>$(BuildActions) $(FlagParameterPrefix)officialVisualStudioDropAccessToken placeholder</BuildActions>
+    <BuildActions>$(BuildActions) $(FlagParameterPrefix)officialSkipApplyOptimizationData true</BuildActions>
   </PropertyGroup>
 
   <ItemGroup>

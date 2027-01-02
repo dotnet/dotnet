@@ -17,6 +17,35 @@
     <RunEachTargetSeparately Condition="'$(BuildInParallel)' == 'true' and '$(ContinuousIntegrationBuild)' != 'true'">true</RunEachTargetSeparately>
   </PropertyGroup>
 
+  <!-- Signing mostly waits for the signing service. So that the rest of the build doesn't wait as well, a repository is signed after its
+       build, in parallel to the repositories that depend on it. These build against its unsigned artifacts, like in an unsigned build.
+       The unsigned artifacts go to separate directories, so that the regular ones only contain signed artifacts.
+       See the SignRepo target. -->
+  <PropertyGroup Condition="'$(DotNetBuildSign)' == 'true' and '$(DotNetBuildSourceOnly)' != 'true' and ('$(DotNetBuildPass)' == '' or '$(DotNetBuildPass)' == '1')">
+    <SignInParallel>$(BuildInParallel)</SignInParallel>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SignInParallel)' == 'true'">
+    <SignedFilesDir>$([MSBuild]::NormalizeDirectory('$(ArtifactsObjDir)', 'signed-files'))</SignedFilesDir>
+
+    <SignArgs>$(SignArgs) /p:SourceBuiltShippingPackagesDir=$(ArtifactsShippingPackagesDir)$(RepositoryName)</SignArgs>
+    <SignArgs>$(SignArgs) /p:SourceBuiltNonShippingPackagesDir=$(ArtifactsNonShippingPackagesDir)$(RepositoryName)</SignArgs>
+    <SignArgs>$(SignArgs) /p:SourceBuiltPdbArtifactsDir=$(ArtifactsSymStoreDirectory)$(RepositoryName)</SignArgs>
+    <SignArgs>$(SignArgs) /p:SourceBuiltAssetManifestsDir=$(AssetManifestsIntermediateDir)$(RepositoryName)</SignArgs>
+    <SignArgs>$(SignArgs) /p:SourceBuiltAssetsDir=$(ArtifactsAssetsDir.TrimEnd('\'))</SignArgs>
+
+    <UnsignedArtifactsDir>$([MSBuild]::NormalizeDirectory('$(ArtifactsDir)', 'unsigned'))</UnsignedArtifactsDir>
+    <ArtifactsShippingPackagesDir>$(ArtifactsShippingPackagesDir.Replace('$(ArtifactsDir)', '$(UnsignedArtifactsDir)'))</ArtifactsShippingPackagesDir>
+    <ArtifactsNonShippingPackagesDir>$(ArtifactsNonShippingPackagesDir.Replace('$(ArtifactsDir)', '$(UnsignedArtifactsDir)'))</ArtifactsNonShippingPackagesDir>
+    <ArtifactsSymStoreDirectory>$(ArtifactsSymStoreDirectory.Replace('$(ArtifactsDir)', '$(UnsignedArtifactsDir)'))</ArtifactsSymStoreDirectory>
+    <AssetManifestsIntermediateDir>$(AssetManifestsIntermediateDir.Replace('$(ArtifactsDir)', '$(UnsignedArtifactsDir)'))</AssetManifestsIntermediateDir>
+    <ArtifactsAssetsDir>$(ArtifactsAssetsDir.Replace('$(ArtifactsDir)', '$(UnsignedArtifactsDir)'))</ArtifactsAssetsDir>
+  </PropertyGroup>
+
+  <!-- The SignTool of the bootstrap Arcade can't share files with other runs yet. -->
+  <PropertyGroup Condition="'$(DotNetBuildSign)' == 'true' and ('$(SignInParallel)' != 'true' or '$(UseBootstrapArcade)' == 'true')">
+    <SignDuringBuild>true</SignDuringBuild>
+  </PropertyGroup>
+
   <PropertyGroup>
     <TargetFramework>$(NetCurrent)</TargetFramework>
     <NoTargetsDoNotReferenceOutputAssemblies>false</NoTargetsDoNotReferenceOutputAssemblies>
@@ -98,7 +127,7 @@
     <BuildActions>$(BuildActions) $(FlagParameterPrefix)build</BuildActions>
     <BuildActions>$(BuildActions) $(FlagParameterPrefix)pack</BuildActions>
     <BuildActions>$(BuildActions) $(FlagParameterPrefix)publish</BuildActions>
-    <BuildActions Condition="'$(DotNetBuildSign)' == 'true'">$(BuildActions) $(FlagParameterPrefix)sign</BuildActions>
+    <BuildActions Condition="'$(SignDuringBuild)' == 'true'">$(BuildActions) $(FlagParameterPrefix)sign</BuildActions>
 
     <TestActions>$(FlagParameterPrefix)test</TestActions>
   </PropertyGroup>

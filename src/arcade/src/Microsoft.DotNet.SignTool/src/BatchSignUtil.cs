@@ -27,6 +27,7 @@ internal sealed class BatchSignUtil
     private Telemetry _telemetry;
     private readonly int _repackParallelism;
     private readonly long _maximumParallelFileSizeInBytes;
+    private readonly SignedFileStore _signedFileStore;
 
     internal BatchSignUtil(IBuildEngine buildEngine,
         TaskLoggingHelper log,
@@ -36,7 +37,8 @@ internal sealed class BatchSignUtil
         Dictionary<SignedFileContentKey, string> hashToCollisionIdMap,
         int repackParallelism = 0,
         long maximumParallelFileSizeInBytes = 0,
-        Telemetry telemetry = null)
+        Telemetry telemetry = null,
+        SignedFileStore signedFileStore = null)
     {
         _signTool = signTool;
         _batchData = batchData;
@@ -48,6 +50,7 @@ internal sealed class BatchSignUtil
         _repackParallelism = repackParallelism > 0 ? repackParallelism : Environment.ProcessorCount;
         _maximumParallelFileSizeInBytes = maximumParallelFileSizeInBytes > 0 ?
             maximumParallelFileSizeInBytes : 2048L * 1024 * 1024 / _repackParallelism;
+        _signedFileStore = signedFileStore;
     }
 
     internal void Go(bool doStrongNameCheck)
@@ -99,7 +102,7 @@ internal sealed class BatchSignUtil
 
     private void RemoveStrongNameSigning()
     {
-        foreach (var fileSignInfo in _batchData.FilesToSign.Where(x => x.IsPEFile()))
+        foreach (var fileSignInfo in _batchData.FilesToSign.Where(x => x.IsPEFile() && !x.IsSignedByDependency))
         {
             if (fileSignInfo.SignInfo.ShouldStrongName)
             {
@@ -145,7 +148,17 @@ internal sealed class BatchSignUtil
                 _log.LogMessage(MessageImportance.Low, $"{file} {collisionIdInfo}");
             }
 
-            return _signTool.Sign(_buildEngine, signingRound, filesToSign);
+            if (!_signTool.Sign(_buildEngine, signingRound, filesToSign))
+            {
+                return false;
+            }
+
+            if (_signedFileStore != null)
+            {
+                Parallel.ForEach(filesToSign, _signedFileStore.Add);
+            }
+
+            return true;
         }
 
         // Is this file a wix bundle? The installer engine of a bundle has to be signed before the bundle itself.
@@ -277,6 +290,18 @@ internal sealed class BatchSignUtil
         // signed, don't need signing, and are repacked.
         bool isReady(FileSignInfo file)
         {
+            if (file.IsSignedByDependency)
+            {
+                if (!_signedFileStore.TryUseSignedContent(file))
+                {
+                    return false;
+                }
+
+                // It's signed already, so the containers that it's nested in don't have to wait for the next round.
+                trackedSet.Add(file.FileContentKey);
+                return true;
+            }
+
             if (_batchData.ZipDataMap.TryGetValue(file.FileContentKey, out var zipData))
             {
                 return zipData.NestedParts.Values.All(x => (!x.FileSignInfo.SignInfo.ShouldSign ||
@@ -341,10 +366,18 @@ internal sealed class BatchSignUtil
 
                 if (trackList.Count == 0)
                 {
-                    throw new InvalidOperationException("No progress made on signing which indicates a bug");
+                    var filesOfDependencies = toProcessList.Where(file => file.IsSignedByDependency).ToArray();
+                    if (filesOfDependencies.Length == 0)
+                    {
+                        throw new InvalidOperationException("No progress made on signing which indicates a bug");
+                    }
+
+                    _log.LogMessage(MessageImportance.High, $"Waiting for {filesOfDependencies.Length} files that dependencies sign.");
+                    _signedFileStore.WaitForAny(filesOfDependencies);
+                    continue;
                 }
 
-                var filesToSign = trackList.Where(file => file.SignInfo.ShouldSign).ToArray();
+                var filesToSign = trackList.Where(file => file.SignInfo.ShouldSign && !file.IsSignedByDependency).ToArray();
                 var bundles = filesToSign.Where(isBundle).ToArray();
                 var otherFiles = filesToSign.Where(file => !isBundle(file)).ToArray();
 
@@ -538,7 +571,7 @@ internal sealed class BatchSignUtil
     /// </summary>
     private void VerifyCertificates(TaskLoggingHelper log)
     {
-        foreach (var fileName in _batchData.FilesToSign.OrderBy(x => x.FullPath))
+        foreach (var fileName in _batchData.FilesToSign.Where(x => !x.IsSignedByDependency).OrderBy(x => x.FullPath))
         {
             bool isVsixCert = (!string.IsNullOrEmpty(fileName.SignInfo.Certificate) && IsVsixCertificate(fileName.SignInfo.Certificate)) ||
                                 fileName.SignInfo.IsAlreadySigned && fileName.HasSignableParts;

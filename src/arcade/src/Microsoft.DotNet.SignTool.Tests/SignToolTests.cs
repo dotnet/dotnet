@@ -2645,6 +2645,107 @@ $@"<FilesToSign Include=""{Uri.EscapeDataString(Path.Combine(_tmpDir, "MsiBootst
         overlappingRounds.Should().Be(2);
     }
 
+    /// <summary>
+    /// Signs like one of several SignTool runs that share their signed files.
+    /// </summary>
+    private static FakeBuildEngine SignWithStore(string directory, string runName, string[] dependencies, IEnumerable<string> itemsToSign, Action<int> onSigningRound = null, string wix3ToolsPath = null, string wixToolsPath = null, Dictionary<ExplicitSignInfoKey, FileSignInfoEntry> fileSignInfo = null)
+    {
+        var buildEngine = new FakeBuildEngine { OnSigningRound = onSigningRound };
+        var task = new SignToolTask { BuildEngine = buildEngine };
+        string tempDir = Path.Combine(directory, runName + "-tmp");
+        Directory.CreateDirectory(tempDir);
+        var signToolArgs = new SignToolArgs(tempDir, microBuildCorePath: "MicroBuildCorePath", testSign: true, dotnetPath: null, msbuildVerbosity: "quiet", tempDir, enclosingDir: "", "", wix3ToolsPath: wix3ToolsPath, wixToolsPath: wixToolsPath, pkgToolPath: s_pkgToolPath, dotnetTimeout: -1);
+        var store = new SignedFileStore(Path.Combine(directory, "store"), runName, dependencies);
+        store.LoadFilesOfDependencies();
+        var configuration = new Configuration(tempDir, itemsToSign.Select(item => new ItemToSign(item)).ToList(), new(), fileSignInfo ?? new(), s_fileExtensionSignInfo, null, null, pkgToolPath: s_pkgToolPath, snPath: s_snPath, task.Log, signedFileStore: store);
+        var signingInput = configuration.GenerateListOfFiles();
+        store.SetFilesToSign(signingInput.FilesToSign);
+        new BatchSignUtil(buildEngine, task.Log, new FakeSignTool(signToolArgs, task.Log), signingInput, [], configuration._hashToCollisionIdMap, signedFileStore: store).Go(doStrongNameCheck: false);
+        store.VerifyComplete();
+
+        buildEngine.LogErrorEvents.Should().BeEmpty();
+        return buildEngine;
+    }
+
+    private static string[] GetSignedFileNames(FakeBuildEngine buildEngine)
+        => buildEngine.FilesToSign.SelectMany(round => round.Files).Select(file => Path.GetFileName(Uri.UnescapeDataString(file.Attribute("Include").Value))).Order().ToArray();
+
+    private static byte[] ReadZipEntry(string archivePath, string entryName)
+    {
+        using ZipArchive archive = ZipFile.OpenRead(archivePath);
+        using Stream entry = archive.GetEntry(entryName).Open();
+        using var content = new MemoryStream();
+        entry.CopyTo(content);
+        return content.ToArray();
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task RunUsesTheFilesThatItsDependencySigns()
+    {
+        string package = GetResourcePath("Simple.nupkg", "upstream");
+        string library = GetResourcePath("ProjectOne.dll", "upstream");
+        string archive = Path.Combine(_tmpDir, "App.zip");
+        using (ZipArchive zip = ZipFile.Open(archive, ZipArchiveMode.Create))
+        {
+            zip.CreateEntryFromFile(package, "simple.nupkg"); // Named like in the package cache of NuGet.
+            zip.CreateEntryFromFile(library, "ProjectOne.dll");
+            zip.CreateEntryFromFile(GetResourcePath("EmptyPKT.dll"), "EmptyPKT.dll");
+        }
+
+        // Both runs are active at the same time: the upstream run only signs its first files once the downstream run has
+        // signed its own one, and the downstream run then waits for the other files in its archive.
+        using var downstreamRunSigns = new System.Threading.ManualResetEventSlim();
+
+        // A run also uses the signed file of a dependency when it's not supposed to sign that file itself.
+        var downstreamFileSignInfo = new Dictionary<ExplicitSignInfoKey, FileSignInfoEntry> { { new ExplicitSignInfoKey("ProjectOne.dll"), new FileSignInfoEntry("None") } };
+
+        System.Threading.Tasks.Task<FakeBuildEngine> downstreamRun = System.Threading.Tasks.Task.Run(() => SignWithStore(_tmpDir, "downstream", ["upstream"], [archive], _ => downstreamRunSigns.Set(), fileSignInfo: downstreamFileSignInfo));
+        FakeBuildEngine upstreamEngine = SignWithStore(_tmpDir, "upstream", [], [package, library], _ => downstreamRunSigns.Wait(TimeSpan.FromMinutes(1)).Should().BeTrue());
+
+        GetSignedFileNames(upstreamEngine).Should().Equal("ProjectOne.dll", "Simple.dll", "Simple.nupkg");
+        GetSignedFileNames(await downstreamRun).Should().Equal("EmptyPKT.dll");
+        ReadZipEntry(archive, "simple.nupkg").Should().Equal(File.ReadAllBytes(package));
+        ReadZipEntry(archive, "ProjectOne.dll").Should().Equal(File.ReadAllBytes(library));
+    }
+
+    [Fact]
+    public void RunFailsIfItsDependencyFails()
+    {
+        string library = GetResourcePath("EmptyPKT.dll");
+        string archive = Path.Combine(_tmpDir, "App.zip");
+        using (ZipArchive zip = ZipFile.Open(archive, ZipArchiveMode.Create))
+        {
+            zip.CreateEntryFromFile(library, "EmptyPKT.dll");
+        }
+
+        Action upstreamRun = () => SignWithStore(_tmpDir, "upstream", [], [library], _ => throw new IOException("Signing failed"));
+        upstreamRun.Should().Throw<IOException>();
+        File.WriteAllText(Path.Combine(_tmpDir, "store", "failed"), "");
+
+        Action downstreamRun = () => SignWithStore(_tmpDir, "downstream", ["upstream"], [archive]);
+        downstreamRun.Should().Throw<InvalidOperationException>().WithMessage("*another SignTool run failed*");
+    }
+
+    [WindowsOnlyFact]
+    [Trait("Category", "SkipWhenLiveUnitTesting")]
+    public void InstallerInBundleIsSignedByTheDependencyThatCreatedIt()
+    {
+        string bundle = GetResourcePath("MsiBootstrapperModernWix.exe", "downstream");
+        string bundleWixpack = GetResourcePath("MsiBootstrapperModernWix.exe.wixpack.zip", "downstream");
+        string installer = Path.Combine(_tmpDir, "upstream", "MsiSetupModernWix.msi");
+        Directory.CreateDirectory(Path.GetDirectoryName(installer));
+        File.WriteAllBytes(installer, ReadZipEntry(bundleWixpack, "ABCDEFG/MsiSetupModernWix.msi"));
+
+        // Only the upstream run has the wixpack of the installer, which is necessary to sign the files in it.
+        FakeBuildEngine upstreamEngine = SignWithStore(_tmpDir, "upstream", [], [installer, GetResourcePath("MsiSetupModernWix.msi.wixpack.zip", "upstream")], null, GetWix3ToolPath(), GetWixToolPath());
+        FakeBuildEngine downstreamEngine = SignWithStore(_tmpDir, "downstream", ["upstream"], [bundle, bundleWixpack], null, GetWix3ToolPath(), GetWixToolPath());
+
+        GetSignedFileNames(upstreamEngine).Should().Equal("MsiApplication.exe", "MsiSetupModernWix.msi");
+        GetSignedFileNames(downstreamEngine).Should().Equal("MsiBootstrapperModernWix.exe", "MsiBootstrapperModernWix.exe-engine.exe");
+        Directory.GetFiles(Path.Combine(_tmpDir, "downstream-tmp"), "MsiSetupModernWix.msi", SearchOption.AllDirectories)
+            .Should().OnlyContain(path => File.ReadAllBytes(path).SequenceEqual(File.ReadAllBytes(installer)));
+    }
+
     [WindowsOnlyFact]
     [Trait("Category", "SkipWhenLiveUnitTesting")]
     public void SignBundleDoubleNested()
