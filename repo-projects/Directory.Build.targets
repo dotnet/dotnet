@@ -80,11 +80,15 @@
   </PropertyGroup>
 
   <!-- The credential provider inherits the build's low priority. NuGet starts the idle timer
-       before the handshake, so both timeouts must allow for slow startup on busy agents. -->
+       before the handshake, so both timeouts must allow for slow startup on busy agents.
+       If an HTTP request times out during that startup, NuGet can fail every further login until the idle
+       timeout ends the provider. So it must keep retrying for longer than that. -->
   <ItemGroup Condition="'$(RepoBuildLowPriority)' == 'true'">
     <BuildEnvironmentVariable Include="NUGET_PLUGIN_HANDSHAKE_TIMEOUT_IN_SECONDS=240" Condition="'$(NUGET_PLUGIN_HANDSHAKE_TIMEOUT_IN_SECONDS)' == ''" />
     <BuildEnvironmentVariable Include="NUGET_PLUGIN_IDLE_TIMEOUT_IN_SECONDS=240" Condition="'$(NUGET_PLUGIN_IDLE_TIMEOUT_IN_SECONDS)' == ''" />
     <BuildEnvironmentVariable Include="NUGET_PLUGIN_REQUEST_TIMEOUT_IN_SECONDS=120" Condition="'$(NUGET_PLUGIN_REQUEST_TIMEOUT_IN_SECONDS)' == ''" />
+    <BuildEnvironmentVariable Include="NUGET_ENHANCED_MAX_NETWORK_TRY_COUNT=20" Condition="'$(NUGET_ENHANCED_MAX_NETWORK_TRY_COUNT)' == ''" />
+    <BuildEnvironmentVariable Include="NUGET_ENHANCED_NETWORK_RETRY_DELAY_MILLISECONDS=30000" Condition="'$(NUGET_ENHANCED_NETWORK_RETRY_DELAY_MILLISECONDS)' == ''" />
   </ItemGroup>
 
   <!-- Exclude shared repositories from the build, unless shared component building is explicitly enabled. -->
