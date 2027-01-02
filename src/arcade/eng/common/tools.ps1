@@ -955,13 +955,18 @@ if (!$disableConfigureToolsetImport) {
 
 #
 # If $ci flag is set, turn on (and log that we did) special environment variables for improved Nuget client retry logic.
+# Keeps the number of tries and the delay if the caller already set them.
 #
 function Enable-Nuget-EnhancedRetry() {
     if ($ci) {
       Write-Host "Setting NUGET enhanced retry environment variables"
       $env:NUGET_ENABLE_ENHANCED_HTTP_RETRY = 'true'
-      $env:NUGET_ENHANCED_MAX_NETWORK_TRY_COUNT = 6
-      $env:NUGET_ENHANCED_NETWORK_RETRY_DELAY_MILLISECONDS = 1000
+      if ($env:NUGET_ENHANCED_MAX_NETWORK_TRY_COUNT -eq $null) {
+        $env:NUGET_ENHANCED_MAX_NETWORK_TRY_COUNT = 6
+      }
+      if ($env:NUGET_ENHANCED_NETWORK_RETRY_DELAY_MILLISECONDS -eq $null) {
+        $env:NUGET_ENHANCED_NETWORK_RETRY_DELAY_MILLISECONDS = 1000
+      }
       $env:NUGET_RETRY_HTTP_429 = 'true'
       Write-PipelineSetVariable -Name 'NUGET_ENABLE_ENHANCED_HTTP_RETRY' -Value 'true'
       Write-PipelineSetVariable -Name 'NUGET_ENHANCED_MAX_NETWORK_TRY_COUNT' -Value '6'
