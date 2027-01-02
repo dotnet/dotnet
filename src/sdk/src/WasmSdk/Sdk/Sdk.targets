@@ -87,6 +87,7 @@ Copyright (c) .NET Foundation. All rights reserved.
   <PropertyGroup>
     <_WasmResolvePublishDiagnosticsBeforeTargets>PrepareForPublish</_WasmResolvePublishDiagnosticsBeforeTargets>
     <_WasmResolvePublishDiagnosticsBeforeTargets Condition="'$(_IsPublishing)' == 'true' or '$(DeployOnBuild)' == 'true' or '$(WasmBuildingForNestedPublish)' == 'true'">_GenerateRuntimeConfigurationFilesInputCache;PrepareForPublish</_WasmResolvePublishDiagnosticsBeforeTargets>
+    <_WasmResolvePublishDiagnosticsBeforeTargets Condition="'$(_WasmUseUnifiedEventSourceSupport)' == 'true'">$(_WasmResolvePublishDiagnosticsBeforeTargets);_WasmCoreClrResolvePublishDiagnostics</_WasmResolvePublishDiagnosticsBeforeTargets>
   </PropertyGroup>
 
   <Target Name="_WasmResolvePublishDiagnostics"
@@ -97,8 +98,12 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmPublishDiagnostics>false</_WasmPublishDiagnostics>
       <_WasmPublishDiagnostics Condition="@(ReferenceCopyLocalPaths->WithMetadataValue('Filename', 'OpenTelemetry')->WithMetadataValue('Extension', '.dll')->Count()) != 0">true</_WasmPublishDiagnostics>
       <_WasmPublishDiagnostics Condition="'$(UsingMicrosoftNETSdkBlazorWebAssembly)' == 'true' and '$(_BlazorWebAssemblyDiagnosticsEnabledIsDefault)' != 'true' and '$(BlazorWebAssemblyDiagnosticsEnabled)' != ''">$(BlazorWebAssemblyDiagnosticsEnabled)</_WasmPublishDiagnostics>
+      <_WasmPublishEventSourceSupport Condition="'$(_WasmUseUnifiedEventSourceSupport)' == 'true'">$(EventSourceSupport)</_WasmPublishEventSourceSupport>
+      <_WasmPublishEventSourceSupport Condition="'$(_WasmUseUnifiedEventSourceSupport)' == 'true' and ('$(_WasmEventSourceSupportIsDefault)' == 'true' or '$(EventSourceSupport)' == '')">$(_WasmPublishDiagnostics)</_WasmPublishEventSourceSupport>
     </PropertyGroup>
     <ItemGroup>
+      <_WasmPublishDiagnosticsSwitch Include="System.Diagnostics.ActivitySource.IsSupported"
+                                     Condition="'$(ActivitySourceSupport)' == '' and @(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Diagnostics.ActivitySource.IsSupported')->Count()) == 0" />
       <_WasmPublishDiagnosticsSwitch Include="System.Diagnostics.Metrics.Meter.IsSupported" Condition="'$(_WasmMetricsSupportIsDefault)' == 'true' or '$(MetricsSupport)' == ''" />
       <_WasmPublishDiagnosticsSwitch Include="System.Diagnostics.Tracing.EventSource.IsSupported" Condition="'$(_WasmEventSourceSupportIsDefault)' == 'true' or '$(EventSourceSupport)' == ''" />
       <_WasmPublishDiagnosticsSwitch Include="System.Net.Http.EnableActivityPropagation" Condition="'$(_WasmHttpActivityPropagationSupportIsDefault)' == 'true' or '$(HttpActivityPropagationSupport)' == ''" />
