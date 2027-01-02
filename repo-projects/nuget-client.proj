@@ -46,11 +46,12 @@
        number wrap around on October 1st, producing lower versions than earlier builds (NU1109 package downgrades).
        PatchNumber is ((yy - 19) * 1000 + mm * 50 + dd) * 100 + r, so modulo 100000 yields (mm * 50 + dd) * 100 + r, which increases
        monotonically within a calendar year and stays below the UInt16 limit (65535) of assembly versions.
-       Package versions don't have that limit. They use the whole PatchNumber, so that they also increase from year to year. -->
+       Package versions don't have that limit. They use the whole PatchNumber, so that they also increase from year to year. Builds without
+       an official build ID use a higher number, as their version must not be lower than the one in the bootstrapped artifacts. -->
   <Target Name="SetNuGetBuildNumber" BeforeTargets="SetBuildProperties">
-    <PropertyGroup Condition="'$(_PatchNumber)' != ''">
-      <BuildArgs>$(BuildArgs) /p:BuildNumber=$([MSBuild]::Modulo($(_PatchNumber), 100000))</BuildArgs>
-      <BuildArgs>$(BuildArgs) /p:PreReleaseInformationVersion=-rc.$(_PatchNumber)</BuildArgs>
+    <PropertyGroup>
+      <BuildArgs Condition="'$(_PatchNumber)' != ''">$(BuildArgs) /p:BuildNumber=$([MSBuild]::Modulo($(_PatchNumber), 100000))</BuildArgs>
+      <BuildArgs>$(BuildArgs) /p:PackageBuildNumber=$([MSBuild]::ValueOrDefault('$(_PatchNumber)', '99999999'))</BuildArgs>
     </PropertyGroup>
   </Target>
 
