@@ -1,0 +1,34 @@
+### Raises the number of batches that MicroBuild signs at the same time from five to ten.
+### The VMR signs the files of all repositories, so batches often have to wait for a free slot.
+### MicroBuild only reads the limit from its own configuration file and has no supported way to override it.
+
+parameters:
+- name: targetOS
+  type: string
+
+steps:
+- ${{ if eq(parameters.targetOS, 'windows') }}:
+  - pwsh: |
+      $configFile = "$(MBSIGN_APPFOLDER)/signconfig.xml"
+      $config = [System.IO.File]::ReadAllText($configFile)
+      $newConfig = $config.Replace('<TotalNumberOfParallelThreads>5<', '<TotalNumberOfParallelThreads>10<')
+      if ($newConfig -eq $config) {
+        Write-Host "##vso[task.logissue type=warning]Didn't raise the MicroBuild batch limit as '$configFile' doesn't contain the expected default."
+      }
+      [System.IO.File]::WriteAllText($configFile, $newConfig)
+      Select-String 'TotalNumberOfParallelThreads' $configFile
+    displayName: Raise MicroBuild batch limit
+    # Signing also works with the default limit.
+    continueOnError: true
+
+- ${{ else }}:
+  - script: |
+      configFile="$(MBSIGN_APPFOLDER)/signconfig.xml"
+      sed -i.bak 's/<TotalNumberOfParallelThreads>5</<TotalNumberOfParallelThreads>10</' "$configFile"
+      if cmp -s "$configFile" "$configFile.bak"; then
+        echo "##vso[task.logissue type=warning]Didn't raise the MicroBuild batch limit as '$configFile' doesn't contain the expected default."
+      fi
+      grep 'TotalNumberOfParallelThreads' "$configFile"
+    displayName: Raise MicroBuild batch limit
+    # Signing also works with the default limit.
+    continueOnError: true
