@@ -101,13 +101,15 @@
        accessors FSComp.txt is compiled with, so the tasks come from the Bootstrap, or from this repo's own
        build for projects opting in - FSharp.Build itself cannot, its FSBuild.txt would need its own output
        before it is built. No Exists check, so a missing assembly is an error rather than a silent fallback
-       to the SDK's. TaskHostFactory keeps the node from locking what it loads. -->
+       to the SDK's. TaskHostFactory keeps the node from locking this repo's own build. It wouldn't help for
+       the Bootstrap, which the node loads for the Fsc task anyway. -->
   <PropertyGroup>
     <FSharpBuildTasksAssembly Condition="'$(Configuration)' != 'Proto' AND '$(DisableCompilerRedirection)' != 'true' AND Exists('$(ProtoOutputPath)')">$(ProtoOutputPath)\fsc\FSharp.Build.dll</FSharpBuildTasksAssembly>
+    <FSharpBuildTasksFactory Condition="'$(FSharpBuildTasksAssembly)' == ''">TaskHostFactory</FSharpBuildTasksFactory>
     <FSharpBuildTasksAssembly Condition="'$(FSharpBuildTasksAssembly)' == '' AND '$(UseBootstrappedFSharpBuildTasks)' == 'true'">$(ArtifactsDir)bin\FSharp.Build\$(Configuration)\netstandard2.0\FSharp.Build.dll</FSharpBuildTasksAssembly>
   </PropertyGroup>
-  <UsingTask TaskName="FSharpEmbedResourceText" AssemblyFile="$(FSharpBuildTasksAssembly)" Override="true" TaskFactory="TaskHostFactory" Condition="'$(FSharpBuildTasksAssembly)' != ''" />
-  <UsingTask TaskName="FSharpEmbedResXSource" AssemblyFile="$(FSharpBuildTasksAssembly)" Override="true" TaskFactory="TaskHostFactory" Condition="'$(FSharpBuildTasksAssembly)' != ''" />
+  <UsingTask TaskName="FSharpEmbedResourceText" AssemblyFile="$(FSharpBuildTasksAssembly)" Override="true" TaskFactory="$(FSharpBuildTasksFactory)" Condition="'$(FSharpBuildTasksAssembly)' != ''" />
+  <UsingTask TaskName="FSharpEmbedResXSource" AssemblyFile="$(FSharpBuildTasksAssembly)" Override="true" TaskFactory="$(FSharpBuildTasksFactory)" Condition="'$(FSharpBuildTasksAssembly)' != ''" />
 
   <Target Name="BuildFSharpBuildForResourceGeneration"
           BeforeTargets="GenerateFSharpTextResources"
