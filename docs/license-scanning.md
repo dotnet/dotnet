@@ -4,7 +4,15 @@ The VMR is regularly scanned for license references to ensure that only open-sou
 
 License scanning pipline: https://dev.azure.com/dnceng/internal/_build?definitionId=1301 (internal only)
 
-License scanning test: https://github.com/dotnet/dotnet/blob/main/test/Microsoft.DotNet.SourceBuild.Tests/LicenseScanTests.cs
+License scanning test: https://github.com/dotnet/dotnet/blob/main/test/Microsoft.DotNet.LicenseScan.Tests/LicenseScanTests.cs
+
+The scan runs in its own test project and does not require a source-built SDK or
+source-build output. To scan one repository locally, install ScanCode and run:
+
+```sh
+./eng/common/dotnet.sh test test/Microsoft.DotNet.LicenseScan.Tests/Microsoft.DotNet.LicenseScan.Tests.csproj \
+  -c Release /p:LicenseScanPath="$PWD/src/<repo>"
+```
 
 By default, running the pipeline will scan all repos within the VMR which takes several hours to run.
 The pipeline can be triggered manually to target a specific repo within the VMR by setting the `specificRepoName` parameter.

@@ -124,17 +124,13 @@ stages:
 
     - script: >
         ./eng/common/dotnet.sh test
-        $(Build.SourcesDirectory)/test/Microsoft.DotNet.SourceBuild.Tests/Microsoft.DotNet.SourceBuild.Tests.csproj
-        --filter-method "Microsoft.DotNet.SourceBuild.Tests.LicenseScanTests.ScanForLicenses"
+        $(Build.SourcesDirectory)/test/Microsoft.DotNet.LicenseScan.Tests/Microsoft.DotNet.LicenseScan.Tests.csproj
         -c Release
         -bl:$(Build.SourcesDirectory)/artifacts/log/Debug/BuildTests_$(date +"%m%d%H%M%S").binlog
         -clp:v=m
-        /p:SourceBuildTestsLicenseScanPath=$(repoPath)
-        "/p:SourceBuildTestsLicenseScanIgnorePatterns=$(scanIgnorePatterns)"
-        /p:SourceBuildTestsLicenseScanProcessCount=$(scanProcessCount)
-        /p:TargetRid=linux-x64
-        /p:PortableTargetRid=linux-x64
-        /p:SkipPrepareSdkArchive=true
+        /p:LicenseScanPath=$(repoPath)
+        "/p:LicenseScanIgnorePatterns=$(scanIgnorePatterns)"
+        /p:LicenseScanProcessCount=$(scanProcessCount)
       displayName: Run Tests
       workingDirectory: $(Build.SourcesDirectory)
 
@@ -215,6 +211,6 @@ stages:
       parameters:
         dotnetPath: $(DotNetPath)
         pipeline: license
-        originalFilesDirectory: test/Microsoft.DotNet.SourceBuild.Tests/assets/LicenseScanTests
+        originalFilesDirectory: test/Microsoft.DotNet.LicenseScan.Tests/assets/LicenseScanTests
         updatedFilesDirectory: $(Pipeline.Workspace)/Artifacts
         pullRequestTitle: Update Source-Build License Scan Baselines and Exclusions

@@ -36,8 +36,8 @@ trigger:
     - internal/release/*.0.???
   paths:
     include:
-    - test/Microsoft.DotNet.SourceBuild.Tests/LicenseScanTests.cs
-    - test/Microsoft.DotNet.SourceBuild.Tests/assets/LicenseScanTests
+    - test/Microsoft.DotNet.LicenseScan.Tests
+    - test/TestUtilities
 
 parameters:
 # Provides a way to scan a specific repo. If not provided, all repos of the VMR will be scanned.
