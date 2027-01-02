@@ -809,8 +809,8 @@ extends:
           - openbsd_x64
           jobParameters:
             testScope: innerloop
-            nameSuffix: CoreCLR_Bootstrapped
-            buildArgs: -s clr+libs+host+packs+tools.cdac -c $(_BuildConfig) -rc Checked --bootstrap
+            nameSuffix: CoreCLR_LivePacks
+            buildArgs: -s clr+libs+host+packs+tools.cdac -c $(_BuildConfig) -rc Checked --use-live-packs
             timeoutInMinutes: 120
             preBuildSteps:
               - template: /eng/pipelines/coreclr/templates/setup-build-caches.yml

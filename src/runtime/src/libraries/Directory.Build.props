@@ -20,8 +20,8 @@
   <Import Project="$(Crossgen2SdkOverridePropsPath)"
           Condition="'$(TestWasmReadyToRun)' == 'true' and '$(TargetOS)' == 'wasi' and '$(Crossgen2SdkOverridePropsPath)' != '' and Exists('$(Crossgen2SdkOverridePropsPath)')" />
 
-  <PropertyGroup Condition="'$(UseBootstrap)' == 'true' and ('$(IsTestProject)' == 'true' or '$(IsTestSupportProject)' == 'true' or '$(IsTrimmingTestProject)' == 'true')">
-    <UseBootstrapLayout>true</UseBootstrapLayout>
+  <PropertyGroup Condition="'$(UseLivePacks)' == 'true' and ('$(IsTestProject)' == 'true' or '$(IsTestSupportProject)' == 'true' or '$(IsTrimmingTestProject)' == 'true')">
+    <UseLocalTargetingRuntimePack>true</UseLocalTargetingRuntimePack>
   </PropertyGroup>
 
   <PropertyGroup>

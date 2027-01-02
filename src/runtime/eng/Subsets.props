@@ -48,6 +48,11 @@
 
     <_UseNativeAotForComponentsCrossOS Condition="'$(CrossBuild)' == 'true' and '$(_hostArchitecture)' == '$(_targetArchitecture)' and '$(_hostOS)' != 'windows'">true</_UseNativeAotForComponentsCrossOS>
     <UseNativeAotForComponents Condition="'$(NativeAotSupported)' == 'true' and ('$(TargetOS)' == '$(HostOS)' or '$(_UseNativeAotForComponentsCrossOS)' == 'true') and '$(TargetsLinuxBionic)' != 'true' and '$(TargetsOpenHarmony)' != 'true'">true</UseNativeAotForComponents>
+
+    <!-- The published tools (see PublishedToolToBuild below) use either the last known good targeting, runtime, app host and
+         NativeAOT packs, or the live ones that this build produces. Product builds use the live packs, so that everything that
+         ships comes from the same commit. Mobile targets and linux-bionic don't build tools for the target platform. -->
+    <UseLivePacks Condition="'$(UseLivePacks)' == '' and '$(DotNetBuild)' == 'true' and '$(TargetsMobile)' != 'true' and '$(TargetsLinuxBionic)' != 'true'">true</UseLivePacks>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -100,12 +105,6 @@
     <DefaultPacksSubsets Condition="'$(DotNetBuildSourceOnly)' != 'true'">$(DefaultPacksSubsets)+packs.installers</DefaultPacksSubsets>
     <DefaultPacksSubsets Condition="'$(DotNetBuildSourceOnly)' != 'true' and ('$(DotNetBuild)' != 'true' or '$(DotNetBuildTests)' == 'true')">$(DefaultPacksSubsets)+packs.tests</DefaultPacksSubsets>
 
-    <BootstrapSubsets>host.native+libs.sfx+libs.pretest</BootstrapSubsets>
-    <BootstrapSubsets Condition="'$(UseNativeAotForComponents)' != 'true'">$(BootstrapSubsets)+clr.runtime+clr.corelib</BootstrapSubsets>
-    <BootstrapSubsets Condition="'$(UseNativeAotForComponents)' == 'true'">$(BootstrapSubsets)+clr.nativeaotlibs+clr.nativeaotruntime+libs.native</BootstrapSubsets>
-
-    <SwapNativeForIL Condition="$(_subset.Contains('+bootstrap+'))">true</SwapNativeForIL>
-
     <!-- Define AllSubsets to include all available subsets including OnDemand ones -->
     <AllSubsetsExpansion>clr.nativeprereqs+clr.iltools+clr.runtime+clr.native+clr.aot+clr.nativeaotlibs+clr.nativeaotruntime+clr.crossarchtools</AllSubsetsExpansion>
     <AllSubsetsExpansion>$(AllSubsetsExpansion)+clr.paltests+clr.paltestlist+clr.hosts+clr.jit+clr.alljits+clr.alljitscommunity+clr.spmi+clr.corelib+clr.nativecorelib+clr.tools+clr.toolstests+clr.r2rtests+clr.packages</AllSubsetsExpansion>
@@ -126,7 +125,6 @@
     <_subset>$(_subset.Replace('+tools+', '+$(DefaultToolsSubsets)+'))</_subset>
     <_subset>$(_subset.Replace('+host+', '+$(DefaultHostSubsets)+'))</_subset>
     <_subset>$(_subset.Replace('+packs+', '+$(DefaultPacksSubsets)+'))</_subset>
-    <_subset>$(_subset.Replace('+bootstrap+', '+bootstrap+$(BootstrapSubsets)+'))</_subset>
     <_subset Condition="'$(SdkToolsSupported)' == 'true'">$(_subset.Replace('+clr.tools+', '+clr.tools+tools.ilasm+tools.ildasm+'))</_subset>
     <_subset Condition="'$(SdkToolsSupported)' == 'true'">$(_subset.Replace('+clr.iltools+', '+clr.iltools+tools.ilasm+tools.ildasm+'))</_subset>
     <_subset Condition="'$(TargetOS)' == 'browser'">$(_subset.Replace('+clr.runtime+', '+provision.emsdk+clr.corelib+clr.runtime+'))</_subset>
@@ -221,7 +219,6 @@
     <!-- Utility -->
     <SubsetName Include="RegenerateThirdPartyNotices" OnDemand="true" Description="Regenerates the THIRD-PARTY-NOTICES.TXT file based on other repos' TPN files." />
     <SubsetName Include="tasks" OnDemand="true" Description="Build the repo local task projects." />
-    <SubsetName Include="bootstrap" OnDemand="true" Description="Build the projects needed to build shipping assets in the repo against live assets." />
 
     <!-- AllSubsets option to include everything -->
     <SubsetName Include="AllSubsets" Description="Includes all available subsets for comprehensive restore/build operations. This includes all regular subsets and on-demand subsets." />
@@ -443,9 +440,6 @@
                     Category="clr"
                     GlobalPropertiesToRemove="$(BuildMachineProjectPropertiesToRemove)" />
 
-    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler\ILCompiler_publish.csproj" Condition="'$(SdkToolsSupported)' == 'true'" Category="clr" />
-    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2_publish.csproj" Condition="'$(SdkToolsSupported)' == 'true'" Category="clr" />
-
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler\ILCompiler.csproj" Condition="'$(SdkToolsSupported)' == 'true'" Category="clr" />
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2.csproj" Condition="'$(SdkToolsSupported)' == 'true'" Category="clr" />
 
@@ -455,8 +449,33 @@
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\EventDataGenerator\EventDataGenerator.csproj" Category="clr" />
   </ItemGroup>
 
+  <!-- Tools that are published with NativeAOT, or as trimmed single files where NativeAOT isn't supported. -->
+  <ItemGroup Condition="$(_subset.Contains('+clr.tools+')) and '$(SdkToolsSupported)' == 'true'">
+    <PublishedToolToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler\ILCompiler_publish.csproj" Category="clr" />
+    <PublishedToolToBuild Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2_publish.csproj" Category="clr" />
+  </ItemGroup>
+
   <ItemGroup Condition="($(_subset.Contains('+clr.spmi+')) or $(_subset.Contains('+clr.native+'))) and '$(SdkToolsSupported)' == 'true' and '$(UseNativeAotForComponents)' == 'true'">
-    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\superpmi\managed\superpmi-tools.proj" Category="clr" />
+    <PublishedToolToBuild Include="$(CoreClrProjectRoot)tools\superpmi\managed\superpmi-tools.proj" Category="clr" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+tools.cdac+'))">
+    <PublishedToolToBuild Include="$(SharedNativeRoot)managed\compile-native.proj" Category="tools" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+tools.ilasm+'))">
+    <PublishedToolToBuild Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm.csproj" Category="tools" />
+    <PublishedToolToBuild Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILAsm\Microsoft.NETCore.ILAsm.Package.proj" Category="tools" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+tools.ildasm+'))">
+    <PublishedToolToBuild Include="$(ToolsProjectRoot)ildasm\src\ildasm\ildasm.csproj" Category="tools" />
+    <PublishedToolToBuild Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILDAsm\Microsoft.NETCore.ILDAsm.Package.proj" Category="tools" />
+  </ItemGroup>
+
+  <!-- The last known good packs get restored, so the published tools don't depend on the libraries. -->
+  <ItemGroup Condition="'$(UseLivePacks)' != 'true'">
+    <ProjectToBuild Include="@(PublishedToolToBuild)" />
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+clr.toolstests+'))">
@@ -486,8 +505,6 @@
   </PropertyGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+tools.cdac+'))">
-    <ProjectToBuild Include="$(SharedNativeRoot)managed\compile-native.proj" Category="tools" />
-
     <!-- Direct references to cDAC projects for packing -->
     <ProjectToBuild Include="$(SharedNativeRoot)managed\cdac\Microsoft.Diagnostics.DataContractReader\Microsoft.Diagnostics.DataContractReader.csproj;
                              $(SharedNativeRoot)managed\cdac\Microsoft.Diagnostics.DataContractReader.Abstractions\Microsoft.Diagnostics.DataContractReader.Abstractions.csproj;
@@ -555,9 +572,6 @@
                     Condition="'$(DotNetBuildSourceOnly)' != 'true'"
                     Category="tools"
                     Test="true" />
-    <ProjectToBuild Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm.csproj" Category="tools" />
-    <ProjectToBuild Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILAsm\Microsoft.NETCore.ILAsm.Package.proj"
-                    Category="tools" />
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+clr.packages+')) and !$(_subset.Contains('+tools.ilasm+')) and '$(SdkToolsSupported)' != 'true'">
@@ -571,9 +585,6 @@
                     Condition="'$(DotNetBuildSourceOnly)' != 'true'"
                     Category="tools"
                     Test="true" />
-    <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\src\ildasm\ildasm.csproj" Category="tools" />
-    <ProjectToBuild Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILDAsm\Microsoft.NETCore.ILDAsm.Package.proj"
-                    Category="tools" />
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+clr.packages+')) and !$(_subset.Contains('+tools.ildasm+')) and '$(SdkToolsSupported)' != 'true'">
@@ -641,6 +652,11 @@
   <!-- Libraries test sets -->
   <ItemGroup Condition="$(_subset.Contains('+libs.pretest+'))">
     <ProjectToBuild Include="$(LibrariesProjectRoot)pretest.proj" Category="libs"  />
+  </ItemGroup>
+
+  <!-- The live packs consist of the libraries, the host and the native runtime files. pretest.proj completes the runtime pack. -->
+  <ItemGroup Condition="'$(UseLivePacks)' == 'true'">
+    <ProjectToBuild Include="@(PublishedToolToBuild)" />
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+libs.tests+'))">
@@ -719,11 +735,6 @@
   <!-- Tasks-->
   <ItemGroup Condition="$(_subset.Contains('+tasks+'))">
     <ProjectToBuild Include="$(RepoTasksDir)tasks.proj" Category="tasks" />
-  </ItemGroup>
-
-  <!-- Bootstrap -->
-  <ItemGroup Condition="$(_subset.Contains('+bootstrap+'))">
-    <ProjectToBuild Include="$(LibrariesProjectRoot)Microsoft.NETCore.Platforms\src\Microsoft.NETCore.Platforms.csproj" Category="libraries" />
   </ItemGroup>
 
   <!-- Set default configurations. -->

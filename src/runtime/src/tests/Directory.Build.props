@@ -8,8 +8,8 @@
   <Import Project="$(MSBuildThisFileDirectory)\Common\dir.sdkbuild.props" Condition="'$(UsingMicrosoftNETSdk)' == 'true'"  />
   <Import Project="$(MSBuildThisFileDirectory)\Common\dir.common.props" Condition="'$(UsingMicrosoftNETSdk)' != 'true'"  />
 
-  <PropertyGroup Condition="'$(UseBootstrap)' == 'true'">
-    <UseBootstrapLayout>true</UseBootstrapLayout>
+  <PropertyGroup Condition="'$(UseLivePacks)' == 'true'">
+    <UseLocalTargetingRuntimePack>true</UseLocalTargetingRuntimePack>
   </PropertyGroup>
 
   <PropertyGroup>

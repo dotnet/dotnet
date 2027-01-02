@@ -7,11 +7,11 @@
     <Import Project="SourceManifest.props" />
 
     <PropertyGroup>
-      <!-- Source-build and bootstrap NativeAOT publishing on community platforms require toolchain assets that are not in the released SDK. -->
+      <!-- Source-build and NativeAOT publishing with the live packs on community platforms require toolchain assets that are not in the released SDK. -->
       <CDacTfm Condition="
         '$(CDacTfm)' == '' and
         ('$(DotNetBuildSourceOnly)' == 'true' or
-         ('$(UseBootstrapLayout)' == 'true' and
+         ('$(UseLocalTargetingRuntimePack)' == 'true' and
           '$(TargetOS)' != 'windows' and
           '$(TargetOS)' != 'osx' and
           !('$(TargetOS)' == 'linux' and

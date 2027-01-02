@@ -54,7 +54,6 @@ Mistakes that were actually made, or nearly made, while analyzing VMR build time
   - dotnet/runtime#136495 made each trim also wait for the implementation closure of its references. That made `sfx.proj` +54–69 s (~30%) slower per leg without any extra builds (dotnet/runtime#138938).
   - The phase was already chain-bound before that change: the trim ran inside `CoreCompile`. Don't attribute the whole chain to one change.
 - **Chain-bound vs CPU-bound:** a low-CPU window is not automatically "free CPU". Compute leaf-task concurrency per 10–20 s bucket (`scripts/binlog-timeline.cs --from/--to`). runtime sfx ran at ~1–2 concurrent tasks (mostly `ILLink`) on 8 cores while the machine was 66–84% busy with other repos. More `-m` nodes won't help there; only shortening the dependency chain or overlapping it with other work will.
-- Bootstrap trimming feeds NativeAOT ILCompiler and crossgen2, so it's not a free skip.
 - crossgen2 uses min(24, cores) threads by default. Parallelizing two crossgen or ILCompiler steps on an 8-core agent doesn't double throughput.
 - **"Faster" can mean "did less work".** ReadyToRun compilation was once accidentally disabled under `CrossBuild=true`. Before you believe a speedup, compare the outputs: file sizes, R2R headers, package contents.
 

@@ -20,7 +20,7 @@
 
   <!-- Use the SDK's ILCompilerTargetsPath hook to import ILC targets in the correct order,
        matching how the shipping SDK imports them. -->
-  <PropertyGroup Condition="'$(PublishAot)' == 'true' and '$(UseBootstrapLayout)' == 'true'">
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' and '$(UseLivePacks)' == 'true'">
     <_IlcReferencedAsPackage>false</_IlcReferencedAsPackage>
     <ILCompilerTargetsPath>$(CoreCLRBuildIntegrationDir)Microsoft.DotNet.ILCompiler.SingleEntry.targets</ILCompilerTargetsPath>
   </PropertyGroup>

@@ -8,7 +8,7 @@
     <AotOrSingleFile>true</AotOrSingleFile>
     <HostBundleIdentifier>com.microsoft.dotnet.ildasm</HostBundleIdentifier>
     <HostBundleName>ildasm</HostBundleName>
-    <UseBootstrapLayout Condition="'$(UseBootstrap)' == 'true'">true</UseBootstrapLayout>
+    <UseLocalTargetingRuntimePack Condition="'$(UseLivePacks)' == 'true'">true</UseLocalTargetingRuntimePack>
   </PropertyGroup>
 
   <Import Project="ildasm.props" />

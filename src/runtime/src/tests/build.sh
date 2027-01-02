@@ -147,7 +147,7 @@ usage_list+=("-composite - Use Crossgen2 composite mode (all framework gets comp
 usage_list+=("-nativeaot - Builds the tests for Native AOT compilation.")
 usage_list+=("-priority1 - Include priority=1 tests in the build.")
 usage_list+=("-perfmap - Emit perfmap symbol files when compiling the framework assemblies using Crossgen2.")
-usage_list+=("-use-bootstrap - Use artifacts produced by the bootstrap subset for local targeting, runtime, and apphost packs.")
+usage_list+=("-use-live-packs - Use the targeting, runtime, and apphost packs from the product build instead of the last known good ones.")
 usage_list+=("")
 usage_list+=("-runtests - Run tests after building them.")
 usage_list+=("-coreclr - Build tests targeting the CoreCLR runtime (default).")
@@ -201,8 +201,8 @@ handle_arguments_local() {
             __Priority=1
             ;;
 
-        use-bootstrap|-use-bootstrap)
-            __UnprocessedBuildArgs+=("/p:UseBootstrap=true")
+        use-live-packs|-use-live-packs)
+            __UnprocessedBuildArgs+=("/p:UseLivePacks=true")
             ;;
 
         rebuild|-rebuild)
