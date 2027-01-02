@@ -45,10 +45,12 @@
        Unlike Arcade, NuGet can't carry the overflow (PatchNumber / 50000) in another version field, so a modulus of 50000 would make the
        number wrap around on October 1st, producing lower versions than earlier builds (NU1109 package downgrades).
        PatchNumber is ((yy - 19) * 1000 + mm * 50 + dd) * 100 + r, so modulo 100000 yields (mm * 50 + dd) * 100 + r, which increases
-       monotonically within a calendar year and stays below the UInt16 limit (65535) of assembly versions. -->
+       monotonically within a calendar year and stays below the UInt16 limit (65535) of assembly versions.
+       Package versions don't have that limit. They use the whole PatchNumber, so that they also increase from year to year. -->
   <Target Name="SetNuGetBuildNumber" BeforeTargets="SetBuildProperties">
-    <PropertyGroup>
-      <BuildArgs Condition="'$(_PatchNumber)' != ''">$(BuildArgs) /p:BuildNumber=$([MSBuild]::Modulo($(_PatchNumber), 100000))</BuildArgs>
+    <PropertyGroup Condition="'$(_PatchNumber)' != ''">
+      <BuildArgs>$(BuildArgs) /p:BuildNumber=$([MSBuild]::Modulo($(_PatchNumber), 100000))</BuildArgs>
+      <BuildArgs>$(BuildArgs) /p:PreReleaseInformationVersion=-rc.$(_PatchNumber)</BuildArgs>
     </PropertyGroup>
   </Target>
 
